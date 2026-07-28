@@ -1,0 +1,559 @@
+﻿@{
+    ViewData["Title"] = "Log In";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>@ViewData["Title"]</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <style>
+
+            :root {
+                --bg: #f5f3f1;
+                --surface: #ffffff;
+                --border: #ddd9d2;
+                --accent: #7a3030;
+                --accent-hover: #933d3d;
+                --accent-light: #f3e6e6;
+                --text: #1f2421;
+                --text-muted: #707770;
+                --error: #b42318;
+            }
+
+
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+
+
+            body {
+                font-family: "DM Sans", sans-serif;
+                background: linear-gradient(135deg,#f7f5f3,#ebe5df);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 30px;
+                color: var(--text);
+            }
+
+
+            .auth-card {
+
+                width: 100%;
+                max-width: 430px;
+
+                background: var(--surface);
+
+                border: 1px solid var(--border);
+
+                border-radius: 18px;
+
+                padding: 40px;
+
+                box-shadow:
+                    0 10px 35px rgba(0,0,0,0.08);
+
+            }
+
+
+            .auth-card h2 {
+
+                font-family: "DM Serif Display", serif;
+
+                text-align: center;
+
+                font-size: 2rem;
+
+                margin-bottom: 8px;
+
+                color: var(--text);
+
+            }
+
+
+            .auth-card h2::before {
+
+                content: "\1F9EA";
+
+                display:block;
+
+                font-size:2.5rem;
+
+                margin-bottom:12px;
+
+            }
+
+
+            .subtitle {
+
+                text-align:center;
+
+                color:var(--text-muted);
+
+                font-size:.9rem;
+
+                margin-bottom:28px;
+
+                line-height:1.5;
+
+            }
+
+
+
+            .form-group {
+
+                margin-bottom:18px;
+
+            }
+
+
+
+            label {
+
+                display:block;
+
+                font-size:.9rem;
+
+                font-weight:600;
+
+                margin-bottom:7px;
+
+            }
+
+
+
+            .form-control {
+
+                width:100%;
+
+                padding:12px 14px;
+
+                border-radius:10px;
+
+                border:1.5px solid var(--border);
+
+                background:#fafafa;
+
+                font-size:.95rem;
+
+                outline:none;
+
+                transition:.2s;
+
+            }
+
+
+
+            .form-control:focus {
+
+                border-color:var(--accent);
+
+                background:white;
+
+                box-shadow:
+                0 0 0 4px rgba(122,48,48,.12);
+
+            }
+
+
+
+            .password-field-wrapper {
+
+                position:relative;
+
+            }
+
+
+
+            .password-toggle-btn {
+
+                position:absolute;
+
+                right:12px;
+
+                top:50%;
+
+                transform:translateY(-50%);
+
+                background:none;
+
+                border:none;
+
+                cursor:pointer;
+
+                color:#777;
+
+                font-size:1rem;
+
+            }
+
+
+
+            .password-toggle-btn:hover {
+
+                color:var(--accent);
+
+            }
+
+
+
+            .btn-primary {
+
+                width:100%;
+
+                padding:13px;
+
+                margin-top:10px;
+
+                border:none;
+
+                border-radius:10px;
+
+                background:var(--accent);
+
+                color:white;
+
+                font-size:1rem;
+
+                font-weight:600;
+
+                cursor:pointer;
+
+                transition:.2s;
+
+            }
+
+
+
+            .btn-primary:hover {
+
+                background:var(--accent-hover);
+
+                transform:translateY(-1px);
+
+            }
+
+
+
+
+            .alert-error {
+
+                background:#fdecec;
+
+                border:1px solid #f2c7c7;
+
+                color:var(--error);
+
+                padding:12px;
+
+                border-radius:8px;
+
+                margin-bottom:20px;
+
+                font-size:.9rem;
+
+            }
+
+
+
+            .alert-info {
+
+                background:#edf7ff;
+
+                border:1px solid #b9dfff;
+
+                color:#055b9b;
+
+                padding:12px;
+
+                border-radius:8px;
+
+                margin-bottom:20px;
+
+                font-size:.9rem;
+
+            }
+
+
+
+
+            .auth-links {
+
+                text-align:center;
+
+                margin-top:25px;
+
+                font-size:.9rem;
+
+                color:var(--text-muted);
+
+            }
+
+
+
+            .auth-links a {
+
+                color:var(--accent);
+
+                font-weight:600;
+
+                text-decoration:none;
+
+            }
+
+
+
+            .auth-links a:hover {
+
+                text-decoration:underline;
+
+            }
+
+
+
+            @@media(max - width:600px){
+
+                .auth-card{
+
+                    padding:30px 24px;
+
+                }
+
+            }
+
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+    <div class="auth-card">
+
+
+        <h2>Welcome Back</h2>
+
+
+        <p class="subtitle">
+            Sign in to NMB-HLabSys<br>
+            Nelson Mandela Bay Haematology Laboratory
+        </p>
+
+
+
+        @if (TempData["LoginMessage"] != null)
+        {
+            <div class="alert-info">
+                @TempData["LoginMessage"]
+            </div>
+        }
+
+
+
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div class="alert-error">
+
+                @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                {
+                    <div>
+                        @error.ErrorMessage
+                    </div>
+                }
+
+            </div>
+        }
+
+
+
+        <form asp-controller="Account"
+              asp-action="Login"
+              method="post">
+
+
+            @Html.AntiForgeryToken()
+
+
+
+            <div class="form-group">
+
+                <label for="email">
+                    Email Address
+                </label>
+
+
+                <input id="email"
+                       name="email"
+                       type="email"
+                       class="form-control"
+                       placeholder="you@example.com"
+                       required
+                       autocomplete="email"
+                       autofocus />
+
+            </div>
+
+
+
+
+            <div class="form-group">
+
+
+                <label for="password">
+                    Password
+                </label>
+
+
+
+                <div class="password-field-wrapper">
+
+
+                    <input id="password"
+                           name="password"
+                           type="password"
+                           class="form-control"
+                           placeholder="••••••••"
+                           required
+                           autocomplete="current-password" />
+
+
+
+                    <button type="button"
+                            class="password-toggle-btn"
+                            data-toggle-target="password"
+                            aria-label="Show password">
+
+
+                        <i class="bi bi-eye"></i>
+
+
+                    </button>
+
+
+
+                </div>
+
+
+            </div>
+
+
+
+
+            <button type="submit"
+                    class="btn-primary">
+
+
+                <i class="bi bi-box-arrow-in-right"></i>
+                Log In
+
+
+            </button>
+
+
+
+        </form>
+
+
+
+
+        <div class="auth-links">
+
+
+            <a asp-controller="Account"
+               asp-action="ForgotPassword">
+
+                Forgot your password?
+
+            </a>
+
+
+            <br><br>
+
+
+            Don't have an account?
+
+            <a asp-controller="Account"
+               asp-action="Register">
+
+                Register as a Patient
+
+            </a>
+
+
+
+        </div>
+
+
+
+    </div>
+
+
+
+
+
+    <script>
+
+
+            document.querySelectorAll('.password-toggle-btn')
+            .forEach(function(btn){
+
+
+                btn.addEventListener('click', function(){
+
+
+                    var input =
+                    document.getElementById(
+                        btn.getAttribute('data-toggle-target')
+                    );
+
+
+                    var icon =
+                    btn.querySelector('i');
+
+
+                    if(input.type === "password"){
+
+
+                        input.type="text";
+
+                        icon.className="bi bi-eye-slash";
+
+
+                    }
+                    else{
+
+
+                        input.type="password";
+
+                        icon.className="bi bi-eye";
+
+
+                    }
+
+
+                });
+
+
+            });
+
+
+    </script>
+
+
+
+</body>
+</html>

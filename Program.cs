@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace NMB_HlabSystem_Backend_
 {
@@ -21,6 +22,14 @@ namespace NMB_HlabSystem_Backend_
             builder.Services.AddScoped<
                 NMB_HlabSystem_Backend_.Services.IEmailService,
                 NMB_HlabSystem_Backend_.Services.SmtpEmailService>();
+
+            builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.AccessDeniedPath = "/Account/AccessDenied";
+        options.LogoutPath = "/Account/Logout";
+    });
 
             var app = builder.Build();
 
@@ -46,6 +55,7 @@ namespace NMB_HlabSystem_Backend_
             app.UseHttpsRedirection();
             app.UseRouting();
 
+            app.UseAuthentication();
             app.UseAuthorization();
 
             app.MapStaticAssets();
