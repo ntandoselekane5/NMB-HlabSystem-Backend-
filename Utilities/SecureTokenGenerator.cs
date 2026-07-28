@@ -1,6 +1,6 @@
 ﻿using System.Security.Cryptography;
 
-namespace YourApp.Utilities
+namespace NMB_HlabSystem_Backend_.Utilities
 {
     public static class SecureTokenGenerator
     {

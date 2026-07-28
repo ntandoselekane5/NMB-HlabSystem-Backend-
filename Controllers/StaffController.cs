@@ -12,7 +12,7 @@ using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.Utilities;
 using NMB_HlabSystem_Backend_.ViewModels;
 
-namespace YourApp.Controllers
+namespace NMB_HlabSystem_Backend_.Controllers
 {
     [Authorize(Roles = nameof(UserRole.Admin))]
     public class StaffController : Controller

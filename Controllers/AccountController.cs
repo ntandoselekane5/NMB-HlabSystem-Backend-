@@ -8,13 +8,9 @@ using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.ViewModels;
 using System.Security.Claims;
-using NMB_HlabSystem_Backend_.Data;
-using NMB_HlabSystem_Backend_.Models;
-using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.Utilities;
-using NMB_HlabSystem_Backend_.ViewModels;
 
-namespace YourApp.Controllers
+namespace NMB_HlabSystem_Backend_.Controllers
 {
     public class AccountController : Controller
     {
@@ -211,7 +207,7 @@ namespace YourApp.Controllers
         public string Token { get; set; } = string.Empty;
 
         [System.ComponentModel.DataAnnotations.Required]
-        [YourApp.Validation.PasswordComplexity]
+        [NMB_HlabSystem_Backend_.Validation.PasswordComplexity]
         public string NewPassword { get; set; } = string.Empty;
 
         [System.ComponentModel.DataAnnotations.Required]
