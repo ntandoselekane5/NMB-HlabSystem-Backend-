@@ -1,0 +1,798 @@
+﻿@{
+    ViewData["Title"] = "Edit User";
+    ViewData["ActivePage"] = "Users";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+@section Styles {
+    <style>
+
+        /* =========================
+                   HEADER
+                ========================= */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 22px;
+        }
+
+            .page-header h2 {
+                margin: 0;
+                font-size: 22px;
+            }
+
+            .page-header p {
+                font-size: 12px;
+                color: var(--text-light);
+                margin-top: 4px;
+            }
+
+        /* =========================
+                   FORM PANEL
+                ========================= */
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            max-width: 780px;
+        }
+
+        .form-section {
+            margin-bottom: 28px;
+        }
+
+            .form-section:last-of-type {
+                margin-bottom: 0;
+            }
+
+            .form-section h4 {
+                font-size: 13px;
+                text-transform: uppercase;
+                letter-spacing: .04em;
+                color: var(--text-light);
+                margin: 0 0 14px 0;
+                padding-bottom: 8px;
+                border-bottom: 1px solid var(--border);
+            }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        @@media (max-width: 640px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .field {
+            margin-bottom: 16px;
+        }
+
+            .field label {
+                font-size: 12px;
+                font-weight: 600;
+                display: block;
+                margin-bottom: 6px;
+            }
+
+            .field label .req {
+                color: #c41e3a;
+            }
+
+            .field input,
+            .field select {
+                width: 100%;
+                padding: 10px 12px;
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                font-size: 13px;
+                box-sizing: border-box;
+            }
+
+            .field input[readonly] {
+                background: #f4f4f4;
+                color: var(--text-light);
+                cursor: not-allowed;
+            }
+
+            .field .hint {
+                font-size: 11.5px;
+                color: var(--text-light);
+                margin-top: 5px;
+            }
+
+            .field .hint.error {
+                display: none;
+                color: #a52a2a;
+            }
+
+        .pw-strength-bars {
+            display: flex;
+            gap: 4px;
+            margin-top: 6px;
+        }
+
+            .pw-strength-bars span {
+                flex: 1;
+                height: 4px;
+                background: var(--border);
+                border-radius: 2px;
+                transition: background .2s;
+            }
+
+        .toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+            .toggle input {
+                width: auto;
+            }
+
+        /* Role-specific blocks: hidden unless active for the selected role */
+        .role-fields {
+            display: none;
+        }
+
+            .role-fields.active {
+                display: block;
+            }
+
+        .role-note {
+            font-size: 12px;
+            color: var(--text-light);
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            margin-bottom: 16px;
+        }
+
+        /* =========================
+                   MODALS
+                ========================= */
+        .modal-bg {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            padding: 20px;
+        }
+
+            .modal-bg.open {
+                display: flex;
+            }
+
+        .modal {
+            background: white;
+            padding: 24px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 420px;
+            text-align: center;
+        }
+
+            .modal.wide {
+                max-width: 520px;
+                text-align: left;
+            }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 16px 0;
+        }
+
+        .summary-box {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+
+            .summary-box.full {
+                grid-column: 1 / -1;
+            }
+
+        .summary-label {
+            font-size: 10.5px;
+            color: var(--text-light);
+            margin-bottom: 3px;
+            text-transform: uppercase;
+            letter-spacing: .03em;
+        }
+
+        .summary-value {
+            font-size: 13px;
+            font-weight: 600;
+            word-break: break-word;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 6px;
+        }
+
+            .modal-actions button {
+                flex: 1;
+                border: none;
+                border-radius: 8px;
+                padding: 10px 14px;
+                font-size: 13px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+
+        .btn-cancel {
+            background: #ececec;
+            border: 1px solid var(--border) !important;
+        }
+
+        .btn-confirm {
+            background: var(--accent);
+            color: #fff;
+        }
+
+    </style>
+}
+
+<!-- =========================
+HEADER
+========================= -->
+<div class="page-header">
+
+    <div>
+        <h2>Edit User</h2>
+        <p>Modify user details (prototype view)</p>
+    </div>
+
+    <a href="~/Admin/Users"
+       style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);
+        text-decoration:none;font-size:13px;color:var(--text-dark);">
+        <i class="bi bi-arrow-left"></i> Back
+    </a>
+
+</div>
+
+<!-- =========================
+FORM (STATIC PROTOTYPE)
+========================= -->
+<div class="panel">
+
+    <form id="editUserForm">
+
+        <!-- ACCOUNT DETAILS -->
+        <div class="form-section">
+            <h4>Account Details</h4>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="username">Username <span class="req">*</span></label>
+                    <input id="username" type="text" value="john.doe" required />
+                </div>
+                <div class="field">
+                    <label for="email">Email <span class="req">*</span></label>
+                    <input id="email" type="email" value="john.doe@email.com" required />
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="role">Role <span class="req">*</span></label>
+                    <select id="role" required>
+                        <option value="Admin">Admin</option>
+                        <option value="Doctor" selected>Doctor</option>
+                        <option value="Patient">Patient</option>
+                        <option value="LabTechnician">Lab Technician</option>
+                        <option value="LabManager">Lab Manager</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="activeToggle">Status</label>
+                    <div class="toggle" style="margin-top:10px;">
+                        <input id="activeToggle" type="checkbox" checked />
+                        <span>Active User</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="password">New Password</label>
+                    <input id="password" type="password" placeholder="Leave blank to keep current password" />
+                    <div class="pw-strength-bars" id="pwBars" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                    <div class="hint">Only fill this in if you want to reset the user's password.</div>
+                </div>
+                <div class="field">
+                    <label for="confirmPassword">Confirm New Password</label>
+                    <input id="confirmPassword" type="password" placeholder="Leave blank to keep current password" />
+                    <div class="hint error" id="pwMatchHint">Passwords don't match.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PERSONAL DETAILS -->
+        <div class="form-section">
+            <h4>Personal Details</h4>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="firstName">First Name <span class="req">*</span></label>
+                    <input id="firstName" type="text" value="John" required />
+                </div>
+                <div class="field">
+                    <label for="surname">Surname <span class="req">*</span></label>
+                    <input id="surname" type="text" value="Doe" required />
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="idNumber">SA ID Number <span class="req">*</span></label>
+                    <input id="idNumber" type="text" maxlength="13" inputmode="numeric" pattern="\d{13}" value="8801015800083" required />
+                    <div class="hint error" id="idErrorHint">That doesn't look like a valid SA ID number — check the first 6 digits (YYMMDD).</div>
+                </div>
+                <div class="field">
+                    <label for="dateOfBirth">Date of Birth</label>
+                    <input id="dateOfBirth" type="text" readonly title="Calculated automatically from ID number" />
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="phone">Phone Number <span class="req">*</span></label>
+                    <input id="phone" type="tel" value="+27 82 123 4567" required />
+                </div>
+                <div class="field">
+                    <label for="address">Address <span class="req">*</span></label>
+                    <input id="address" type="text" value="12 Cape Road, Gqeberha" required />
+                </div>
+            </div>
+        </div>
+
+        <!-- ROLE-SPECIFIC DETAILS -->
+        <div class="form-section">
+            <h4>Role-Specific Details</h4>
+
+            <div id="noRoleNote" class="role-note">Select a role above to see the additional details required for it.</div>
+
+            <!-- Admin -->
+            <div class="role-fields" data-role="Admin">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="admin_employeeNumber">Employee Number <span class="req">*</span></label>
+                        <input id="admin_employeeNumber" type="text" placeholder="e.g. EMP-0123" />
+                    </div>
+                    <div class="field">
+                        <label for="admin_accessLevel">Access Level <span class="req">*</span></label>
+                        <select id="admin_accessLevel">
+                            <option value="">Select…</option>
+                            <option value="Full">Full Access</option>
+                            <option value="Limited">Limited Access</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Doctor -->
+            <div class="role-fields" data-role="Doctor">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="doctor_hpcsaNumber">HPCSA Number <span class="req">*</span></label>
+                        <input id="doctor_hpcsaNumber" type="text" value="MP1234567" />
+                    </div>
+                    <div class="field">
+                        <label for="doctor_specialization">Specialization <span class="req">*</span></label>
+                        <input id="doctor_specialization" type="text" value="Pathology" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="doctor_qualification">Qualification</label>
+                        <input id="doctor_qualification" type="text" value="MBChB" />
+                    </div>
+                    <div class="field">
+                        <label for="doctor_department">Department</label>
+                        <input id="doctor_department" type="text" value="Internal Medicine" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Patient -->
+            <div class="role-fields" data-role="Patient">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="patient_medicalAidProvider">Medical Aid Provider</label>
+                        <input id="patient_medicalAidProvider" type="text" placeholder="e.g. Discovery Health" />
+                    </div>
+                    <div class="field">
+                        <label for="patient_medicalAidNumber">Medical Aid Number</label>
+                        <input id="patient_medicalAidNumber" type="text" placeholder="e.g. 123456789" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="patient_emergencyName">Emergency Contact Name <span class="req">*</span></label>
+                        <input id="patient_emergencyName" type="text" placeholder="Full name" />
+                    </div>
+                    <div class="field">
+                        <label for="patient_emergencyPhone">Emergency Contact Phone <span class="req">*</span></label>
+                        <input id="patient_emergencyPhone" type="tel" placeholder="+27 …" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lab Technician -->
+            <div class="role-fields" data-role="LabTechnician">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="labtech_employeeNumber">Employee Number <span class="req">*</span></label>
+                        <input id="labtech_employeeNumber" type="text" placeholder="e.g. EMP-0456" />
+                    </div>
+                    <div class="field">
+                        <label for="labtech_department">Lab Department <span class="req">*</span></label>
+                        <select id="labtech_department">
+                            <option value="">Select…</option>
+                            <option value="Hematology">Hematology</option>
+                            <option value="Chemistry">Chemistry</option>
+                            <option value="Microbiology">Microbiology</option>
+                            <option value="Histology">Histology</option>
+                            <option value="Blood Bank">Blood Bank</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="labtech_shift">Shift</label>
+                    <select id="labtech_shift">
+                        <option value="">Select…</option>
+                        <option value="Day">Day</option>
+                        <option value="Night">Night</option>
+                        <option value="Rotating">Rotating</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Lab Manager -->
+            <div class="role-fields" data-role="LabManager">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="labmgr_employeeNumber">Employee Number <span class="req">*</span></label>
+                        <input id="labmgr_employeeNumber" type="text" placeholder="e.g. EMP-0789" />
+                    </div>
+                    <div class="field">
+                        <label for="labmgr_department">Managed Department <span class="req">*</span></label>
+                        <select id="labmgr_department">
+                            <option value="">Select…</option>
+                            <option value="Hematology">Hematology</option>
+                            <option value="Chemistry">Chemistry</option>
+                            <option value="Microbiology">Microbiology</option>
+                            <option value="Histology">Histology</option>
+                            <option value="Blood Bank">Blood Bank</option>
+                            <option value="All Departments">All Departments</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="labmgr_yearsExperience">Years of Experience</label>
+                    <input id="labmgr_yearsExperience" type="number" min="0" placeholder="e.g. 8" />
+                </div>
+            </div>
+        </div>
+
+        <button type="button" onclick="openModal()"
+                style="background:var(--accent);color:#fff;border:none;padding:10px 16px;
+            border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">
+            <i class="bi bi-check-circle"></i> Save Changes
+        </button>
+
+    </form>
+
+</div>
+
+<!-- =========================
+CONFIRM MODAL
+========================= -->
+<div id="confirmModal" class="modal-bg">
+
+    <div class="modal wide">
+
+        <h4 style="text-align:center;">Confirm Update</h4>
+
+        <p style="font-size:13px;color:var(--text-light);text-align:center;">
+            Review the changes below before saving.
+        </p>
+
+        <div class="summary-grid" id="summaryGrid">
+            <!-- populated by JS -->
+        </div>
+
+        <div class="modal-actions">
+
+            <button class="btn-cancel" type="button" onclick="closeModal()">
+                Cancel
+            </button>
+
+            <button class="btn-confirm" type="button" onclick="showSuccess()">
+                Confirm &amp; Save
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- =========================
+SUCCESS MODAL
+========================= -->
+<div id="successModal" class="modal-bg">
+
+    <div class="modal">
+
+        <div style="font-size:40px;color:#2ecc71;margin-bottom:10px;">
+            <i class="bi bi-check-circle-fill"></i>
+        </div>
+
+        <h4 style="margin-bottom:6px;">Updated Successfully</h4>
+
+        <p style="font-size:13px;color:var(--text-light);">
+            User changes have been saved (prototype only).
+        </p>
+
+        <button onclick="closeSuccess()"
+                style="margin-top:12px;padding:8px 14px;background:#2ecc71;
+                color:white;border:none;border-radius:8px;">
+            OK
+        </button>
+
+    </div>
+
+</div>
+
+<!-- =========================
+SCRIPT
+========================= -->
+<script>
+    (function () {
+
+        // ---------- Role → which fields to show ----------
+        var roleSelect = document.getElementById('role');
+        var roleBlocks = document.querySelectorAll('.role-fields');
+        var noRoleNote = document.getElementById('noRoleNote');
+
+        var roleLabels = {
+            Admin: 'Admin',
+            Doctor: 'Doctor',
+            Patient: 'Patient',
+            LabTechnician: 'Lab Technician',
+            LabManager: 'Lab Manager'
+        };
+
+        function updateRoleFields() {
+            var role = roleSelect.value;
+            roleBlocks.forEach(function (block) {
+                block.classList.toggle('active', block.dataset.role === role);
+            });
+            noRoleNote.style.display = role ? 'none' : 'block';
+        }
+
+        roleSelect.addEventListener('change', updateRoleFields);
+        updateRoleFields();
+
+        // ---------- SA ID number → auto date of birth ----------
+        var idInput = document.getElementById('idNumber');
+        var dobInput = document.getElementById('dateOfBirth');
+        var idErrorHint = document.getElementById('idErrorHint');
+
+        function pad(n) {
+            return n < 10 ? '0' + n : '' + n;
+        }
+
+        // Reads the first 6 digits (YYMMDD) of an SA ID number and returns
+        // an { year, month, day } object, or null if they don't form a real date.
+        function parseDobFromId(id) {
+            if (!/^\d{6}/.test(id)) return null;
+
+            var yy = parseInt(id.substring(0, 2), 10);
+            var mm = parseInt(id.substring(2, 4), 10);
+            var dd = parseInt(id.substring(4, 6), 10);
+
+            if (mm < 1 || mm > 12) return null;
+
+            var currentYear = new Date().getFullYear();
+            var currentYY = currentYear % 100;
+            var century = (yy <= currentYY) ? 2000 : 1900;
+            var fullYear = century + yy;
+
+            var date = new Date(fullYear, mm - 1, dd);
+            var isRealDate = date.getFullYear() === fullYear &&
+                date.getMonth() === mm - 1 &&
+                date.getDate() === dd;
+
+            if (!isRealDate) return null;
+
+            return { year: fullYear, month: mm, day: dd };
+        }
+
+        function updateDobFromId() {
+            var digitsOnly = idInput.value.replace(/\D/g, '');
+            if (digitsOnly !== idInput.value) {
+                idInput.value = digitsOnly;
+            }
+
+            if (digitsOnly.length < 6) {
+                dobInput.value = '';
+                idErrorHint.style.display = 'none';
+                idInput.setCustomValidity('');
+                return;
+            }
+
+            var dob = parseDobFromId(digitsOnly);
+
+            if (!dob) {
+                dobInput.value = '';
+                idErrorHint.style.display = 'block';
+                idInput.setCustomValidity('Invalid SA ID number');
+                return;
+            }
+
+            idErrorHint.style.display = 'none';
+            idInput.setCustomValidity('');
+            dobInput.value = dob.year + '-' + pad(dob.month) + '-' + pad(dob.day);
+        }
+
+        if (idInput && dobInput) {
+            idInput.addEventListener('input', updateDobFromId);
+            // populate on load since the ID field starts pre-filled
+            updateDobFromId();
+        }
+
+        // ---------- Password strength meter ----------
+        var pwInput = document.getElementById('password');
+        var bars = document.querySelectorAll('#pwBars span');
+        if (pwInput && bars.length) {
+            pwInput.addEventListener('input', function () {
+                var pw = pwInput.value;
+                var score = [pw.length >= 8, /[A-Z]/.test(pw), /\d/.test(pw), /[^a-zA-Z\d]/.test(pw)].filter(Boolean).length;
+                var colors = ['#e0e0e0', '#c41e3a', '#8a6a20', '#2d5a4a', '#2d5a4a'];
+                bars.forEach(function (b, i) {
+                    b.style.background = i < score ? colors[score] : '#e0e0e0';
+                });
+            });
+        }
+
+        // ---------- Confirm-password live check ----------
+        var pwNew = document.getElementById('password');
+        var pwConfirm = document.getElementById('confirmPassword');
+        var pwMatchHint = document.getElementById('pwMatchHint');
+
+        function checkMatch() {
+            if (pwConfirm.value && pwNew.value !== pwConfirm.value) {
+                pwMatchHint.style.display = 'block';
+                pwConfirm.setCustomValidity('Passwords do not match');
+            } else {
+                pwMatchHint.style.display = 'none';
+                pwConfirm.setCustomValidity('');
+            }
+        }
+
+        if (pwNew && pwConfirm) {
+            pwNew.addEventListener('input', checkMatch);
+            pwConfirm.addEventListener('input', checkMatch);
+        }
+
+        // ---------- Role-specific field maps (used to build the summary) ----------
+        var roleFieldMap = {
+            Admin: [
+                ['Employee Number', 'admin_employeeNumber'],
+                ['Access Level', 'admin_accessLevel']
+            ],
+            Doctor: [
+                ['HPCSA Number', 'doctor_hpcsaNumber'],
+                ['Specialization', 'doctor_specialization'],
+                ['Qualification', 'doctor_qualification'],
+                ['Department', 'doctor_department']
+            ],
+            Patient: [
+                ['Medical Aid Provider', 'patient_medicalAidProvider'],
+                ['Medical Aid Number', 'patient_medicalAidNumber'],
+                ['Emergency Contact', 'patient_emergencyName'],
+                ['Emergency Phone', 'patient_emergencyPhone']
+            ],
+            LabTechnician: [
+                ['Employee Number', 'labtech_employeeNumber'],
+                ['Lab Department', 'labtech_department'],
+                ['Shift', 'labtech_shift']
+            ],
+            LabManager: [
+                ['Employee Number', 'labmgr_employeeNumber'],
+                ['Managed Department', 'labmgr_department'],
+                ['Years of Experience', 'labmgr_yearsExperience']
+            ]
+        };
+
+        function fieldValue(id) {
+            var el = document.getElementById(id);
+            if (!el) return '';
+            if (el.tagName === 'SELECT') {
+                return el.options[el.selectedIndex] ? el.options[el.selectedIndex].text : '';
+            }
+            return el.value;
+        }
+
+        function summaryBox(label, value, full) {
+            var box = document.createElement('div');
+            box.className = 'summary-box' + (full ? ' full' : '');
+            var l = document.createElement('div');
+            l.className = 'summary-label';
+            l.textContent = label;
+            var v = document.createElement('div');
+            v.className = 'summary-value';
+            v.textContent = value || '—';
+            box.appendChild(l);
+            box.appendChild(v);
+            return box;
+        }
+
+        window.openModal = function () {
+            var form = document.getElementById('editUserForm');
+            if (!form.reportValidity()) return;
+
+            var role = roleSelect.value;
+            var grid = document.getElementById('summaryGrid');
+            grid.innerHTML = '';
+
+            grid.appendChild(summaryBox('Username', fieldValue('username')));
+            grid.appendChild(summaryBox('Role', roleLabels[role] || role));
+            grid.appendChild(summaryBox('Name', fieldValue('firstName') + ' ' + fieldValue('surname')));
+            grid.appendChild(summaryBox('Email', fieldValue('email')));
+            grid.appendChild(summaryBox('Phone', fieldValue('phone')));
+            grid.appendChild(summaryBox('Status', document.getElementById('activeToggle').checked ? 'Active' : 'Inactive'));
+            grid.appendChild(summaryBox('Address', fieldValue('address'), true));
+
+            (roleFieldMap[role] || []).forEach(function (pair) {
+                grid.appendChild(summaryBox(pair[0], fieldValue(pair[1])));
+            });
+
+            document.getElementById('confirmModal').classList.add('open');
+        };
+
+        window.closeModal = function () {
+            document.getElementById('confirmModal').classList.remove('open');
+        };
+
+        window.showSuccess = function () {
+            closeModal();
+            document.getElementById('successModal').classList.add('open');
+        };
+
+        window.closeSuccess = function () {
+            document.getElementById('successModal').classList.remove('open');
+        };
+
+        // close when clicking outside modal
+        window.addEventListener('click', function (e) {
+            var confirmModal = document.getElementById('confirmModal');
+            var successModal = document.getElementById('successModal');
+
+            if (e.target === confirmModal) closeModal();
+            if (e.target === successModal) closeSuccess();
+        });
+
+    })();
+</script>

@@ -57,7 +57,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Phone = model.Cellphone.Trim(),
                 Email = model.Email.Trim(),
                 Role = UserRole.Patient,
-                MustChangePassword = false
+                MustChangePassword = false // they set their own password right now - no forced change needed
             };
             user.PasswordHash = _passwordHasher.HashPassword(user, model.Password);
 
@@ -96,9 +96,51 @@ namespace NMB_HlabSystem_Backend_.Controllers
             await SignInUserAsync(user);
 
             if (user.MustChangePassword)
-                return RedirectToAction("UpdatePassword", "Admin"); // wherever your change-password action lives
+            {
+                switch (user.Role)
+                {
+                    case UserRole.Admin:
+                        return RedirectToAction("UpdatePassword", "Admin");
 
-            return RedirectToAction("Profile", "Admin"); // adjust per role landing page later
+                    case UserRole.Doctor:
+                        return RedirectToAction("UpdatePassword", "Doctor");
+
+                    case UserRole.LabTechnician:
+                        return RedirectToAction("UpdatePassword", "LabTechnician");
+
+                    case UserRole.LabManager:
+                        return RedirectToAction("UpdatePassword", "LabManager");
+
+                    case UserRole.Patient:
+                        return RedirectToAction("UpdatePassword", "Patient");
+
+                    default:
+                        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return RedirectToAction(nameof(Login));
+                }
+            } // wherever your change-password action lives
+
+            switch (user.Role)
+            {
+                case UserRole.Admin:
+                    return RedirectToAction("Dashboard", "Admin");
+
+                case UserRole.Doctor:
+                    return RedirectToAction("Dashboard", "Doctor");
+
+                case UserRole.LabTechnician:
+                    return RedirectToAction("Dashboard", "LabTechnician");
+
+                case UserRole.LabManager:
+                    return RedirectToAction("Dashboard", "LabManager");
+
+                case UserRole.Patient:
+                    return RedirectToAction("Dashboard", "Patient");
+
+                default:
+                    await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return RedirectToAction(nameof(Login));
+            } // adjust per role landing page later
         }
 
         [HttpPost]

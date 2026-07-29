@@ -1,0 +1,327 @@
+@model NMB_HlabSystem_Backend_.ViewModels.PatientRegisterViewModel
+@{
+    ViewData["Title"] = "Register";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>@ViewData["Title"]</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <style>
+
+            :root {
+                --bg: #f5f3f1;
+                --surface: #ffffff;
+                --border: #ddd9d2;
+                --accent: #7a3030;
+                --accent-hover: #933d3d;
+                --accent-light: #f3e6e6;
+                --text: #1f2421;
+                --text-muted: #707770;
+                --error: #b42318;
+            }
+
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+
+            body {
+                font-family: "DM Sans", sans-serif;
+                background: linear-gradient(135deg,#f7f5f3,#ebe5df);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 30px;
+                color: var(--text);
+            }
+
+            .auth-card {
+                width: 100%;
+                max-width: 600px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 18px;
+                padding: 40px;
+                box-shadow: 0 10px 35px rgba(0,0,0,0.08);
+            }
+
+                .auth-card h2 {
+                    font-family: "DM Serif Display", serif;
+                    text-align: center;
+                    font-size: 2rem;
+                    margin-bottom: 8px;
+                    color: var(--text);
+                }
+
+                    .auth-card h2::before {
+                        content: "\1F464";
+                        display: block;
+                        font-size: 2.5rem;
+                        margin-bottom: 12px;
+                    }
+
+            .subtitle {
+                text-align: center;
+                color: var(--text-muted);
+                font-size: .9rem;
+                margin-bottom: 28px;
+                line-height: 1.5;
+            }
+
+            .form-group {
+                margin-bottom: 18px;
+            }
+
+            .form-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 14px;
+            }
+
+            label {
+                display: block;
+                font-size: .85rem;
+                font-weight: 600;
+                margin-bottom: 7px;
+            }
+
+            .form-control {
+                width: 100%;
+                padding: 12px 14px;
+                border-radius: 10px;
+                border: 1.5px solid var(--border);
+                background: #fafafa;
+                font-size: .95rem;
+                font-family: "DM Sans", sans-serif;
+                outline: none;
+                transition: .2s;
+            }
+
+                .form-control:focus {
+                    border-color: var(--accent);
+                    background: white;
+                    box-shadow: 0 0 0 4px rgba(122,48,48,.12);
+                }
+
+            .password-field-wrapper {
+                position: relative;
+            }
+
+            .password-toggle-btn {
+                position: absolute;
+                right: 12px;
+                top: 50%;
+                transform: translateY(-50%);
+                background: none;
+                border: none;
+                cursor: pointer;
+                color: #777;
+                font-size: 1rem;
+            }
+
+                .password-toggle-btn:hover {
+                    color: var(--accent);
+                }
+
+            .field-hint {
+                font-size: .78rem;
+                color: var(--text-muted);
+                margin-top: 6px;
+                line-height: 1.4;
+            }
+
+            .btn-primary {
+                width: 100%;
+                padding: 13px;
+                margin-top: 14px;
+                border: none;
+                border-radius: 10px;
+                background: var(--accent);
+                color: white;
+                font-size: 1rem;
+                font-weight: 600;
+                cursor: pointer;
+                transition: .2s;
+            }
+
+                .btn-primary:hover {
+                    background: var(--accent-hover);
+                    transform: translateY(-1px);
+                }
+
+            .alert-error {
+                background: #fdecec;
+                border: 1px solid #f2c7c7;
+                color: var(--error);
+                padding: 12px;
+                border-radius: 8px;
+                margin-bottom: 20px;
+                font-size: .9rem;
+            }
+
+                .alert-error:empty {
+                    display: none;
+                }
+
+                .alert-error ul {
+                    list-style: none;
+                }
+
+            .text-danger {
+                display: block;
+                font-size: .78rem;
+                color: var(--error);
+                margin-top: 5px;
+            }
+
+            .auth-links {
+                text-align: center;
+                margin-top: 25px;
+                font-size: .9rem;
+                color: var(--text-muted);
+            }
+
+                .auth-links a {
+                    color: var(--accent);
+                    font-weight: 600;
+                    text-decoration: none;
+                }
+
+                    .auth-links a:hover {
+                        text-decoration: underline;
+                    }
+
+            @@media (max-width: 600px) {
+                .auth-card {
+                    padding: 30px 24px;
+                }
+
+                .form-row {
+                    grid-template-columns: 1fr;
+                }
+            }
+    </style>
+</head>
+<body>
+
+    <div class="auth-card">
+
+        <h2>Create Your Account</h2>
+        <p class="subtitle">
+            Register as a patient to view lab results and manage your details online.
+        </p>
+
+        <div asp-validation-summary="ModelOnly" class="alert-error"></div>
+
+        <form asp-controller="Account" asp-action="Register" method="post">
+            @Html.AntiForgeryToken()
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label asp-for="FirstName">First Name</label>
+                    <input asp-for="FirstName" class="form-control" autocomplete="given-name" />
+                    <span asp-validation-for="FirstName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Surname">Surname</label>
+                    <input asp-for="Surname" class="form-control" autocomplete="family-name" />
+                    <span asp-validation-for="Surname" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="SouthAfricanIdNumber">South African ID Number</label>
+                <input asp-for="SouthAfricanIdNumber" class="form-control" maxlength="13" />
+                <span asp-validation-for="SouthAfricanIdNumber" class="text-danger"></span>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label asp-for="DateOfBirth">Date of Birth</label>
+                    <input asp-for="DateOfBirth" type="date" class="form-control" />
+                    <span asp-validation-for="DateOfBirth" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Cellphone">Cellphone Number</label>
+                    <input asp-for="Cellphone" class="form-control" autocomplete="tel" />
+                    <span asp-validation-for="Cellphone" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Email">Email Address (this will be your username)</label>
+                <input asp-for="Email" type="email" class="form-control" autocomplete="email" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="HomeAddress">Home Address</label>
+                <input asp-for="HomeAddress" class="form-control" autocomplete="street-address" />
+                <span asp-validation-for="HomeAddress" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Password">Password</label>
+                <div class="password-field-wrapper">
+                    <input asp-for="Password" type="password" class="form-control" id="pwdNew" autocomplete="new-password" />
+                    <button type="button" class="password-toggle-btn" data-toggle-target="pwdNew" aria-label="Show password">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <span asp-validation-for="Password" class="text-danger"></span>
+                <div class="field-hint">8+ characters, one uppercase letter, one number, one special character.</div>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="ConfirmPassword">Confirm Password</label>
+                <div class="password-field-wrapper">
+                    <input asp-for="ConfirmPassword" type="password" class="form-control" id="pwdConfirm" autocomplete="new-password" />
+                    <button type="button" class="password-toggle-btn" data-toggle-target="pwdConfirm" aria-label="Show password">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+            </div>
+
+            <button type="submit" class="btn-primary">
+                <i class="bi bi-person-plus"></i> Create Account
+            </button>
+
+        </form>
+
+        <div class="auth-links">
+            Already have an account? <a asp-controller="Account" asp-action="Login">Log In</a>
+        </div>
+
+    </div>
+
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+            document.querySelectorAll('.password-toggle-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var input = document.getElementById(btn.getAttribute('data-toggle-target'));
+                    var icon = btn.querySelector('i');
+                    if (input.type === "password") {
+                        input.type = "text";
+                        icon.className = "bi bi-eye-slash";
+                    } else {
+                        input.type = "password";
+                        icon.className = "bi bi-eye";
+                    }
+                });
+            });
+    </script>
+
+</body>
+</html>

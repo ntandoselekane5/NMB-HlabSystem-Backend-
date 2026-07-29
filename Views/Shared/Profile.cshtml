@@ -2,16 +2,18 @@
     ViewData["Title"] = "My Profile";
     ViewData["ActivePage"] = "Profile";
 
-    // Layout is set per-role by the controller (e.g. AdminController sets
-    // "~/Views/Shared/_AdminLayout.cshtml"). Falls back to Admin's layout
+    // Layout is set per-role by the controller (e.g. PatientController sets
+    // "~/Views/Shared/_PatientLayout.cshtml"). Falls back to Patient's layout
     // only if something forgot to set it.
-    Layout = ViewData["Layout"] as string ?? "~/Views/Shared/_AdminLayout.cshtml";
+    Layout = ViewData["Layout"] as string ?? "~/Views/Shared/_PatientLayout.cshtml";
 
     string firstName = ViewBag.FirstName as string ?? string.Empty;
     string surname = ViewBag.Surname as string ?? string.Empty;
+    string idNumber = ViewBag.IdNumber as string ?? string.Empty;
+    string dateOfBirth = ViewBag.DateOfBirth as string ?? string.Empty;
     string phone = ViewBag.Phone as string ?? string.Empty;
     string email = ViewBag.Email as string ?? string.Empty;
-    string role = ViewBag.Role as string ?? "Administrator";
+    string address = ViewBag.Address as string ?? string.Empty;
 }
 
 @section Styles {
@@ -82,26 +84,13 @@
                 font-size: 12px;
                 font-weight: 600;
                 margin-bottom: 5px;
-                color: var(--text-dark, #2b2b2b);
+                color: var(--text, #2b2b2b);
             }
 
         .form-control[readonly] {
             background: #f4f4f4;
             color: var(--text-light);
             cursor: not-allowed;
-        }
-
-        .role-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: var(--accent-pale);
-            color: var(--accent);
-            font-size: 12px;
-            font-weight: 600;
-            padding: 6px 12px;
-            border-radius: 999px;
-            margin-bottom: 18px;
         }
 
         .pw-hint {
@@ -117,26 +106,6 @@
             background: var(--border);
             border-radius: 2px;
             transition: background 0.2s;
-        }
-
-        .password-field-wrapper {
-            position: relative;
-        }
-
-            .password-field-wrapper input {
-                padding-right: 38px;
-            }
-
-        .password-toggle-btn {
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: none;
-            border: none;
-            cursor: pointer;
-            color: var(--text-light);
-            padding: 4px;
         }
 
         /* --- Confirm modal (profile save) --- */
@@ -248,7 +217,6 @@
                 transform: scale(1);
             }
         }
-
     </style>
 
 }
@@ -259,6 +227,14 @@
         View and update your personal details, contact information, and password.
     </p>
 </div>
+
+@if (ViewBag.MustChangePassword == true)
+{
+    <div class="success-alert" style="background:#fff8e1;border-color:#ffe0a3;color:#8a6a20;">
+        <i class="bi bi-info-circle-fill"></i>
+        Welcome! Please set a new password below before continuing to your dashboard.
+    </div>
+}
 
 @if (TempData["ProfileSuccess"] != null)
 {
@@ -283,11 +259,6 @@
         <h3>Profile &amp; Contact</h3>
         <p class="card-desc">Update your personal and contact details. Your current password is required to save changes.</p>
 
-        <div class="role-chip">
-            <i class="bi bi-shield-check"></i>
-            @role
-        </div>
-
         <!-- No asp-controller: posts to whichever role controller rendered this view -->
         <form id="profileForm" asp-action="UpdateProfile" method="post">
             @Html.AntiForgeryToken()
@@ -303,6 +274,18 @@
                 </div>
             </div>
 
+            <div class="form-group">
+                <label for="saIdNumber">SA ID Number</label>
+                <input id="saIdNumber" name="idNumber" class="form-control" value="@idNumber" maxlength="13" inputmode="numeric" pattern="\d{13}" placeholder="13-digit SA ID number" />
+                @* <div class="pw-hint" id="idHint">Your date of birth is worked out automatically from the first 6 digits.</div> *@
+                <div class="pw-hint" id="idErrorHint" style="display:none;color:#a52a2a;">That doesn't look like a valid SA ID number — check the first 6 digits (YYMMDD).</div>
+            </div>
+
+            <div class="form-group">
+                <label for="dateOfBirth">Date of Birth</label>
+                <input id="dateOfBirth" name="dateOfBirth" class="form-control" value="@dateOfBirth" readonly title="Calculated automatically from your ID number" />
+            </div>
+
             <div class="form-row cols-2">
                 <div class="form-group">
                     <label for="phoneInput">Phone Number</label>
@@ -314,15 +297,12 @@
                 </div>
             </div>
 
-            <div class="form-group" style="margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
-                <label for="currentPasswordProfile">Confirm Current Password <span class="text-danger">*</span></label>
-                <div class="password-field-wrapper">
-                    <input id="currentPasswordProfile" name="currentPassword" type="password" class="form-control" autocomplete="current-password" required />
-                    <button type="button" class="password-toggle-btn" data-toggle-target="currentPasswordProfile" aria-label="Show password">
-                        <i class="bi bi-eye"></i>
-                    </button>
-                </div>
+            <div class="form-group">
+                <label for="addressInput">Address</label>
+                <input id="addressInput" name="address" class="form-control" value="@address" placeholder="Street, City" autocomplete="street-address" required />
             </div>
+
+            
 
             <button type="button" class="btn-primary" onclick="openProfileModal()">
                 <i class="bi bi-save"></i>
@@ -342,24 +322,14 @@
         <form asp-action="UpdatePassword" method="post">
             @Html.AntiForgeryToken()
 
-            <div class="form-group">
-                <label for="currentPasswordPwd">Confirm Current Password <span class="text-danger">*</span></label>
-                <div class="password-field-wrapper">
-                    <input id="currentPasswordPwd" name="currentPassword" type="password" class="form-control" autocomplete="current-password" required />
-                    <button type="button" class="password-toggle-btn" data-toggle-target="currentPasswordPwd" aria-label="Show password">
-                        <i class="bi bi-eye"></i>
-                    </button>
-                </div>
+            <div class="form-group" style="margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
+                <label for="currentPasswordProfile">Confirm Current Password <span class="text-danger">*</span></label>
+                <input id="currentPasswordProfile" name="currentPassword" type="password" class="form-control" autocomplete="current-password" required />
             </div>
 
             <div class="form-group">
                 <label for="pwdNew">New Password</label>
-                <div class="password-field-wrapper">
-                    <input id="pwdNew" name="newPassword" type="password" class="form-control" autocomplete="new-password" required />
-                    <button type="button" class="password-toggle-btn" data-toggle-target="pwdNew" aria-label="Show password">
-                        <i class="bi bi-eye"></i>
-                    </button>
-                </div>
+                <input id="pwdNew" name="newPassword" type="password" class="form-control" autocomplete="new-password" required />
                 <div class="pw-strength-bars" id="pwBars" aria-hidden="true" style="display:flex;gap:4px;margin-top:5px;">
                     <span></span><span></span><span></span><span></span>
                 </div>
@@ -368,12 +338,7 @@
 
             <div class="form-group">
                 <label for="pwdConfirm">Confirm New Password</label>
-                <div class="password-field-wrapper">
-                    <input id="pwdConfirm" name="confirmPassword" type="password" class="form-control" autocomplete="new-password" required />
-                    <button type="button" class="password-toggle-btn" data-toggle-target="pwdConfirm" aria-label="Show password">
-                        <i class="bi bi-eye"></i>
-                    </button>
-                </div>
+                <input id="pwdConfirm" name="confirmPassword" type="password" class="form-control" autocomplete="new-password" required />
                 <div class="pw-hint" id="pwMatchHint" style="display:none;color:#a52a2a;">Passwords don't match.</div>
             </div>
 
@@ -382,6 +347,7 @@
                 Update Password
             </button>
 
+            
         </form>
 
     </section>
@@ -422,6 +388,11 @@
                 <div class="summary-value" id="summaryEmail"></div>
             </div>
 
+            <div class="summary-box" style="grid-column:1 / -1;">
+                <div class="summary-label">Address</div>
+                <div class="summary-value" id="summaryAddress"></div>
+            </div>
+
         </div>
 
         <div class="modal-actions">
@@ -456,6 +427,7 @@
                 document.getElementById('summarySurname').innerText = document.getElementById('surnameInput').value;
                 document.getElementById('summaryPhone').innerText = document.getElementById('phoneInput').value;
                 document.getElementById('summaryEmail').innerText = document.getElementById('emailInput').value;
+                document.getElementById('summaryAddress').innerText = document.getElementById('addressInput').value;
 
                 lastFocused = document.activeElement;
                 modal.classList.add('open');
@@ -481,7 +453,79 @@
                 if (e.key === 'Escape' && modal.classList.contains('open')) closeProfileModal();
             });
 
+            // ---------- SA ID number → auto date of birth ----------
+            var idInput = document.getElementById('saIdNumber');
+            var dobInput = document.getElementById('dateOfBirth');
+            var idErrorHint = document.getElementById('idErrorHint');
+
+            function pad(n) {
+                return n < 10 ? '0' + n : '' + n;
+            }
+
+            // Reads the first 6 digits (YYMMDD) of an SA ID number and returns
+            // an { year, month, day } object, or null if they don't form a real date.
+            function parseDobFromId(id) {
+                if (!/^\d{6}/.test(id)) return null;
+
+                var yy = parseInt(id.substring(0, 2), 10);
+                var mm = parseInt(id.substring(2, 4), 10);
+                var dd = parseInt(id.substring(4, 6), 10);
+
+                if (mm < 1 || mm > 12) return null;
+
+                // SA ID numbers don't encode the century directly, so we use the
+                // common convention: if treating yy as 20yy gives a future date,
+                // it must actually be 19yy instead.
+                var currentYear = new Date().getFullYear();
+                var currentYY = currentYear % 100;
+                var century = (yy <= currentYY) ? 2000 : 1900;
+                var fullYear = century + yy;
+
+                var date = new Date(fullYear, mm - 1, dd);
+                var isRealDate = date.getFullYear() === fullYear &&
+                    date.getMonth() === mm - 1 &&
+                    date.getDate() === dd;
+
+                if (!isRealDate) return null;
+
+                return { year: fullYear, month: mm, day: dd };
+            }
+
+            function updateDobFromId() {
+                var digitsOnly = idInput.value.replace(/\D/g, '');
+                if (digitsOnly !== idInput.value) {
+                    idInput.value = digitsOnly;
+                }
+
+                if (digitsOnly.length < 6) {
+                    dobInput.value = '';
+                    idErrorHint.style.display = 'none';
+                    idInput.setCustomValidity('');
+                    return;
+                }
+
+                var dob = parseDobFromId(digitsOnly);
+
+                if (!dob) {
+                    dobInput.value = '';
+                    idErrorHint.style.display = 'block';
+                    idInput.setCustomValidity('Invalid SA ID number');
+                    return;
+                }
+
+                idErrorHint.style.display = 'none';
+                idInput.setCustomValidity('');
+                dobInput.value = dob.year + '-' + pad(dob.month) + '-' + pad(dob.day);
+            }
+
+            if (idInput && dobInput) {
+                idInput.addEventListener('input', updateDobFromId);
+                // populate on page load in case the ID field already has a value
+                updateDobFromId();
+            }
+
             // ---------- Password strength meter ----------
+
             var pwInput = document.getElementById('pwdNew');
             var bars = document.querySelectorAll('#pwBars span');
             if (pwInput && bars.length) {
@@ -499,6 +543,7 @@
             var pwNew = document.getElementById('pwdNew');
             var pwConfirm = document.getElementById('pwdConfirm');
             var pwMatchHint = document.getElementById('pwMatchHint');
+            var pwSubmitBtn = document.getElementById('pwSubmitBtn');
 
             function checkMatch() {
                 if (pwConfirm.value && pwNew.value !== pwConfirm.value) {
@@ -514,18 +559,6 @@
                 pwNew.addEventListener('input', checkMatch);
                 pwConfirm.addEventListener('input', checkMatch);
             }
-
-            // ---------- Password show/hide toggle ----------
-            document.querySelectorAll('.password-toggle-btn').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    var input = document.getElementById(btn.getAttribute('data-toggle-target'));
-                    var icon = btn.querySelector('i');
-                    var isHidden = input.type === 'password';
-                    input.type = isHidden ? 'text' : 'password';
-                    icon.className = isHidden ? 'bi bi-eye-slash' : 'bi bi-eye';
-                    btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
-                });
-            });
         })();
     </script>
 }
