@@ -12,8 +12,8 @@ using NMB_HlabSystem_Backend_.Data;
 namespace NMB_HlabSystem_Backend_.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20260728211548_Initial")]
-    partial class Initial
+    [Migration("20260804220553_initial")]
+    partial class initial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
