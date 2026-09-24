@@ -1,296 +1,126 @@
-﻿@{
+@{
     ViewData["Title"] = "Audit Log";
     ViewData["ActivePage"] = "AuditLog";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
 }
-
 @section Styles {
-    <style>
-
-        /* ================= HEADER ================= */
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 22px;
-        }
-
-            .page-header h2 {
-                margin: 0;
-                font-size: 22px;
-            }
-
-            .page-header p {
-                font-size: 12px;
-                color: var(--text-light);
-                margin-top: 4px;
-                max-width: 520px;
-            }
-
-        /* ================= TOOLBAR ================= */
-        .toolbar {
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
-            align-items: center;
-            margin-bottom: 18px;
-        }
-
-        .search-box {
-            position: relative;
-            flex: 1;
-            min-width: 220px;
-            max-width: 320px;
-        }
-
-            .search-box i {
-                position: absolute;
-                left: 12px;
-                top: 50%;
-                transform: translateY(-50%);
-                color: var(--text-light);
-                font-size: 13px;
-            }
-
-            .search-box input {
-                width: 100%;
-                padding: 9px 12px 9px 34px;
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                font-size: 13px;
-                box-sizing: border-box;
-            }
-
-        .filter-select,
-        .filter-date {
-            padding: 9px 12px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 13px;
-            background: var(--surface);
-        }
-
-        .filter-select {
-            min-width: 150px;
-        }
-
-        /* ================= BADGES ================= */
-        .badge-cat {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 9px;
-            border-radius: 999px;
-            background: #f1e8fe;
-            color: #6a2fb0;
-        }
-
-        .action-badge {
-            display: inline-block;
-            padding: 3px 10px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 700;
-        }
-
-        .action-Login {
-            background: #e8f5e9;
-            color: #2e7d32;
-        }
-
-        .action-Logout {
-            background: #fff3cd;
-            color: #b58900;
-        }
-
-        .action-Create {
-            background: #e8eaee;
-            color: #3a4a5a;
-        }
-
-        .action-Update {
-            background: #e8eef4;
-            color: #2a5080;
-        }
-
-        .action-Delete {
-            background: var(--accent-pale);
-            color: var(--accent);
-        }
-
-        /* ================= TABLE ================= */
-        .card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            overflow: hidden;
-        }
-
-        .table td {
-            vertical-align: middle;
-        }
-
-        .cell-light {
-            font-size: 12px;
-            color: var(--text-light);
-        }
-
-        .cell-user {
-            font-weight: 600;
-            font-size: 13px;
-        }
-
-        .empty-state {
-            padding: 40px 20px;
-            text-align: center;
-            color: var(--text-light);
-            font-size: 13px;
-        }
-
-            .empty-state i {
-                font-size: 26px;
-                display: block;
-                margin-bottom: 8px;
-                opacity: .5;
-            }
-
-    </style>
+<style>
+    .audit-header { margin-bottom:22px; }
+    .audit-header h2 { margin:0; font-size:22px; }
+    .audit-header p { font-size:12px; color:var(--text-light); margin:5px 0 0; }
+    .audit-toolbar { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+    .audit-toolbar input,.audit-toolbar select { padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:13px; background:var(--surface); min-height:40px; }
+    .audit-toolbar input[type=search] { flex:1 1 250px; max-width:340px; }
+    .audit-toolbar select { min-width:145px; }
+    .audit-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    .audit-scroll { overflow-x:auto; }
+    .audit-table { width:100%; min-width:820px; border-collapse:collapse; }
+    .audit-table th,.audit-table td { padding:11px 12px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; font-size:12px; }
+    .audit-table th { background:var(--bg); color:var(--text-mid); }
+    .audit-table td:nth-child(2) { font-weight:600; overflow-wrap:anywhere; }
+    .audit-table td:nth-child(5) { min-width:170px; }
+    .audit-badge { display:inline-block; padding:4px 9px; border-radius:99px; font-size:11px; font-weight:700; background:#e8eef4; color:#2a5080; }
+    .audit-badge[data-action="Login"] { background:#e8f5e9; color:#2e7d32; }
+    .audit-badge[data-action="Logout"] { background:#fff3cd; color:#8b6700; }
+    .audit-badge[data-action="Delete"],.audit-badge[data-action="Archive"],.audit-badge[data-action="Deactivate"] { background:var(--accent-pale); color:var(--accent); }
+    .audit-empty { padding:35px 18px; text-align:center; color:var(--text-light); font-size:13px; }
+    .audit-status { margin-top:12px; font-size:12px; color:var(--text-light); }
+</style>
 }
-
-<!-- ================= HEADER ================= -->
-<div class="page-header">
-
-    <div>
-        <h2>Audit Log</h2>
-        <p>@DateTime.Now.ToString("dddd, dd MMMM yyyy") — System activity overview</p>
-    </div>
-
+<div class="audit-header">
+    <h2>Audit Log</h2>
+    <p>Recorded system activity. Times and date filter use UTC. The latest 200 matching events are shown; this page refreshes every 10 seconds.</p>
 </div>
-
-<!-- ================= TOOLBAR ================= -->
-<div class="toolbar">
-
-    <div class="search-box">
-        <i class="bi bi-search"></i>
-        <input type="text" id="searchInput" placeholder="Search by user or description…" oninput="renderTable()" />
-    </div>
-
-    <select id="actionFilter" class="filter-select" onchange="renderTable()">
+<div class="audit-toolbar">
+    <input type="search" id="auditSearch" placeholder="Search user or description…" aria-label="Search audit entries" />
+    <select id="auditAction" aria-label="Filter by action">
         <option value="">All Actions</option>
-        <option value="Login">Login</option>
-        <option value="Logout">Logout</option>
-        <option value="Create">Create</option>
-        <option value="Update">Update</option>
-        <option value="Delete">Delete</option>
+        @foreach (var action in new[] { "Login", "Logout", "Create", "Update", "Delete", "Archive", "Restore", "Activate", "Deactivate" })
+        { <option value="@action">@action</option> }
     </select>
-
-    <select id="roleFilter" class="filter-select" onchange="renderTable()">
+    <select id="auditRole" aria-label="Filter by role">
         <option value="">All Roles</option>
-        <option value="Admin">Admin</option>
-        <option value="Doctor">Doctor</option>
-        <option value="LabTechnician">Lab Technician</option>
-        <option value="Patient">Patient</option>
-        <option value="LabManager">Lab Manager</option>
+        <option value="Admin">Admin</option><option value="Doctor">Doctor</option>
+        <option value="LabTechnician">Lab Technician</option><option value="LabManager">Lab Manager</option>
+        <option value="Patient">Patient</option><option value="System">System</option>
     </select>
-
-    <input type="date" id="onDate" class="filter-date" onchange="renderTable()" />
-
+    <input type="date" id="auditDate" aria-label="Filter by UTC date" />
 </div>
-
-<!-- ================= TABLE ================= -->
-<div class="card">
-
-    <table class="table table-sm" style="margin:0;width:100%;">
-
-        <thead>
-            <tr>
-                <th>Time</th>
-                <th>User</th>
-                <th>Role</th>
-                <th>Action</th>
-                <th>Description</th>
-                <th>IP</th>
-            </tr>
-        </thead>
-
-        <tbody id="logTableBody">
-            <!-- populated by JS -->
-        </tbody>
-
-    </table>
-
-    <div class="empty-state" id="emptyState" style="display:none;">
-        <i class="bi bi-clock-history"></i>
-        No activity found.
+<div class="audit-card">
+    <div class="audit-scroll">
+        <table class="audit-table">
+            <thead><tr><th>Time (UTC)</th><th>User</th><th>Role</th><th>Action</th><th>Description</th><th>IP</th></tr></thead>
+            <tbody id="auditRows"></tbody>
+        </table>
     </div>
-
+    <div class="audit-empty" id="auditEmpty" hidden>No activity found.</div>
 </div>
-
-<!-- ================= SCRIPT ================= -->
+<div id="auditStatus" class="audit-status" role="status" aria-live="polite"></div>
 <script>
-    (function () {
+(() => {
+    const endpoint = '@Url.Action("AuditLogData", "Admin")';
+    const rows = document.getElementById('auditRows');
+    const empty = document.getElementById('auditEmpty');
+    const status = document.getElementById('auditStatus');
+    let requestNumber = 0;
+    let timer = null;
+    const labels = { LabTechnician: 'Lab Technician', LabManager: 'Lab Manager' };
 
-        // ---------- Seed data (prototype only — replace with data from the server) ----------
-        var logs = [
-            { time: '09:10', date: '2026-07-27', user: 'admin@nmb.ac.za', role: 'Admin', action: 'Login', description: 'User logged in', ip: '192.168.1.10' },
-            { time: '09:25', date: '2026-07-27', user: 'doctor@nmb.ac.za', role: 'Doctor', action: 'Create', description: 'New test request created', ip: '192.168.1.22' },
-            { time: '09:40', date: '2026-07-27', user: 'labtech@nmb.ac.za', role: 'LabTechnician', action: 'Update', description: 'Updated results', ip: '192.168.1.33' },
-            { time: '10:05', date: '2026-07-27', user: 'manager@nmb.ac.za', role: 'LabManager', action: 'Delete', description: 'Removed record', ip: '192.168.1.40' },
-            { time: '10:30', date: '2026-07-27', user: 'patient@nmb.ac.za', role: 'Patient', action: 'Logout', description: 'User logged out', ip: '192.168.1.55' }
-        ];
+    function cell(row, value) {
+        const td = document.createElement('td');
+        td.textContent = value ?? '—';
+        row.appendChild(td);
+        return td;
+    }
 
-        var roleLabels = {
-            Admin: 'Admin',
-            Doctor: 'Doctor',
-            LabTechnician: 'Lab Tech',
-            Patient: 'Patient',
-            LabManager: 'Manager'
+    async function refreshAudit() {
+        if (document.hidden) return;
+        const current = ++requestNumber;
+        const params = new URLSearchParams();
+        const values = {
+            search: document.getElementById('auditSearch').value.trim(),
+            action: document.getElementById('auditAction').value,
+            role: document.getElementById('auditRole').value,
+            onDate: document.getElementById('auditDate').value
         };
-
-        // ---------- Table rendering ----------
-        window.renderTable = function () {
-            var tbody = document.getElementById('logTableBody');
-            var emptyState = document.getElementById('emptyState');
-            var search = document.getElementById('searchInput').value.trim().toLowerCase();
-            var action = document.getElementById('actionFilter').value;
-            var role = document.getElementById('roleFilter').value;
-            var onDate = document.getElementById('onDate').value;
-
-            var rows = logs.filter(function (l) {
-                if (action && l.action !== action) return false;
-                if (role && l.role !== role) return false;
-                if (onDate && l.date !== onDate) return false;
-                if (search && l.user.toLowerCase().indexOf(search) === -1 && l.description.toLowerCase().indexOf(search) === -1) return false;
-                return true;
+        Object.entries(values).forEach(([key, value]) => { if (value) params.set(key, value); });
+        try {
+            const response = await fetch(endpoint + '?' + params, { cache: 'no-store', credentials: 'same-origin' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            if (current !== requestNumber) return;
+            rows.replaceChildren();
+            data.forEach(item => {
+                const tr = document.createElement('tr');
+                const time = new Date(item.occurredAtUtc);
+                cell(tr, Number.isNaN(time.valueOf()) ? '—' : time.toISOString().replace('T', ' ').slice(0, 19));
+                cell(tr, item.actor);
+                cell(tr, labels[item.role] || item.role);
+                const actionCell = tr.insertCell();
+                const badge = document.createElement('span');
+                badge.className = 'audit-badge';
+                badge.dataset.action = item.action;
+                badge.textContent = item.action;
+                actionCell.appendChild(badge);
+                cell(tr, item.description);
+                cell(tr, item.ipAddress);
+                rows.appendChild(tr);
             });
-
-            tbody.innerHTML = '';
-            emptyState.style.display = rows.length === 0 ? 'block' : 'none';
-
-            rows.forEach(function (l) {
-                var tr = document.createElement('tr');
-
-                tr.innerHTML =
-                    '<td class="cell-light">' + escapeHtml(l.time) + '</td>' +
-                    '<td class="cell-user">' + escapeHtml(l.user) + '</td>' +
-                    '<td><span class="badge-cat">' + escapeHtml(roleLabels[l.role] || l.role) + '</span></td>' +
-                    '<td><span class="action-badge action-' + l.action + '">' + l.action + '</span></td>' +
-                    '<td class="cell-light">' + escapeHtml(l.description) + '</td>' +
-                    '<td class="cell-light">' + escapeHtml(l.ip) + '</td>';
-
-                tbody.appendChild(tr);
-            });
-        };
-
-        function escapeHtml(str) {
-            var div = document.createElement('div');
-            div.textContent = str;
-            return div.innerHTML;
+            empty.hidden = data.length !== 0;
+            empty.style.display = data.length ? 'none' : 'block';
+            status.textContent = data.length + ' event(s) shown. Last updated ' + new Date().toLocaleTimeString() + '.';
+        } catch (error) {
+            if (current === requestNumber) status.textContent = 'Could not refresh the audit log. Retrying shortly.';
         }
+    }
 
-        renderTable();
-
-    })();
+    document.getElementById('auditSearch').addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(refreshAudit, 300);
+    });
+    ['auditAction', 'auditRole', 'auditDate'].forEach(id => document.getElementById(id).addEventListener('change', refreshAudit));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAudit(); });
+    setInterval(refreshAudit, 10000);
+    refreshAudit();
+})();
 </script>

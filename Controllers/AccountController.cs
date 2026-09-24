@@ -36,6 +36,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             if (!ModelState.IsValid) return View(model);
 
+            bool usernameTaken = await _db.Users.AnyAsync(u => u.Username.ToLower() == model.Username.ToLower());
+            if (usernameTaken)
+            {
+                ModelState.AddModelError(nameof(model.Username), "This username is already taken.");
+                return View(model);
+            }
+
             bool emailTaken = await _db.Users.AnyAsync(u => u.Email.ToLower() == model.Email.ToLower());
             if (emailTaken)
             {
@@ -43,7 +50,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return View(model);
             }
 
-            bool idTaken = await _db.PatientProfiles.AnyAsync(p => p.SouthAfricanIdNumber == model.SouthAfricanIdNumber);
+            bool idTaken = await _db.Users.AnyAsync(u => u.SAIdNumber == model.SouthAfricanIdNumber);
             if (idTaken)
             {
                 ModelState.AddModelError(nameof(model.SouthAfricanIdNumber), "An account already exists with this ID number.");
@@ -52,20 +59,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var user = new User
             {
+                Username = model.Username.Trim(),
                 FirstName = model.FirstName.Trim(),
                 Surname = model.Surname.Trim(),
+                SAIdNumber = model.SouthAfricanIdNumber.Trim(),
+                DateOfBirth = model.DateOfBirth,
                 Phone = model.Cellphone.Trim(),
+                Address = model.HomeAddress.Trim(),
                 Email = model.Email.Trim(),
                 Role = UserRole.Patient,
-                MustChangePassword = false // they set their own password right now - no forced change needed
+                MustChangePassword = false
             };
             user.PasswordHash = _passwordHasher.HashPassword(user, model.Password);
 
             user.PatientProfile = new PatientProfile
             {
-                SouthAfricanIdNumber = model.SouthAfricanIdNumber,
-                DateOfBirth = model.DateOfBirth,
-                HomeAddress = model.HomeAddress.Trim()
+                MedicalAidProvider = string.IsNullOrWhiteSpace(model.MedicalAidProvider) ? null : model.MedicalAidProvider.Trim(),
+                MedicalAidNumber = string.IsNullOrWhiteSpace(model.MedicalAidNumber) ? null : model.MedicalAidNumber.Trim(),
+                EmergencyContactName = model.EmergencyContactName.Trim(),
+                EmergencyContactPhone = model.EmergencyContactPhone.Trim()
             };
 
             _db.Users.Add(user);

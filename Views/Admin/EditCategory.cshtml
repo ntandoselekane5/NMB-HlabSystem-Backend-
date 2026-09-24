@@ -1,0 +1,146 @@
+﻿@model NMB_HlabSystem_Backend_.DTOs.UpdateCategoryRequest
+@{
+    ViewData["Title"] = "Edit Category";
+    ViewData["ActivePage"] = "Categories";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var typeLabel = Model.Type switch
+    {
+        "MedicalCondition" => "Medical Condition",
+        "Allergy" => "Allergy",
+        "Medication" => "Medication",
+        _ => "Category"
+    };
+}
+
+@section Styles {
+    <style>
+        .page-header {
+            margin-bottom: 24px;
+        }
+
+            .page-header h2 {
+                margin: 0;
+                font-size: 24px;
+            }
+
+            .page-header p {
+                margin: 6px 0 0;
+                color: var(--text-light);
+                font-size: 13px;
+            }
+
+        .edit-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px;
+            max-width: 650px;
+        }
+
+        .field {
+            margin-bottom: 18px;
+        }
+
+            .field label {
+                display: block;
+                margin-bottom: 7px;
+                font-size: 13px;
+                font-weight: 600;
+            }
+
+            .field input {
+                width: 100%;
+                padding: 11px 14px;
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                font-size: 13px;
+            }
+
+                .field input:focus {
+                    outline: none;
+                    border-color: var(--accent);
+                    box-shadow: 0 0 0 3px rgba(122,48,48,.08);
+                }
+
+                .field input[readonly] {
+                    background: #f4f5f7;
+                    color: var(--text-mid);
+                }
+
+        .hint {
+            color: var(--text-light);
+            font-size: 12px;
+            margin-top: 5px;
+        }
+
+        .error, .validation-summary-errors {
+            color: #a52727;
+            font-size: 12px;
+        }
+
+        .validation-summary-errors {
+            margin-bottom: 16px;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 24px;
+        }
+
+        .btn-save, .btn-cancel {
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .btn-save {
+            background: var(--accent);
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .btn-cancel {
+            background: white;
+            border: 1px solid var(--border);
+            color: var(--text-mid);
+            text-decoration: none;
+        }
+    </style>
+}
+
+<div class="page-header">
+    <h2>Edit Category</h2>
+    <p>Update category #@Model.Id</p>
+</div>
+
+<div class="edit-card">
+    <form asp-controller="Admin" asp-action="EditCategory" method="post">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <input asp-for="Type" type="hidden" />
+        <div asp-validation-summary="All" class="error"></div>
+        <div class="field">
+            <label for="categoryType">Applies To</label>
+            <input id="categoryType" value="@typeLabel" readonly />
+            <div class="hint">Category type stays fixed so linked records remain in the same group.</div>
+        </div>
+        <div class="field">
+            <label asp-for="Name">Category Name *</label>
+            <input asp-for="Name" maxlength="100" required />
+            <span asp-validation-for="Name" class="error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Code">Category Code *</label>
+            <input asp-for="Code" minlength="2" maxlength="10" pattern="[A-Za-z0-9-]{2,10}" required style="text-transform:uppercase" />
+            <div class="hint">2 to 10 letters, numbers, or hyphens. Codes must be unique across category types.</div>
+            <span asp-validation-for="Code" class="error"></span>
+        </div>
+        <div class="button-row">
+            <button class="btn-save" type="submit"><i class="bi bi-check-circle"></i> Save Changes</button>
+            <a asp-controller="Admin" asp-action="Categories" class="btn-cancel">Cancel</a>
+        </div>
+    </form>
+</div>

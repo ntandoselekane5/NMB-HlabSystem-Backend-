@@ -1,66 +1,433 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
+using NMB_HlabSystem_Backend_.DTOs;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Services;
+using NMB_HlabSystem_Backend_.Utilities;
+using System.Text.Encodings.Web;
 
 namespace NMB_HlabSystem_Backend_.Controllers
 {
     [Authorize(Roles = nameof(UserRole.Admin))]
     public class AdminController : BaseProfileController
     {
-        public AdminController(ApplicationDbContext db) : base(db)
-        {
-        }
+        private readonly ApplicationDbContext _db;
+        private readonly PasswordHasher<User> _passwordHasher;
+        private readonly IEmailService _emailService;
+        private readonly ILogger<AdminController> _logger;
 
+        public AdminController(ApplicationDbContext db, IEmailService emailService, ILogger<AdminController> logger) : base(db)
+        {
+            _db = db;
+            _passwordHasher = new PasswordHasher<User>();
+            _emailService = emailService;
+            _logger = logger;
+        }
 
         protected override string LayoutPath =>
             "~/Views/Shared/_AdminLayout.cshtml";
-
-
 
         // GET: /Admin/Dashboard
         public IActionResult Dashboard()
         {
             return View();
         }
-        public IActionResult Users()
+        public async Task<IActionResult> Users()
         {
-            return View();
+            var users = await _db.Users
+                .AsNoTracking()
+                .OrderByDescending(u => u.CreatedAt)
+                .ThenByDescending(u => u.Id)
+                .ToListAsync();
+            return View(users);
         }
-        //public IActionResult Profile()
-        //{
-        //    return View();
-        //}
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> ActivateUser(int id) => ChangeUserActive(id, true);
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> DeactivateUser(int id) => ChangeUserActive(id, false);
+
+        private async Task<IActionResult> ChangeUserActive(int id, bool isActive)
+        {
+            var user = await _db.Users.FindAsync(id);
+            if (user == null) return NotFound();
+
+            if (!isActive)
+            {
+                if (User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == id.ToString())
+                {
+                    TempData["UserActionError"] = "You cannot deactivate your own account.";
+                    return RedirectToAction(nameof(Users));
+                }
+                if (user.Role == UserRole.Admin &&
+                    !await _db.Users.AnyAsync(u => u.Id != id && u.Role == UserRole.Admin && u.IsActive))
+                {
+                    TempData["UserActionError"] = "At least one admin account must remain active.";
+                    return RedirectToAction(nameof(Users));
+                }
+            }
+
+            if (user.IsActive == isActive)
+            {
+                TempData["UserUpdated"] = $"{user.FirstName} {user.Surname} is already {(isActive ? "active" : "inactive")}.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            user.IsActive = isActive;
+            await _db.SaveChangesAsync();
+            TempData["UserUpdated"] = $"{user.FirstName} {user.Surname} was {(isActive ? "activated" : "deactivated")}.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendUserPasswordReset(int id)
+        {
+            var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null) return NotFound();
+            if (!user.IsActive)
+            {
+                TempData["UserActionError"] = "Activate this account before sending a reset link.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            var rawToken = SecureTokenGenerator.GenerateResetToken();
+            var resetToken = new PasswordResetToken
+            {
+                UserId = user.Id,
+                TokenHash = SecureTokenGenerator.Hash(rawToken),
+                ExpiresAt = DateTime.UtcNow.AddHours(1)
+            };
+            var link = Url.Action("ResetPassword", "Account",
+                new { userId = user.Id, token = rawToken }, Request.Scheme);
+            if (string.IsNullOrEmpty(link))
+            {
+                TempData["UserActionError"] = "Could not generate the reset link.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            _db.PasswordResetTokens.Add(resetToken);
+            await _db.SaveChangesAsync();
+            try
+            {
+                await _emailService.SendAsync(user.Email, "Reset your password",
+                    "<p>An administrator requested a password reset for your account. " +
+                    "If you did not expect this, you can ignore this email.</p>" +
+                    "<p>This link expires in 1 hour.</p><p><a href=\"" +
+                    HtmlEncoder.Default.Encode(link) + "\">Reset Password</a></p>");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to send password reset email for user {UserId}", user.Id);
+                _db.PasswordResetTokens.Remove(resetToken);
+                await _db.SaveChangesAsync();
+                TempData["UserActionError"] = "The reset email could not be sent. Check the mail settings and try again.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            TempData["UserUpdated"] = $"A password reset link was sent to {user.Email}.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        // GET: /Admin/CreateUser  (renders the create-user page/form)
         public IActionResult CreateUser()
         {
             return View();
         }
 
-        public IActionResult EditUser(int id)
+        // POST: /api/admin/users  (called by the CreateUser page's JS, or Postman/Swagger)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Route("/api/admin/users")]
+        public async Task<ActionResult<UserResponse>> CreateUserAccount([FromBody] CreateUserRequest request)
         {
-            ViewBag.UserId = id;
-            return View();
+            if (!ModelState.IsValid)
+                return ValidationProblem(ModelState);
+
+            if (!Enum.IsDefined(request.Role))
+                return BadRequest(new { message = "Invalid role specified." });
+
+            // ---------- Uniqueness checks (fast, friendly errors) ----------
+            if (await _db.Users.AnyAsync(u => u.Username.ToLower() == request.Username.ToLower()))
+                return BadRequest(new { message = "Username is already taken." });
+
+            if (await _db.Users.AnyAsync(u => u.Email.ToLower() == request.Email.ToLower()))
+                return BadRequest(new { message = "Email is already in use." });
+
+            if (await _db.Users.AnyAsync(u => u.SAIdNumber == request.SAIdNumber))
+                return BadRequest(new { message = "A user with this SA ID Number already exists." });
+
+            // Employee Number is checked across Admin/LabTechnician/LabManager so numbers
+            // aren't reused across roles, in addition to the per-table DB unique index.
+            if (request.Role is UserRole.Admin or UserRole.LabTechnician or UserRole.LabManager)
+            {
+                bool employeeNumberTaken =
+                    await _db.AdminProfiles.AnyAsync(p => p.EmployeeNumber == request.EmployeeNumber) ||
+                    await _db.LabTechnicianProfiles.AnyAsync(p => p.EmployeeNumber == request.EmployeeNumber) ||
+                    await _db.LabManagerProfiles.AnyAsync(p => p.EmployeeNumber == request.EmployeeNumber);
+
+                if (employeeNumberTaken)
+                    return BadRequest(new { message = "Employee Number is already in use." });
+            }
+
+            if (request.Role == UserRole.Doctor &&
+                await _db.DoctorProfiles.AnyAsync(p => p.HPCSANumber == request.HPCSANumber))
+            {
+                return BadRequest(new { message = "HPCSA Number is already in use." });
+            }
+
+            // ---------- Build the User + role profile ----------
+            var user = new User
+            {
+                Username = request.Username.Trim(),
+                Email = request.Email.Trim(),
+                FirstName = request.FirstName.Trim(),
+                Surname = request.Surname.Trim(),
+                SAIdNumber = request.SAIdNumber.Trim(),
+                DateOfBirth = request.DateOfBirth,
+                Phone = request.Phone.Trim(),
+                Address = request.Address.Trim(),
+                Role = request.Role,
+                IsActive = true,
+                MustChangePassword = true // admin-created staff accounts always start with a temp password
+            };
+            user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+
+            switch (request.Role)
+            {
+                case UserRole.Admin:
+                    user.AdminProfile = new AdminProfile
+                    {
+                        EmployeeNumber = request.EmployeeNumber!.Trim(),
+                        AccessLevel = request.AccessLevel!.Value
+                    };
+                    break;
+
+                case UserRole.Doctor:
+                    user.DoctorProfile = new DoctorProfile
+                    {
+                        HPCSANumber = request.HPCSANumber!.Trim(),
+                        Specialization = request.Specialization!.Trim(),
+                        Qualification = request.Qualification!.Trim(),
+                        Department = request.Department!.Trim()
+                    };
+                    break;
+
+                case UserRole.Patient:
+                    user.PatientProfile = new PatientProfile
+                    {
+                        MedicalAidProvider = string.IsNullOrWhiteSpace(request.MedicalAidProvider) ? null : request.MedicalAidProvider.Trim(),
+                        MedicalAidNumber = string.IsNullOrWhiteSpace(request.MedicalAidNumber) ? null : request.MedicalAidNumber.Trim(),
+                        EmergencyContactName = request.EmergencyContactName!.Trim(),
+                        EmergencyContactPhone = request.EmergencyContactPhone!.Trim()
+                    };
+                    break;
+
+                case UserRole.LabTechnician:
+                    user.LabTechnicianProfile = new LabTechnicianProfile
+                    {
+                        EmployeeNumber = request.EmployeeNumber!.Trim(),
+                        LabDepartment = request.LabDepartment!.Trim(),
+                        Shift = request.Shift!.Value
+                    };
+                    break;
+
+                case UserRole.LabManager:
+                    user.LabManagerProfile = new LabManagerProfile
+                    {
+                        EmployeeNumber = request.EmployeeNumber!.Trim(),
+                        ManagedDepartment = request.ManagedDepartment!.Trim(),
+                        YearsOfExperience = request.YearsOfExperience!.Value
+                    };
+                    break;
+
+                default:
+                    return BadRequest(new { message = "Invalid role specified." });
+            }
+
+            // ---------- Save atomically ----------
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                _db.Users.Add(user);
+                await _db.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+            catch (DbUpdateException)
+            {
+                await transaction.RollbackAsync();
+                return BadRequest(new
+                {
+                    message = "Could not create the user. One of the provided values (username, email, SA ID, employee number, or HPCSA number) is already in use."
+                });
+            }
+
+            var response = new UserResponse
+            {
+                Id = user.Id,
+                Username = user.Username,
+                Email = user.Email,
+                FirstName = user.FirstName,
+                Surname = user.Surname,
+                Role = user.Role.ToString(),
+                IsActive = user.IsActive,
+                MustChangePassword = user.MustChangePassword,
+                CreatedAt = user.CreatedAt
+            };
+
+            return StatusCode(StatusCodes.Status201Created, response);
         }
 
-        //public IActionResult Doctors()
-        //{
-        //    return View();
-        //}
+        [HttpGet]
+        public async Task<IActionResult> EditUser(int id)
+        {
+            var user = await FindUserForEdit(id);
+            return user == null ? NotFound() : View(user);
+        }
 
-        //public IActionResult Technicians()
-        //{
-        //    return View();
-        //}
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditUser(int id, [FromForm] UpdateUserRequest request)
+        {
+            var user = await FindUserForEdit(id);
+            if (user == null) return NotFound();
 
-        //public IActionResult Patients()
-        //{
-        //    return View();
-        //}
+            if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Email) ||
+                string.IsNullOrWhiteSpace(request.FirstName) || string.IsNullOrWhiteSpace(request.Surname) ||
+                string.IsNullOrWhiteSpace(request.Phone) || string.IsNullOrWhiteSpace(request.Address))
+                ModelState.AddModelError(string.Empty, "Required fields cannot be blank.");
+
+            if (request.DateOfBirth == default || request.DateOfBirth.Date > DateTime.Today)
+                ModelState.AddModelError(nameof(request.DateOfBirth), "Enter a valid date of birth.");
+            if (request.SAIdNumber?.Length == 13 && request.DateOfBirth != default)
+            {
+                var digits = request.SAIdNumber.Substring(0, 6);
+                var birth = request.DateOfBirth.ToString("yyMMdd");
+                if (digits != birth) ModelState.AddModelError(nameof(request.SAIdNumber), "SA ID and date of birth do not match.");
+            }
+
+            void Require(string? value, string field)
+            {
+                if (string.IsNullOrWhiteSpace(value)) ModelState.AddModelError(field, $"{field} is required.");
+            }
+            switch (user.Role)
+            {
+                case UserRole.Admin:
+                    Require(request.AdminEmployeeNumber, nameof(request.AdminEmployeeNumber));
+                    if (request.AccessLevel == null || !Enum.IsDefined(request.AccessLevel.Value)) ModelState.AddModelError(nameof(request.AccessLevel), "Select a valid access level.");
+                    break;
+                case UserRole.Doctor:
+                    Require(request.HPCSANumber, nameof(request.HPCSANumber));
+                    Require(request.Specialization, nameof(request.Specialization));
+                    Require(request.Qualification, nameof(request.Qualification));
+                    Require(request.Department, nameof(request.Department));
+                    break;
+                case UserRole.Patient:
+                    Require(request.EmergencyContactName, nameof(request.EmergencyContactName));
+                    Require(request.EmergencyContactPhone, nameof(request.EmergencyContactPhone));
+                    break;
+                case UserRole.LabTechnician:
+                    Require(request.TechnicianEmployeeNumber, nameof(request.TechnicianEmployeeNumber));
+                    Require(request.LabDepartment, nameof(request.LabDepartment));
+                    if (request.Shift == null || !Enum.IsDefined(request.Shift.Value)) ModelState.AddModelError(nameof(request.Shift), "Select a valid shift.");
+                    break;
+                case UserRole.LabManager:
+                    Require(request.ManagerEmployeeNumber, nameof(request.ManagerEmployeeNumber));
+                    Require(request.ManagedDepartment, nameof(request.ManagedDepartment));
+                    if (request.YearsOfExperience == null || request.YearsOfExperience < 0 || request.YearsOfExperience > 60)
+                        ModelState.AddModelError(nameof(request.YearsOfExperience), "Enter 0 to 60 years.");
+                    break;
+            }
+
+            var username = request.Username?.Trim() ?? string.Empty;
+            var email = request.Email?.Trim() ?? string.Empty;
+            var saId = request.SAIdNumber?.Trim() ?? string.Empty;
+            if (await _db.Users.AnyAsync(u => u.Id != id && u.Username.ToLower() == username.ToLower())) ModelState.AddModelError(nameof(request.Username), "Username is already taken.");
+            if (await _db.Users.AnyAsync(u => u.Id != id && u.Email.ToLower() == email.ToLower())) ModelState.AddModelError(nameof(request.Email), "Email is already in use.");
+            if (await _db.Users.AnyAsync(u => u.Id != id && u.SAIdNumber == saId)) ModelState.AddModelError(nameof(request.SAIdNumber), "SA ID is already in use.");
+
+            string? employee = user.Role switch
+            {
+                UserRole.Admin => request.AdminEmployeeNumber?.Trim(),
+                UserRole.LabTechnician => request.TechnicianEmployeeNumber?.Trim(),
+                UserRole.LabManager => request.ManagerEmployeeNumber?.Trim(),
+                _ => null
+            };
+            if (employee != null &&
+                (await _db.AdminProfiles.AnyAsync(p => p.UserId != id && p.EmployeeNumber == employee) ||
+                 await _db.LabTechnicianProfiles.AnyAsync(p => p.UserId != id && p.EmployeeNumber == employee) ||
+                 await _db.LabManagerProfiles.AnyAsync(p => p.UserId != id && p.EmployeeNumber == employee)))
+                ModelState.AddModelError("EmployeeNumber", "Employee number is already in use.");
+            if (user.Role == UserRole.Doctor && await _db.DoctorProfiles.AnyAsync(p => p.UserId != id && p.HPCSANumber == request.HPCSANumber))
+                ModelState.AddModelError(nameof(request.HPCSANumber), "HPCSA number is already in use.");
+
+            if (!ModelState.IsValid) return View(user);
+
+            user.Username = username;
+            user.Email = email;
+            user.FirstName = request.FirstName.Trim();
+            user.Surname = request.Surname.Trim();
+            user.SAIdNumber = saId;
+            user.DateOfBirth = request.DateOfBirth;
+            user.Phone = request.Phone.Trim();
+            user.Address = request.Address.Trim();
+            switch (user.Role)
+            {
+                case UserRole.Admin:
+                    user.AdminProfile!.EmployeeNumber = employee!;
+                    user.AdminProfile.AccessLevel = request.AccessLevel!.Value;
+                    break;
+                case UserRole.Doctor:
+                    user.DoctorProfile!.HPCSANumber = request.HPCSANumber!.Trim();
+                    user.DoctorProfile.Specialization = request.Specialization!.Trim();
+                    user.DoctorProfile.Qualification = request.Qualification!.Trim();
+                    user.DoctorProfile.Department = request.Department!.Trim();
+                    break;
+                case UserRole.Patient:
+                    user.PatientProfile!.MedicalAidProvider = string.IsNullOrWhiteSpace(request.MedicalAidProvider) ? null : request.MedicalAidProvider.Trim();
+                    user.PatientProfile.MedicalAidNumber = string.IsNullOrWhiteSpace(request.MedicalAidNumber) ? null : request.MedicalAidNumber.Trim();
+                    user.PatientProfile.EmergencyContactName = request.EmergencyContactName!.Trim();
+                    user.PatientProfile.EmergencyContactPhone = request.EmergencyContactPhone!.Trim();
+                    break;
+                case UserRole.LabTechnician:
+                    user.LabTechnicianProfile!.EmployeeNumber = employee!;
+                    user.LabTechnicianProfile.LabDepartment = request.LabDepartment!.Trim();
+                    user.LabTechnicianProfile.Shift = request.Shift!.Value;
+                    break;
+                case UserRole.LabManager:
+                    user.LabManagerProfile!.EmployeeNumber = employee!;
+                    user.LabManagerProfile.ManagedDepartment = request.ManagedDepartment!.Trim();
+                    user.LabManagerProfile.YearsOfExperience = request.YearsOfExperience!.Value;
+                    break;
+            }
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError(string.Empty, "Could not save changes. A unique value may already be in use.");
+                return View(user);
+            }
+            TempData["UserUpdated"] = $"{user.FirstName} {user.Surname} was updated.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        private Task<User?> FindUserForEdit(int id) => _db.Users
+            .Include(u => u.AdminProfile).Include(u => u.DoctorProfile)
+            .Include(u => u.PatientProfile).Include(u => u.LabTechnicianProfile)
+            .Include(u => u.LabManagerProfile)
+            .FirstOrDefaultAsync(u => u.Id == id);
+
         public IActionResult EditTestCategory(int id)
         {
             ViewBag.CategoryId = id;
-
-            // prototype dummy data
             ViewBag.CategoryName = id switch
             {
                 1 => "Blood Tests",
@@ -68,13 +435,171 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 3 => "Microbiology",
                 _ => "Unknown Category"
             };
-
             return View();
         }
 
         public IActionResult TestRequests()
         {
             return View();
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Categories()
+        {
+            var conditionCategories = await _db.ConditionCategories.AsNoTracking()
+                .Select(c => new CategoryListItem { Id = c.Id, Type = "MedicalCondition", Name = c.Name, Code = c.Code, IsArchived = c.IsArchived }).ToListAsync();
+            var allergyCategories = await _db.AllergyCategories.AsNoTracking()
+                .Select(c => new CategoryListItem { Id = c.Id, Type = "Allergy", Name = c.Name, Code = c.Code, IsArchived = c.IsArchived }).ToListAsync();
+            var medicationCategories = await _db.MedicationCategories.AsNoTracking()
+                .Select(c => new CategoryListItem { Id = c.Id, Type = "Medication", Name = c.Name, Code = c.Code, IsArchived = c.IsArchived }).ToListAsync();
+            var categories = conditionCategories.Concat(allergyCategories).Concat(medicationCategories)
+                .OrderBy(c => c.Type).ThenBy(c => c.Name).ToList();
+            return View(categories);
+        }
+
+        [HttpGet]
+        public IActionResult CreateCategory(string? type)
+        {
+            return View(new CreateCategoryRequest
+            {
+                Type = type is "Allergy" or "Medication" or "MedicalCondition" ? type : "MedicalCondition"
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateCategory(CreateCategoryRequest request)
+        {
+            if (request.Type is not ("MedicalCondition" or "Allergy" or "Medication"))
+                ModelState.AddModelError(nameof(request.Type), "Select a valid category type.");
+
+            var name = request.Name?.Trim() ?? string.Empty;
+            var code = request.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (name.Length == 0) ModelState.AddModelError(nameof(request.Name), "Category name is required.");
+            if (code.Length == 0) ModelState.AddModelError(nameof(request.Code), "Category code is required.");
+            if (await _db.ConditionCategories.AnyAsync(c => c.Code == code) ||
+                await _db.AllergyCategories.AnyAsync(c => c.Code == code) ||
+                await _db.MedicationCategories.AnyAsync(c => c.Code == code))
+                ModelState.AddModelError(nameof(request.Code), "That code is already in use.");
+            if (!ModelState.IsValid) return View(request);
+
+            switch (request.Type)
+            {
+                case "MedicalCondition":
+                    _db.ConditionCategories.Add(new ConditionCategory { Name = name, Code = code });
+                    break;
+                case "Allergy":
+                    _db.AllergyCategories.Add(new AllergyCategory { Name = name, Code = code });
+                    break;
+                case "Medication":
+                    _db.MedicationCategories.Add(new MedicationCategory { Name = name, Code = code });
+                    break;
+            }
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError(nameof(request.Code), "Could not save this category. The code may already exist.");
+                return View(request);
+            }
+            TempData["CategoryCreated"] = $"{name} was added.";
+            return RedirectToAction(nameof(Categories));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> EditCategory(int id, string type)
+        {
+            if (id < 1 || type is not ("MedicalCondition" or "Allergy" or "Medication"))
+                return BadRequest();
+
+            var condition = type == "MedicalCondition" ? await _db.ConditionCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) : null;
+            var allergy = type == "Allergy" ? await _db.AllergyCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) : null;
+            var medication = type == "Medication" ? await _db.MedicationCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) : null;
+            if (condition == null && allergy == null && medication == null) return NotFound();
+
+            return View(new UpdateCategoryRequest
+            {
+                Id = id,
+                Type = type,
+                Name = condition?.Name ?? allergy?.Name ?? medication!.Name,
+                Code = condition?.Code ?? allergy?.Code ?? medication!.Code
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditCategory(UpdateCategoryRequest request)
+        {
+            var name = request.Name?.Trim() ?? string.Empty;
+            var code = request.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (request.Type is not ("MedicalCondition" or "Allergy" or "Medication") || request.Id < 1)
+                return BadRequest();
+            if (name.Length == 0 || name.Length > 100 ||
+                code.Length < 2 || code.Length > 10 || !System.Text.RegularExpressions.Regex.IsMatch(code, @"^[A-Z0-9-]+$"))
+            {
+                ModelState.AddModelError(string.Empty, "Enter a name and a code of 2 to 10 letters, numbers, or hyphens.");
+                return View(request);
+            }
+
+            var condition = request.Type == "MedicalCondition"
+                ? await _db.ConditionCategories.FindAsync(request.Id) : null;
+            var allergy = request.Type == "Allergy"
+                ? await _db.AllergyCategories.FindAsync(request.Id) : null;
+            var medication = request.Type == "Medication"
+                ? await _db.MedicationCategories.FindAsync(request.Id) : null;
+            if (condition == null && allergy == null && medication == null) return NotFound();
+
+            // Codes are unique across all three types, excluding only this record.
+            if (await _db.ConditionCategories.AnyAsync(c => c.Code == code &&
+                    !(request.Type == "MedicalCondition" && c.Id == request.Id)) ||
+                await _db.AllergyCategories.AnyAsync(c => c.Code == code &&
+                    !(request.Type == "Allergy" && c.Id == request.Id)) ||
+                await _db.MedicationCategories.AnyAsync(c => c.Code == code &&
+                    !(request.Type == "Medication" && c.Id == request.Id)))
+            {
+                ModelState.AddModelError(nameof(request.Code), "That category code is already in use.");
+                return View(request);
+            }
+
+            if (condition != null) { condition.Name = name; condition.Code = code; }
+            if (allergy != null) { allergy.Name = name; allergy.Code = code; }
+            if (medication != null) { medication.Name = name; medication.Code = code; }
+            try { await _db.SaveChangesAsync(); }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError(string.Empty, "Could not save the category. Its code may already be in use.");
+                return View(request);
+            }
+            TempData["CategoryUpdated"] = $"{name} was updated.";
+            return RedirectToAction(nameof(Categories));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> ArchiveCategory(int id, string type) => SetCategoryArchived(id, type, true);
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> RestoreCategory(int id, string type) => SetCategoryArchived(id, type, false);
+
+        private async Task<IActionResult> SetCategoryArchived(int id, string type, bool archived)
+        {
+            if (id < 1 || type is not ("MedicalCondition" or "Allergy" or "Medication"))
+                return BadRequest();
+
+            var condition = type == "MedicalCondition" ? await _db.ConditionCategories.FindAsync(id) : null;
+            var allergy = type == "Allergy" ? await _db.AllergyCategories.FindAsync(id) : null;
+            var medication = type == "Medication" ? await _db.MedicationCategories.FindAsync(id) : null;
+            if (condition == null && allergy == null && medication == null) return NotFound();
+            var name = condition?.Name ?? allergy?.Name ?? medication!.Name;
+            if (condition != null) condition.IsArchived = archived;
+            if (allergy != null) allergy.IsArchived = archived;
+            if (medication != null) medication.IsArchived = archived;
+            await _db.SaveChangesAsync();
+            TempData["CategoryUpdated"] = $"{name} was {(archived ? "archived" : "restored")}.";
+            return RedirectToAction(nameof(Categories));
         }
 
         public IActionResult TestCategories()
@@ -87,53 +612,352 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return View();
         }
 
-        public IActionResult Medications()
+        public async Task<IActionResult> Medications()
         {
-            return View();
+            var medications = await _db.Medications.AsNoTracking()
+                .Include(m => m.Category).OrderBy(m => m.Name).ToListAsync();
+            return View(medications);
         }
-        public IActionResult EditMedication(int id)
+
+        private async Task PopulateMedicationCategories(MedicationForm form)
         {
-            ViewBag.MedicationId = id;
-            return View();
+            form.Categories = await _db.MedicationCategories.AsNoTracking()
+                .Where(c => !c.IsArchived || c.Id == form.CategoryId)
+                .OrderBy(c => c.Name)
+                .Select(c => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem
+                {
+                    Value = c.Id.ToString(),
+                    Text = c.Name
+                }).ToListAsync();
+        }
+
+        private static readonly string[] MedicationForms =
+            { "Tablet", "Capsule", "Syrup", "Injection", "Cream", "Drops", "Inhaler" };
+
+        private async Task ValidateMedicationForm(MedicationForm form)
+        {
+            if (!MedicationForms.Contains(form.DosageForm))
+                ModelState.AddModelError(nameof(form.DosageForm), "Select a valid dosage form.");
+            var category = form.CategoryId is > 0
+                ? await _db.MedicationCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == form.CategoryId)
+                : null;
+            var retainedCategory = form.Id > 0 && category != null &&
+                await _db.Medications.AnyAsync(m => m.Id == form.Id && m.CategoryId == category.Id);
+            if (category == null || (category.IsArchived && !retainedCategory))
+                ModelState.AddModelError(nameof(form.CategoryId), "Select an available category.");
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> CreateMedication()
+        {
+            var form = new MedicationForm();
+            await PopulateMedicationCategories(form);
+            return View(form);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateMedication(MedicationForm form)
+        {
+            await ValidateMedicationForm(form);
+            if (!ModelState.IsValid)
+            {
+                await PopulateMedicationCategories(form);
+                return View(form);
+            }
+            var medication = new Medication
+            {
+                Name = form.Name.Trim(),
+                GenericName = form.GenericName?.Trim(),
+                CategoryId = form.CategoryId!.Value,
+                DosageForm = form.DosageForm,
+                Strength = form.Strength?.Trim(),
+                Notes = form.Notes?.Trim()
+            };
+            _db.Medications.Add(medication);
+            await _db.SaveChangesAsync();
+            TempData["MedicationUpdated"] = "Medication added.";
+            return RedirectToAction(nameof(Medications));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> EditMedication(int id)
+        {
+            var m = await _db.Medications.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (m == null) return NotFound();
+            var form = new MedicationForm
+            {
+                Id = m.Id,
+                Name = m.Name,
+                GenericName = m.GenericName,
+                CategoryId = m.CategoryId,
+                DosageForm = m.DosageForm,
+                Strength = m.Strength,
+                Notes = m.Notes
+            };
+            await PopulateMedicationCategories(form);
+            return View(form);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditMedication(int id, MedicationForm form)
+        {
+            if (id != form.Id) return BadRequest();
+            var m = await _db.Medications.FindAsync(id);
+            if (m == null) return NotFound();
+            await ValidateMedicationForm(form);
+            if (!ModelState.IsValid)
+            {
+                await PopulateMedicationCategories(form);
+                return View(form);
+            }
+            m.Name = form.Name.Trim();
+            m.GenericName = form.GenericName?.Trim();
+            m.CategoryId = form.CategoryId!.Value;
+            m.DosageForm = form.DosageForm;
+            m.Strength = form.Strength?.Trim();
+            m.Notes = form.Notes?.Trim();
+            await _db.SaveChangesAsync();
+            TempData["MedicationUpdated"] = "Medication updated.";
+            return RedirectToAction(nameof(Medications));
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetMedicationArchived(int id, bool archived)
+        {
+            var m = await _db.Medications.FindAsync(id);
+            if (m == null) return NotFound();
+            m.IsArchived = archived;
+            await _db.SaveChangesAsync();
+            TempData["MedicationUpdated"] = archived ? "Medication archived." : "Medication restored.";
+            return RedirectToAction(nameof(Medications));
         }
         public IActionResult EditTestType(int id)
         {
             ViewBag.TestTypeId = id;
             return View();
         }
-        public IActionResult Conditions()
+        public async Task<IActionResult> Conditions()
         {
-            return View();
-        }
-        public IActionResult EditCondition(int id)
-        {
-            ViewBag.ConditionId = id;
-            return View();
+            var conditions = await _db.MedicalConditions.AsNoTracking()
+                .Include(c => c.Category).OrderBy(c => c.Name).ToListAsync();
+            return View(conditions);
         }
 
-        public IActionResult Allergies()
+        private async Task PopulateConditionCategories(ConditionForm form)
         {
-            return View();
+            form.Categories = await _db.ConditionCategories.AsNoTracking()
+                .Where(c => !c.IsArchived || c.Id == form.CategoryId)
+                .OrderBy(c => c.Name)
+                .Select(c => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem
+                {
+                    Value = c.Id.ToString(),
+                    Text = c.Name
+                }).ToListAsync();
         }
-        public IActionResult EditAllergy(int id)
-        {
-            ViewBag.AllergyId = id;
 
-            // Prototype dummy data (replace later with DB)
-            var allergy = id switch
+        private async Task ValidateConditionForm(ConditionForm form, MedicalCondition? existing = null)
+        {
+            var category = form.CategoryId is > 0
+                ? await _db.ConditionCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == form.CategoryId)
+                : null;
+            if (category == null || (category.IsArchived && existing?.CategoryId != category.Id))
+                ModelState.AddModelError(nameof(form.CategoryId), "Select an available category.");
+            if (!string.IsNullOrWhiteSpace(form.Severity) &&
+                form.Severity is not ("Mild" or "Moderate" or "Chronic" or "Critical"))
+                ModelState.AddModelError(nameof(form.Severity), "Select a valid severity.");
+            var code = form.ICDCode?.Trim().ToUpperInvariant();
+            if (!string.IsNullOrEmpty(code) &&
+                !System.Text.RegularExpressions.Regex.IsMatch(code, @"^[A-Z0-9.\-]{1,20}$"))
+                ModelState.AddModelError(nameof(form.ICDCode), "Use letters, numbers, dots, or hyphens for the code.");
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> CreateCondition()
+        {
+            var form = new ConditionForm();
+            await PopulateConditionCategories(form);
+            return View(form);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateCondition(ConditionForm form)
+        {
+            await ValidateConditionForm(form);
+            if (!ModelState.IsValid)
             {
-                1 => "Penicillin",
-                2 => "Latex",
-                3 => "Peanuts",
-                _ => "Unknown Allergy"
+                await PopulateConditionCategories(form);
+                return View(form);
+            }
+            _db.MedicalConditions.Add(new MedicalCondition
+            {
+                Name = form.Name.Trim(),
+                CategoryId = form.CategoryId!.Value,
+                ICDCode = string.IsNullOrWhiteSpace(form.ICDCode) ? null : form.ICDCode.Trim().ToUpperInvariant(),
+                Description = form.Description?.Trim(),
+                Severity = form.Severity
+            });
+            await _db.SaveChangesAsync();
+            TempData["ConditionUpdated"] = "Condition added.";
+            return RedirectToAction(nameof(Conditions));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> EditCondition(int id)
+        {
+            var c = await _db.MedicalConditions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (c == null) return NotFound();
+            var form = new ConditionForm
+            {
+                Id = c.Id,
+                Name = c.Name,
+                CategoryId = c.CategoryId,
+                ICDCode = c.ICDCode,
+                Description = c.Description,
+                Severity = c.Severity
             };
+            await PopulateConditionCategories(form);
+            return View(form);
+        }
 
-            var status = "Active";
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditCondition(int id, ConditionForm form)
+        {
+            if (id != form.Id) return BadRequest();
+            var c = await _db.MedicalConditions.FindAsync(id);
+            if (c == null) return NotFound();
+            await ValidateConditionForm(form, c);
+            if (!ModelState.IsValid)
+            {
+                await PopulateConditionCategories(form);
+                return View(form);
+            }
+            c.Name = form.Name.Trim();
+            c.CategoryId = form.CategoryId!.Value;
+            c.ICDCode = string.IsNullOrWhiteSpace(form.ICDCode) ? null : form.ICDCode.Trim().ToUpperInvariant();
+            c.Description = form.Description?.Trim();
+            c.Severity = form.Severity;
+            await _db.SaveChangesAsync();
+            TempData["ConditionUpdated"] = "Condition updated.";
+            return RedirectToAction(nameof(Conditions));
+        }
 
-            ViewBag.AllergyName = allergy;
-            ViewBag.Status = status;
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetConditionArchived(int id, bool archived)
+        {
+            var c = await _db.MedicalConditions.FindAsync(id);
+            if (c == null) return NotFound();
+            c.IsArchived = archived;
+            await _db.SaveChangesAsync();
+            TempData["ConditionUpdated"] = archived ? "Condition archived." : "Condition restored.";
+            return RedirectToAction(nameof(Conditions));
+        }
 
-            return View();
+        public async Task<IActionResult> Allergies()
+        {
+            var allergies = await _db.Allergies.AsNoTracking()
+                .Include(a => a.Category).OrderBy(a => a.Name).ToListAsync();
+            return View(allergies);
+        }
+
+        private async Task PopulateAllergyCategories(AllergyForm form)
+        {
+            form.Categories = await _db.AllergyCategories.AsNoTracking()
+                .Where(c => !c.IsArchived || c.Id == form.CategoryId)
+                .OrderBy(c => c.Name)
+                .Select(c => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem
+                {
+                    Value = c.Id.ToString(),
+                    Text = c.Name
+                }).ToListAsync();
+        }
+
+        private async Task ValidateAllergyForm(AllergyForm form, Allergy? existing = null)
+        {
+            var category = form.CategoryId is > 0
+                ? await _db.AllergyCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == form.CategoryId)
+                : null;
+            if (category == null || (category.IsArchived && existing?.CategoryId != category.Id))
+                ModelState.AddModelError(nameof(form.CategoryId), "Select an available category.");
+            if (form.Severity is not ("Mild" or "Moderate" or "Severe"))
+                ModelState.AddModelError(nameof(form.Severity), "Select a valid severity.");
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> CreateAllergy()
+        {
+            var form = new AllergyForm();
+            await PopulateAllergyCategories(form);
+            return View(form);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateAllergy(AllergyForm form)
+        {
+            await ValidateAllergyForm(form);
+            if (!ModelState.IsValid)
+            {
+                await PopulateAllergyCategories(form);
+                return View(form);
+            }
+            _db.Allergies.Add(new Allergy
+            {
+                Name = form.Name.Trim(),
+                CategoryId = form.CategoryId!.Value,
+                Severity = form.Severity,
+                CommonReaction = form.CommonReaction?.Trim()
+            });
+            await _db.SaveChangesAsync();
+            TempData["AllergyUpdated"] = "Allergy added.";
+            return RedirectToAction(nameof(Allergies));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> EditAllergy(int id)
+        {
+            var a = await _db.Allergies.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (a == null) return NotFound();
+            var form = new AllergyForm
+            {
+                Id = a.Id,
+                Name = a.Name,
+                CategoryId = a.CategoryId,
+                Severity = a.Severity,
+                CommonReaction = a.CommonReaction
+            };
+            await PopulateAllergyCategories(form);
+            return View(form);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditAllergy(int id, AllergyForm form)
+        {
+            if (id != form.Id) return BadRequest();
+            var a = await _db.Allergies.FindAsync(id);
+            if (a == null) return NotFound();
+            await ValidateAllergyForm(form, a);
+            if (!ModelState.IsValid)
+            {
+                await PopulateAllergyCategories(form);
+                return View(form);
+            }
+            a.Name = form.Name.Trim();
+            a.CategoryId = form.CategoryId!.Value;
+            a.Severity = form.Severity;
+            a.CommonReaction = form.CommonReaction?.Trim();
+            await _db.SaveChangesAsync();
+            TempData["AllergyUpdated"] = "Allergy updated.";
+            return RedirectToAction(nameof(Allergies));
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetAllergyArchived(int id, bool archived)
+        {
+            var a = await _db.Allergies.FindAsync(id);
+            if (a == null) return NotFound();
+            a.IsArchived = archived;
+            await _db.SaveChangesAsync();
+            TempData["AllergyUpdated"] = archived ? "Allergy archived." : "Allergy restored.";
+            return RedirectToAction(nameof(Allergies));
         }
 
         public IActionResult Notifications()
@@ -155,6 +979,53 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             return View();
         }
-    
-}
+
+        [HttpGet]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> AuditLogData(string? search, string? action, string? role, string? onDate)
+        {
+            var query = _db.AuditEntries.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                if (term.Length > 100) return BadRequest();
+                query = query.Where(x => x.Actor.Contains(term) || x.Description.Contains(term));
+            }
+            if (!string.IsNullOrWhiteSpace(action))
+                query = query.Where(x => x.Action == action);
+            if (!string.IsNullOrWhiteSpace(role))
+                query = query.Where(x => x.Role == role);
+            if (!string.IsNullOrWhiteSpace(onDate))
+            {
+                if (!DateTime.TryParseExact(onDate, "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var day))
+                    return BadRequest();
+                var nextDay = day.AddDays(1);
+                query = query.Where(x => x.OccurredAtUtc >= day && x.OccurredAtUtc < nextDay);
+            }
+            var rows = await query.OrderByDescending(x => x.OccurredAtUtc)
+                .ThenByDescending(x => x.Id).Take(200)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.OccurredAtUtc,
+                    x.Actor,
+                    x.Role,
+                    x.Action,
+                    x.Description,
+                    x.IpAddress
+                }).ToListAsync();
+            return Json(rows.Select(x => new
+            {
+                x.Id,
+                OccurredAtUtc = DateTime.SpecifyKind(x.OccurredAtUtc, DateTimeKind.Utc),
+                x.Actor,
+                x.Role,
+                x.Action,
+                x.Description,
+                x.IpAddress
+            }));
+        }
+    }
 }

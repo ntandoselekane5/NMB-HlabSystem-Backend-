@@ -8,8 +8,8 @@
     <style>
 
         /* =========================
-                   HEADER (PATIENT STYLE)
-                ========================= */
+                           HEADER (PATIENT STYLE)
+                        ========================= */
         .page-header {
             display: flex;
             justify-content: space-between;
@@ -29,8 +29,8 @@
             }
 
         /* =========================
-                   FORM PANEL
-                ========================= */
+                           FORM PANEL
+                        ========================= */
         .panel {
             background: var(--surface);
             border: 1px solid var(--border);
@@ -80,9 +80,9 @@
                 margin-bottom: 6px;
             }
 
-            .field label .req {
-                color: #c41e3a;
-            }
+                .field label .req {
+                    color: #c41e3a;
+                }
 
             .field input,
             .field select {
@@ -94,11 +94,11 @@
                 box-sizing: border-box;
             }
 
-            .field input[readonly] {
-                background: #f4f4f4;
-                color: var(--text-light);
-                cursor: not-allowed;
-            }
+                .field input[readonly] {
+                    background: #f4f4f4;
+                    color: var(--text-light);
+                    cursor: not-allowed;
+                }
 
             .field .hint {
                 font-size: 11.5px;
@@ -106,10 +106,10 @@
                 margin-top: 5px;
             }
 
-            .field .hint.error {
-                display: none;
-                color: #a52a2a;
-            }
+                .field .hint.error {
+                    display: none;
+                    color: #a52a2a;
+                }
 
         .pw-strength-bars {
             display: flex;
@@ -145,8 +145,8 @@
         }
 
         /* =========================
-                   MODALS
-                ========================= */
+                           MODALS
+                        ========================= */
         .modal-bg {
             display: none;
             position: fixed;
@@ -162,7 +162,7 @@
                 display: flex;
             }
 
-        .modal {
+        .create-user-dialog {
             background: white;
             padding: 24px;
             border-radius: 12px;
@@ -171,7 +171,7 @@
             text-align: center;
         }
 
-            .modal.wide {
+            .create-user-dialog.wide {
                 max-width: 520px;
                 text-align: left;
             }
@@ -245,7 +245,7 @@ HEADER
 
     <div>
         <h2>Create User</h2>
-        <p>Add a system user (prototype UI only)</p>
+        <p>Add a system user</p>
     </div>
 
     <a href="~/Admin/Users"
@@ -257,11 +257,13 @@ HEADER
 </div>
 
 <!-- =========================
-FORM (STATIC PROTOTYPE)
+FORM
 ========================= -->
 <div class="panel">
 
     <form id="createUserForm">
+        @Html.AntiForgeryToken()
+        <div id="createError" role="alert" style="display:none;color:#a52a2a;margin-bottom:16px;"></div>
 
         <!-- ACCOUNT DETAILS -->
         <div class="form-section">
@@ -298,11 +300,11 @@ FORM (STATIC PROTOTYPE)
                 <label for="role">Role <span class="req">*</span></label>
                 <select id="role" required>
                     <option value="" disabled selected>Select a role…</option>
-                    <option value="Admin">Admin</option>
-                    <option value="Doctor">Doctor</option>
-                    <option value="Patient">Patient</option>
-                    <option value="LabTechnician">Lab Technician</option>
-                    <option value="LabManager">Lab Manager</option>
+                    <option value="@((int)NMB_HlabSystem_Backend_.Models.UserRole.Admin)" data-role="Admin">Admin</option>
+                    <option value="@((int)NMB_HlabSystem_Backend_.Models.UserRole.Doctor)" data-role="Doctor">Doctor</option>
+                    <option value="@((int)NMB_HlabSystem_Backend_.Models.UserRole.Patient)" data-role="Patient">Patient</option>
+                    <option value="@((int)NMB_HlabSystem_Backend_.Models.UserRole.LabTechnician)" data-role="LabTechnician">Lab Technician</option>
+                    <option value="@((int)NMB_HlabSystem_Backend_.Models.UserRole.LabManager)" data-role="LabManager">Lab Manager</option>
                 </select>
             </div>
         </div>
@@ -363,8 +365,10 @@ FORM (STATIC PROTOTYPE)
                         <label for="admin_accessLevel">Access Level <span class="req">*</span></label>
                         <select id="admin_accessLevel">
                             <option value="">Select…</option>
-                            <option value="Full">Full Access</option>
-                            <option value="Limited">Limited Access</option>
+                            @foreach (var level in System.Enum.GetValues<NMB_HlabSystem_Backend_.Models.AdminAccessLevel>())
+                            {
+                                <option value="@((int)level)">@level</option>
+                            }
                         </select>
                     </div>
                 </div>
@@ -441,9 +445,10 @@ FORM (STATIC PROTOTYPE)
                     <label for="labtech_shift">Shift</label>
                     <select id="labtech_shift">
                         <option value="">Select…</option>
-                        <option value="Day">Day</option>
-                        <option value="Night">Night</option>
-                        <option value="Rotating">Rotating</option>
+                        @foreach (var shift in System.Enum.GetValues<NMB_HlabSystem_Backend_.Models.Shift>())
+                        {
+                            <option value="@((int)shift)">@shift</option>
+                        }
                     </select>
                 </div>
             </div>
@@ -490,7 +495,7 @@ CONFIRM MODAL
 ========================= -->
 <div id="confirmModal" class="modal-bg">
 
-    <div class="modal wide">
+    <div class="create-user-dialog wide">
 
         <h4 style="text-align:center;">Confirm New User</h4>
 
@@ -508,7 +513,7 @@ CONFIRM MODAL
                 Cancel
             </button>
 
-            <button class="btn-confirm" type="button" onclick="showSuccess()">
+            <button class="btn-confirm" type="button" onclick="createUser()" id="confirmCreateButton">
                 Confirm &amp; Create
             </button>
 
@@ -523,7 +528,7 @@ SUCCESS MODAL
 ========================= -->
 <div id="successModal" class="modal-bg">
 
-    <div class="modal">
+    <div class="create-user-dialog">
 
         <div style="font-size:40px;color:#2ecc71;">
             <i class="bi bi-check-circle-fill"></i>
@@ -532,7 +537,7 @@ SUCCESS MODAL
         <h4>User Created</h4>
 
         <p style="font-size:13px;color:var(--text-light);">
-            This is a prototype success state.
+            The account was saved successfully.
         </p>
 
         <button onclick="closeSuccess()"
@@ -565,7 +570,7 @@ SCRIPT
         };
 
         function updateRoleFields() {
-            var role = roleSelect.value;
+            var role = roleSelect.selectedOptions[0]?.dataset.role || '';
             roleBlocks.forEach(function (block) {
                 block.classList.toggle('active', block.dataset.role === role);
             });
@@ -730,9 +735,13 @@ SCRIPT
 
         window.openConfirm = function () {
             var form = document.getElementById('createUserForm');
+            updateDobFromId();
             if (!form.reportValidity()) return;
 
-            var role = roleSelect.value;
+            var role = roleSelect.selectedOptions[0]?.dataset.role || '';
+            var requiredByRole = { Admin: ['admin_employeeNumber','admin_accessLevel'], Doctor: ['doctor_hpcsaNumber','doctor_specialization','doctor_qualification','doctor_department'], Patient: ['patient_emergencyName','patient_emergencyPhone'], LabTechnician: ['labtech_employeeNumber','labtech_department','labtech_shift'], LabManager: ['labmgr_employeeNumber','labmgr_department','labmgr_yearsExperience'] };
+            for (var id of (requiredByRole[role] || [])) { var el = document.getElementById(id); if (!el.value.trim()) { el.setCustomValidity('This field is required'); el.reportValidity(); el.addEventListener('input', function () { this.setCustomValidity(''); }, { once: true }); return; } }
+            if (!dobInput.value) { idInput.setCustomValidity('Enter a valid SA ID number'); idInput.reportValidity(); return; }
             var grid = document.getElementById('summaryGrid');
             grid.innerHTML = '';
 
@@ -755,13 +764,76 @@ SCRIPT
             document.getElementById('confirmModal').classList.remove('open');
         };
 
-        window.showSuccess = function () {
-            closeConfirm();
-            document.getElementById('successModal').classList.add('open');
+        function value(id) { return document.getElementById(id).value.trim(); }
+        function optional(id) { return value(id) || null; }
+        function numberOrNull(id) { var v = value(id); return v === '' ? null : Number(v); }
+
+        window.createUser = async function () {
+            var button = document.getElementById('confirmCreateButton');
+            var error = document.getElementById('createError');
+            var role = roleSelect.selectedOptions[0]?.dataset.role;
+            var payload = {
+                username: value('username'), email: value('email'),
+                password: document.getElementById('password').value,
+                confirmPassword: document.getElementById('confirmPassword').value,
+                firstName: value('firstName'), surname: value('surname'),
+                saIdNumber: value('idNumber'), dateOfBirth: value('dateOfBirth'),
+                phone: value('phone'), address: value('address'), role: Number(roleSelect.value)
+            };
+            if (role === 'Admin') Object.assign(payload, {
+                employeeNumber: value('admin_employeeNumber'), accessLevel: numberOrNull('admin_accessLevel')
+            });
+            if (role === 'Doctor') Object.assign(payload, {
+                hpcsaNumber: value('doctor_hpcsaNumber'), specialization: value('doctor_specialization'),
+                qualification: value('doctor_qualification'), department: value('doctor_department')
+            });
+            if (role === 'Patient') Object.assign(payload, {
+                medicalAidProvider: optional('patient_medicalAidProvider'),
+                medicalAidNumber: optional('patient_medicalAidNumber'),
+                emergencyContactName: value('patient_emergencyName'),
+                emergencyContactPhone: value('patient_emergencyPhone')
+            });
+            if (role === 'LabTechnician') Object.assign(payload, {
+                employeeNumber: value('labtech_employeeNumber'), labDepartment: value('labtech_department'),
+                shift: numberOrNull('labtech_shift')
+            });
+            if (role === 'LabManager') Object.assign(payload, {
+                employeeNumber: value('labmgr_employeeNumber'), managedDepartment: value('labmgr_department'),
+                yearsOfExperience: numberOrNull('labmgr_yearsExperience')
+            });
+            button.disabled = true;
+            button.textContent = 'Creating…';
+            error.style.display = 'none';
+            try {
+                var response = await fetch('@Url.Content("~/api/admin/users")', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json',
+                        'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]').value },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    if (response.status === 401 || response.status === 403) {
+                        throw new Error('Your session is no longer authorized. Sign in as an admin and try again.');
+                    }
+                    var result = await response.json().catch(function () { return {}; });
+                    var details = result.errors && Object.values(result.errors).flat().join(' ');
+                    throw new Error(details || result.message || 'Could not create the user.');
+                }
+                closeConfirm();
+                document.getElementById('successModal').classList.add('open');
+            } catch (e) {
+                closeConfirm();
+                error.textContent = e.message;
+                error.style.display = 'block';
+                error.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Confirm & Create';
+            }
         };
 
         window.closeSuccess = function () {
-            document.getElementById('successModal').classList.remove('open');
+            window.location.href = '@Url.Action("Users", "Admin")';
         };
 
     })();

@@ -1,5 +1,4 @@
-﻿using NMB_HlabSystem_Backend_.Models;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 
 namespace NMB_HlabSystem_Backend_.Models
 {
@@ -9,13 +8,17 @@ namespace NMB_HlabSystem_Backend_.Models
         public int UserId { get; set; }
         public User User { get; set; } = null!;
 
-        [Required, MaxLength(13), MinLength(13)]
-        public string SouthAfricanIdNumber { get; set; } = string.Empty;
+        // Optional - not every patient has medical aid
+        [MaxLength(150)]
+        public string? MedicalAidProvider { get; set; }
 
-        [Required]
-        public DateTime DateOfBirth { get; set; }
+        [MaxLength(50)]
+        public string? MedicalAidNumber { get; set; }
 
-        [Required, MaxLength(250)]
-        public string HomeAddress { get; set; } = string.Empty;
+        [Required, MaxLength(150)]
+        public string EmergencyContactName { get; set; } = string.Empty;
+
+        [Required, MaxLength(30)]
+        public string EmergencyContactPhone { get; set; } = string.Empty;
     }
 }

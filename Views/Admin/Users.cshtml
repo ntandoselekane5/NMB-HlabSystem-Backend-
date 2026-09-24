@@ -1,4 +1,5 @@
-﻿@{
+﻿@model IReadOnlyList<NMB_HlabSystem_Backend_.Models.User>
+@{
     ViewData["Title"] = "All Users";
     ViewData["ActivePage"] = "Users";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
@@ -17,7 +18,10 @@
             gap: 12px;
         }
 
-            .page-header h2 { margin: 0; font-size: 22px; }
+            .page-header h2 {
+                margin: 0;
+                font-size: 22px;
+            }
 
             .page-header p {
                 font-size: 12px;
@@ -49,14 +53,14 @@
                     font-size: 13px;
                 }
 
-                .users-toolbar input[type="search"] {
-                    width: 100%;
-                    padding: 10px 14px 10px 34px;
-                    border: 1px solid var(--border);
-                    border-radius: 10px;
-                    font-size: 13px;
-                    box-sizing: border-box;
-                }
+            .users-toolbar input[type="search"] {
+                width: 100%;
+                padding: 10px 14px 10px 34px;
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                font-size: 13px;
+                box-sizing: border-box;
+            }
 
             .users-toolbar select {
                 padding: 10px 14px;
@@ -98,15 +102,20 @@
                 white-space: nowrap;
             }
 
-            table.users-table th.sortable { cursor: pointer; user-select: none; }
-
-                table.users-table th.sortable .bi {
-                    font-size: 10px;
-                    opacity: 0.5;
-                    margin-left: 4px;
+                table.users-table th.sortable {
+                    cursor: pointer;
+                    user-select: none;
                 }
 
-                table.users-table th.sortable.sort-active .bi { opacity: 1; }
+                    table.users-table th.sortable .bi {
+                        font-size: 10px;
+                        opacity: 0.5;
+                        margin-left: 4px;
+                    }
+
+                    table.users-table th.sortable.sort-active .bi {
+                        opacity: 1;
+                    }
 
             table.users-table td {
                 padding: 12px 16px;
@@ -115,12 +124,27 @@
                 font-size: 13px;
             }
 
-            table.users-table tbody tr:last-child td { border-bottom: none; }
-            table.users-table tbody tr:hover { background: var(--bg); }
-            table.users-table tr.row-hidden { display: none; }
-            table.users-table tr.page-hidden { display: none; }
+            table.users-table tbody tr:last-child td {
+                border-bottom: none;
+            }
 
-        .name-cell { display: flex; align-items: center; gap: 12px; }
+            table.users-table tbody tr:hover {
+                background: var(--bg);
+            }
+
+            table.users-table tr.row-hidden {
+                display: none;
+            }
+
+            table.users-table tr.page-hidden {
+                display: none;
+            }
+
+        .name-cell {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
 
         .avatar-circle {
             width: 36px;
@@ -135,8 +159,16 @@
             flex-shrink: 0;
         }
 
-        .name-text { font-weight: 600; font-size: 13px; line-height: 1.3; }
-        .email-text { font-size: 11px; color: var(--text-light); }
+        .name-text {
+            font-weight: 600;
+            font-size: 13px;
+            line-height: 1.3;
+        }
+
+        .email-text {
+            font-size: 11px;
+            color: var(--text-light);
+        }
 
         /* --- Role badges --- */
         .role-badge {
@@ -148,11 +180,30 @@
             white-space: nowrap;
         }
 
-        .role-admin { background: var(--accent-pale); color: var(--accent); }
-        .role-doctor { background: #e8f5e9; color: #2e7d32; }
-        .role-technician { background: #eef2f7; color: #3b4a5a; }
-        .role-manager { background: #f1e8fb; color: #6c3fa0; }
-        .role-patient { background: #e0f2f1; color: #00695c; }
+        .role-admin {
+            background: var(--accent-pale);
+            color: var(--accent);
+        }
+
+        .role-doctor {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .role-technician {
+            background: #eef2f7;
+            color: #3b4a5a;
+        }
+
+        .role-manager {
+            background: #f1e8fb;
+            color: #6c3fa0;
+        }
+
+        .role-patient {
+            background: #e0f2f1;
+            color: #00695c;
+        }
 
         /* --- Status badges --- */
         .status-badge {
@@ -174,15 +225,40 @@
                 display: inline-block;
             }
 
-        .status-active { background: #eafaf1; color: #27ae60; }
-        .status-active::before { background: #27ae60; }
-        .status-inactive { background: #f1f2f4; color: #6b7280; }
-        .status-inactive::before { background: #6b7280; }
-        .status-pending { background: #fff8e6; color: #d68910; }
-        .status-pending::before { background: #d68910; }
+        .status-active {
+            background: #eafaf1;
+            color: #27ae60;
+        }
+
+            .status-active::before {
+                background: #27ae60;
+            }
+
+        .status-inactive {
+            background: #f1f2f4;
+            color: #6b7280;
+        }
+
+            .status-inactive::before {
+                background: #6b7280;
+            }
+
+        .status-pending {
+            background: #fff8e6;
+            color: #d68910;
+        }
+
+            .status-pending::before {
+                background: #d68910;
+            }
 
         /* --- Action buttons --- */
-        .action-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .action-cell {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
 
         .icon-action {
             display: inline-flex;
@@ -199,11 +275,20 @@
             white-space: nowrap;
         }
 
-            .icon-action:hover { border-color: var(--accent); color: var(--accent); }
-            .icon-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+            .icon-action:hover {
+                border-color: var(--accent);
+                color: var(--accent);
+            }
+
+            .icon-action:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 2px;
+            }
 
         /* --- Kebab / overflow menu --- */
-        .overflow-wrap { position: relative; }
+        .overflow-wrap {
+            position: relative;
+        }
 
         .overflow-btn {
             width: 32px;
@@ -218,7 +303,10 @@
             color: var(--text-mid);
         }
 
-            .overflow-btn:hover { border-color: var(--accent); color: var(--accent); }
+            .overflow-btn:hover {
+                border-color: var(--accent);
+                color: var(--accent);
+            }
 
         .overflow-menu {
             position: absolute;
@@ -234,7 +322,9 @@
             overflow: hidden;
         }
 
-            .overflow-menu.open { display: block; }
+            .overflow-menu.open {
+                display: block;
+            }
 
             .overflow-menu button {
                 width: 100%;
@@ -250,7 +340,9 @@
                 color: #c0392b;
             }
 
-                .overflow-menu button:hover { background: #fdf1f0; }
+                .overflow-menu button:hover {
+                    background: #fdf1f0;
+                }
 
         /* ================= EMPTY STATE ================= */
         .empty-state {
@@ -259,8 +351,16 @@
             color: var(--text-light);
         }
 
-            .empty-state i { font-size: 28px; display: block; margin-bottom: 10px; }
-            .empty-state p { font-size: 13px; margin: 0; }
+            .empty-state i {
+                font-size: 28px;
+                display: block;
+                margin-bottom: 10px;
+            }
+
+            .empty-state p {
+                font-size: 13px;
+                margin: 0;
+            }
 
         /* ================= PAGINATION ================= */
         .pagination-bar {
@@ -298,8 +398,15 @@
                 color: var(--text-mid);
             }
 
-                .pagination-bar button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-                .pagination-bar button:disabled { opacity: 0.4; cursor: not-allowed; }
+                .pagination-bar button:hover:not(:disabled) {
+                    border-color: var(--accent);
+                    color: var(--accent);
+                }
+
+                .pagination-bar button:disabled {
+                    opacity: 0.4;
+                    cursor: not-allowed;
+                }
 
         /* ================= MODALS ================= */
         .modal-overlay-users {
@@ -312,7 +419,9 @@
             z-index: 1000;
         }
 
-            .modal-overlay-users.open { display: flex; }
+            .modal-overlay-users.open {
+                display: flex;
+            }
 
         .confirm-modal {
             background: #fff;
@@ -377,21 +486,21 @@
                     font-size: 13px;
                 }
 
-                .confirm-modal .modal-actions button.primary {
-                    background: var(--accent);
-                    color: #fff;
-                    border-color: var(--accent);
-                }
+                    .confirm-modal .modal-actions button.primary {
+                        background: var(--accent);
+                        color: #fff;
+                        border-color: var(--accent);
+                    }
 
-                .confirm-modal .modal-actions button.primary.destructive {
-                    background: #c0392b;
-                    border-color: #c0392b;
-                }
+                        .confirm-modal .modal-actions button.primary.destructive {
+                            background: #c0392b;
+                            border-color: #c0392b;
+                        }
 
-                .confirm-modal .modal-actions button:disabled {
-                    opacity: 0.5;
-                    cursor: not-allowed;
-                }
+                    .confirm-modal .modal-actions button:disabled {
+                        opacity: 0.5;
+                        cursor: not-allowed;
+                    }
 
         /* ================= TOAST ================= */
         .toast-stack {
@@ -415,12 +524,17 @@
             transition: 0.25s ease;
         }
 
-            .toast-msg.show { opacity: 1; transform: translateY(0); }
+            .toast-msg.show {
+                opacity: 1;
+                transform: translateY(0);
+            }
 
         .sr-only {
             position: absolute;
-            width: 1px; height: 1px;
-            padding: 0; margin: -1px;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
             overflow: hidden;
             clip: rect(0,0,0,0);
             white-space: nowrap;
@@ -428,10 +542,24 @@
         }
 
         @@media (max-width: 800px) {
-            table.users-table thead { display: none; }
-            table.users-table, table.users-table tbody, table.users-table tr, table.users-table td { display: block; width: 100%; }
-            table.users-table tr { padding: 12px 16px; border-bottom: 1px solid var(--border); }
-            table.users-table td { border: none; padding: 6px 0; }
+            table.users-table thead {
+                display: none;
+            }
+
+            table.users-table, table.users-table tbody, table.users-table tr, table.users-table td {
+                display: block;
+                width: 100%;
+            }
+
+                table.users-table tr {
+                    padding: 12px 16px;
+                    border-bottom: 1px solid var(--border);
+                }
+
+                table.users-table td {
+                    border: none;
+                    padding: 6px 0;
+                }
         }
 
     </style>
@@ -480,7 +608,7 @@ TOOLBAR: SEARCH + FILTERS
         <option value="">All Statuses</option>
         <option value="active">Active</option>
         <option value="inactive">Inactive</option>
-        <option value="pending">Pending</option>
+
     </select>
 
 </div>
@@ -504,334 +632,59 @@ TABLE
         </thead>
 
         <tbody>
-
-            <!-- ADMIN -->
-            <tr class="user-row" data-id="1" data-role="admin" data-status="active" data-name="system admin admin@system.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#7a3030;">SA</div>
-                        <div>
-                            <div class="name-text">System Admin</div>
-                            <div class="email-text">admin@system.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-admin">Admin</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/1" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="System Admin" data-email="admin@system.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="System Admin"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="System Admin"><i class="bi bi-trash"></i> Delete User</button>
+            @foreach (var user in Model)
+            {
+                var role = user.Role switch
+                {
+                    NMB_HlabSystem_Backend_.Models.UserRole.Admin => "admin",
+                    NMB_HlabSystem_Backend_.Models.UserRole.Doctor => "doctor",
+                    NMB_HlabSystem_Backend_.Models.UserRole.LabTechnician => "technician",
+                    NMB_HlabSystem_Backend_.Models.UserRole.LabManager => "manager",
+                    _ => "patient"
+                };
+                var roleLabel = user.Role switch
+                {
+                    NMB_HlabSystem_Backend_.Models.UserRole.LabTechnician => "Lab Technician",
+                    NMB_HlabSystem_Backend_.Models.UserRole.LabManager => "Lab Manager",
+                    _ => user.Role.ToString()
+                };
+                var fullName = $"{user.FirstName} {user.Surname}";
+                var initials = $"{(user.FirstName.Length > 0 ? user.FirstName[0] : '?')}{(user.Surname.Length > 0 ? user.Surname[0] : '?')}".ToUpperInvariant();
+                <tr class="user-row" data-id="@user.Id" data-role="@role"
+                    data-status="@(user.IsActive ? "active" : "inactive")"
+                    data-name="@(fullName.ToLowerInvariant() + " " + user.Email.ToLowerInvariant())">
+                    <td>
+                        <div class="name-cell">
+                            <div class="avatar-circle" style="background:var(--accent);">@initials</div>
+                            <div>
+                                <div class="name-text">@fullName</div>
+                                <div class="email-text">@user.Email</div>
                             </div>
                         </div>
-                    </div>
-                </td>
-            </tr>
-
-            <!-- DOCTORS -->
-            <tr class="user-row" data-id="2" data-role="doctor" data-status="active" data-name="dr. john smith john@hospital.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#2e7d32;">JS</div>
-                        <div>
-                            <div class="name-text">Dr. John Smith</div>
-                            <div class="email-text">john@hospital.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-doctor">Doctor</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/2" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Dr. John Smith" data-email="john@hospital.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Dr. John Smith"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Dr. John Smith"><i class="bi bi-trash"></i> Delete User</button>
+                    </td>
+                    <td><span class="role-badge role-@role">@roleLabel</span></td>
+                    <td><span class="status-badge @(user.IsActive ? "status-active" : "status-inactive")">@(user.IsActive ? "Active" : "Inactive")</span></td>
+                    <td>
+                        <div class="action-cell">
+                            <a href="@Url.Action("EditUser", "Admin", new { id = user.Id })" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
+                            <form method="post" action="@Url.Action("SendUserPasswordReset", "Admin", new { id = user.Id })" class="reset-form" data-name="@fullName" data-email="@user.Email">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="icon-action"><i class="bi bi-key"></i> Reset Password</button>
+                            </form>
+                            <form method="post" action="@Url.Action(user.IsActive ? "DeactivateUser" : "ActivateUser", "Admin", new { id = user.Id })" class="status-form" data-name="@fullName" data-next-status="@(user.IsActive ? "inactive" : "active")">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="icon-action"><i class="bi @(user.IsActive ? "bi-person-dash" : "bi-person-check")"></i> @(user.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                            <div class="overflow-wrap">
+                                <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions for @fullName"><i class="bi bi-three-dots-vertical"></i></button>
+                                <div class="overflow-menu">
+                                    <button type="button" data-action="delete" data-id="@user.Id"><i class="bi bi-trash"></i> Delete User</button>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="3" data-role="doctor" data-status="active" data-name="dr. naidoo naidoo@hospital.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#2e7d32;">DN</div>
-                        <div>
-                            <div class="name-text">Dr. Naidoo</div>
-                            <div class="email-text">naidoo@hospital.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-doctor">Doctor</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/3" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Dr. Naidoo" data-email="naidoo@hospital.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Dr. Naidoo"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Dr. Naidoo"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="4" data-role="doctor" data-status="inactive" data-name="dr. combrink combrink@hospital.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#2e7d32;">DC</div>
-                        <div>
-                            <div class="name-text">Dr. Combrink</div>
-                            <div class="email-text">combrink@hospital.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-doctor">Doctor</span></td>
-                <td><span class="status-badge status-inactive" data-status-badge>Inactive</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/4" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Dr. Combrink" data-email="combrink@hospital.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Dr. Combrink"><i class="bi bi-person-check"></i> Activate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Dr. Combrink"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <!-- LAB TECHNICIANS + MANAGER -->
-            <tr class="user-row" data-id="5" data-role="technician" data-status="active" data-name="sarah lab tech sarah@lab.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#3b4a5a;">SL</div>
-                        <div>
-                            <div class="name-text">Sarah Lab Tech</div>
-                            <div class="email-text">sarah@lab.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-technician">Lab Technician</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/5" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Sarah Lab Tech" data-email="sarah@lab.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Sarah Lab Tech"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Sarah Lab Tech"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="6" data-role="technician" data-status="active" data-name="mike lab tech mike@lab.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#3b4a5a;">ML</div>
-                        <div>
-                            <div class="name-text">Mike Lab Tech</div>
-                            <div class="email-text">mike@lab.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-technician">Lab Technician</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/6" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Mike Lab Tech" data-email="mike@lab.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Mike Lab Tech"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Mike Lab Tech"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="7" data-role="manager" data-status="active" data-name="grace lab manager grace@lab.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#6c3fa0;">GL</div>
-                        <div>
-                            <div class="name-text">Grace Lab Manager</div>
-                            <div class="email-text">grace@lab.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-manager">Lab Manager</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/7" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Grace Lab Manager" data-email="grace@lab.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Grace Lab Manager"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Grace Lab Manager"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <!-- PATIENTS -->
-            <tr class="user-row" data-id="8" data-role="patient" data-status="pending" data-name="jane patient jane@email.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#00695c;">JP</div>
-                        <div>
-                            <div class="name-text">Jane Patient</div>
-                            <div class="email-text">jane@email.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-patient">Patient</span></td>
-                <td><span class="status-badge status-pending" data-status-badge>Pending</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/8" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="resend" data-name="Jane Patient" data-email="jane@email.com"><i class="bi bi-envelope"></i> Resend Invite</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Jane Patient"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="9" data-role="patient" data-status="active" data-name="john patient john@gmail.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#00695c;">JP</div>
-                        <div>
-                            <div class="name-text">John Patient</div>
-                            <div class="email-text">john@gmail.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-patient">Patient</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/9" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="John Patient" data-email="john@gmail.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="John Patient"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="John Patient"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="10" data-role="patient" data-status="active" data-name="mary johnson mary@email.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#00695c;">MJ</div>
-                        <div>
-                            <div class="name-text">Mary Johnson</div>
-                            <div class="email-text">mary@email.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-patient">Patient</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/10" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Mary Johnson" data-email="mary@email.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Mary Johnson"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Mary Johnson"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="11" data-role="patient" data-status="active" data-name="david brown david@email.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#00695c;">DB</div>
-                        <div>
-                            <div class="name-text">David Brown</div>
-                            <div class="email-text">david@email.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-patient">Patient</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/11" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="David Brown" data-email="david@email.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="David Brown"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="David Brown"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
-            <tr class="user-row" data-id="12" data-role="patient" data-status="active" data-name="thandi patient thandi@email.com">
-                <td>
-                    <div class="name-cell">
-                        <div class="avatar-circle" style="background:#00695c;">TP</div>
-                        <div>
-                            <div class="name-text">Thandi Patient</div>
-                            <div class="email-text">thandi@email.com</div>
-                        </div>
-                    </div>
-                </td>
-                <td><span class="role-badge role-patient">Patient</span></td>
-                <td><span class="status-badge status-active" data-status-badge>Active</span></td>
-                <td>
-                    <div class="action-cell">
-                        <a href="~/Admin/EditUser/12" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>
-                        <button type="button" class="icon-action" data-action="reset" data-name="Thandi Patient" data-email="thandi@email.com"><i class="bi bi-key"></i> Reset Password</button>
-                        <button type="button" class="icon-action" data-action="toggle-status" data-name="Thandi Patient"><i class="bi bi-person-dash"></i> Deactivate</button>
-                        <div class="overflow-wrap">
-                            <button type="button" class="overflow-btn" data-kebab aria-haspopup="true" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>
-                            <div class="overflow-menu">
-                                <button type="button" data-action="delete" data-name="Thandi Patient"><i class="bi bi-trash"></i> Delete User</button>
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-
+                    </td>
+                </tr>
+            }
         </tbody>
 
     </table>
@@ -859,48 +712,40 @@ TABLE
 
 </div>
 
-<!-- =========================
-CONFIRM MODAL (Reset Password / Deactivate / Activate)
-========================= -->
-<div class="modal-overlay-users" id="confirmModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+<div class="modal-overlay-users" id="userActionModal" role="dialog" aria-modal="true" aria-labelledby="userActionTitle">
     <div class="confirm-modal">
-        <div class="modal-icon" id="confirmModalIcon"><i class="bi bi-key"></i></div>
-        <h4 id="confirmModalTitle">Reset Password</h4>
-        <p id="confirmModalBody"></p>
+        <div class="modal-icon" style="background:var(--accent-pale);color:var(--accent);"><i id="userActionIcon" class="bi bi-key"></i></div>
+        <h4 id="userActionTitle">Confirm action</h4>
+        <p id="userActionBody"></p>
         <div class="modal-actions">
-            <button type="button" id="confirmModalCancel">Cancel</button>
-            <button type="button" id="confirmModalConfirm" class="primary">Confirm</button>
+            <button type="button" id="userActionCancel">Cancel</button>
+            <button type="button" id="userActionConfirm" class="primary">Confirm</button>
         </div>
     </div>
 </div>
-
-<!-- =========================
-DELETE MODAL (with safety checkbox)
-========================= -->
-<div class="modal-overlay-users" id="deleteModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
-    <div class="confirm-modal">
-        <div class="modal-icon" style="background:#fdf1f0;color:#c0392b;"><i class="bi bi-exclamation-triangle"></i></div>
-        <h4 id="deleteModalTitle">Delete User</h4>
-        <p id="deleteModalBody"></p>
-        <label class="safety-check">
-            <input type="checkbox" id="deleteConfirmCheck" style="margin-top:2px;">
-            I understand this will permanently remove the account and cannot be undone.
-        </label>
-        <div class="modal-actions">
-            <button type="button" id="deleteModalCancel">Cancel</button>
-            <button type="button" id="deleteModalConfirm" class="primary destructive" disabled>Delete</button>
+@{
+    var actionError = TempData["UserActionError"] as string;
+    var actionSuccess = TempData["UserUpdated"] as string;
+}
+@if (actionError != null || actionSuccess != null)
+{
+    var isError = actionError != null;
+    var resultMessage = actionError ?? actionSuccess;
+    <div class="modal-overlay-users" id="userResultModal" role="alertdialog" aria-modal="true" aria-labelledby="userResultTitle">
+        <div class="confirm-modal">
+            <div class="modal-icon" style="background:@(isError ? "#fdf1f0" : "#eafaf1");color:@(isError ? "#c0392b" : "#27ae60");"><i class="bi @(isError ? "bi-exclamation-circle" : "bi-check-circle")"></i></div>
+            <h4 id="userResultTitle">@(isError ? "Action not completed" : "Done")</h4>
+            <p>@resultMessage</p>
+            <div class="modal-actions"><button type="button" id="userResultClose" class="primary">OK</button></div>
         </div>
     </div>
-</div>
-
-<!-- TOASTS -->
+}
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 @section Scripts {
     <script>
         (function() {
 
-            // ---------- Toast helper ----------
             function showToast(message) {
                 var stack = document.getElementById('toastStack');
                 var toast = document.createElement('div');
@@ -908,13 +753,8 @@ DELETE MODAL (with safety checkbox)
                 toast.textContent = message;
                 stack.appendChild(toast);
                 requestAnimationFrame(function() { toast.classList.add('show'); });
-                setTimeout(function() {
-                    toast.classList.remove('show');
-                    setTimeout(function() { toast.remove(); }, 300);
-                }, 2500);
+                setTimeout(function() { toast.classList.remove('show'); setTimeout(function() { toast.remove(); }, 300); }, 3000);
             }
-
-            var ROLE_LABELS = { admin: 'Admin', doctor: 'Doctor', technician: 'Lab Technician', manager: 'Lab Manager', patient: 'Patient' };
 
             var searchInput = document.getElementById('userSearch');
             var roleFilter = document.getElementById('roleFilter');
@@ -1007,180 +847,71 @@ DELETE MODAL (with safety checkbox)
 
             render();
 
-            // ---------- Kebab / overflow menus ----------
-            document.querySelectorAll('[data-kebab]').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    var menu = btn.nextElementSibling;
-                    var isOpen = menu.classList.contains('open');
-                    document.querySelectorAll('.overflow-menu.open').forEach(function(m) { m.classList.remove('open'); });
+            document.querySelectorAll('[data-kebab]').forEach(function(button) {
+                button.addEventListener('click', function(event) {
+                    event.stopPropagation();
+                    var menu = button.nextElementSibling;
+                    var wasOpen = menu.classList.contains('open');
+                    document.querySelectorAll('.overflow-menu.open').forEach(function(openMenu) { openMenu.classList.remove('open'); });
                     document.querySelectorAll('[data-kebab]').forEach(function(b) { b.setAttribute('aria-expanded', 'false'); });
-                    if (!isOpen) {
-                        menu.classList.add('open');
-                        btn.setAttribute('aria-expanded', 'true');
-                    }
+                    if (!wasOpen) { menu.classList.add('open'); button.setAttribute('aria-expanded', 'true'); }
                 });
             });
-
             document.addEventListener('click', function() {
-                document.querySelectorAll('.overflow-menu.open').forEach(function(m) { m.classList.remove('open'); });
+                document.querySelectorAll('.overflow-menu.open').forEach(function(menu) { menu.classList.remove('open'); });
                 document.querySelectorAll('[data-kebab]').forEach(function(b) { b.setAttribute('aria-expanded', 'false'); });
             });
-
-            // ---------- Confirm modal (Reset Password / Deactivate / Activate) ----------
-            var confirmBackdrop = document.getElementById('confirmModalBackdrop');
-            var confirmIcon = document.getElementById('confirmModalIcon');
-            var confirmTitle = document.getElementById('confirmModalTitle');
-            var confirmBody = document.getElementById('confirmModalBody');
-            var confirmBtn = document.getElementById('confirmModalConfirm');
-            var confirmCancelBtn = document.getElementById('confirmModalCancel');
-            var confirmPendingAction = null;
-            var confirmLastFocused = null;
-
-            function openConfirmModal(options) {
-                confirmPendingAction = options.onConfirm;
-                confirmIcon.innerHTML = '<i class="bi ' + options.icon + '"></i>';
-                confirmIcon.style.background = options.iconBg;
-                confirmIcon.style.color = options.iconColor;
-                confirmTitle.textContent = options.title;
-                confirmBody.textContent = options.body;
-                confirmBtn.textContent = options.confirmLabel;
-                confirmBtn.className = 'primary' + (options.destructiveStyle ? ' destructive' : '');
-                confirmLastFocused = document.activeElement;
-                confirmBackdrop.classList.add('open');
-                confirmBtn.focus();
+            var actionModal = document.getElementById('userActionModal');
+            var actionTitle = document.getElementById('userActionTitle');
+            var actionBody = document.getElementById('userActionBody');
+            var actionConfirm = document.getElementById('userActionConfirm');
+            var actionIcon = document.getElementById('userActionIcon');
+            var pendingForm = null;
+            function closeActionModal() {
+                actionModal.classList.remove('open');
+                pendingForm = null;
             }
-
-            function closeConfirmModal() {
-                confirmBackdrop.classList.remove('open');
-                confirmPendingAction = null;
-                if (confirmLastFocused) confirmLastFocused.focus();
+            document.getElementById('userActionCancel').addEventListener('click', closeActionModal);
+            actionModal.addEventListener('click', function(e) { if (e.target === actionModal) closeActionModal(); });
+            document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeActionModal(); });
+            actionConfirm.addEventListener('click', function() {
+                if (!pendingForm) return;
+                actionConfirm.disabled = true;
+                actionConfirm.textContent = 'Processing…';
+                pendingForm.submit();
+            });
+            document.querySelectorAll('.reset-form, .status-form').forEach(function(form) {
+                form.addEventListener('submit', function(event) {
+                    event.preventDefault();
+                    pendingForm = form;
+                    var isReset = form.classList.contains('reset-form');
+                    var isActivate = form.dataset.nextStatus === 'active';
+                    actionTitle.textContent = isReset ? 'Reset Password' : isActivate ? 'Activate User' : 'Deactivate User';
+                    actionBody.textContent = isReset
+                        ? 'Send a password reset link to ' + form.dataset.name + ' (' + form.dataset.email + ')?'
+                        : isActivate ? 'Restore access for ' + form.dataset.name + '?'
+                                     : 'Remove access for ' + form.dataset.name + '?';
+                    actionIcon.className = 'bi ' + (isReset ? 'bi-key' : isActivate ? 'bi-person-check' : 'bi-person-dash');
+                    actionConfirm.textContent = isReset ? 'Send Reset Link' : isActivate ? 'Activate' : 'Deactivate';
+                    actionConfirm.classList.toggle('destructive', !isReset && !isActivate);
+                    actionConfirm.disabled = false;
+                    actionModal.classList.add('open');
+                    actionConfirm.focus();
+                });
+            });
+            var resultModal = document.getElementById('userResultModal');
+            if (resultModal) {
+                resultModal.classList.add('open');
+                document.getElementById('userResultClose').addEventListener('click', function() { resultModal.classList.remove('open'); });
+                resultModal.addEventListener('click', function(e) { if (e.target === resultModal) resultModal.classList.remove('open'); });
             }
-
-            confirmCancelBtn.addEventListener('click', closeConfirmModal);
-            confirmBackdrop.addEventListener('click', function(e) { if (e.target === confirmBackdrop) closeConfirmModal(); });
-            confirmBtn.addEventListener('click', function() {
-                if (confirmPendingAction) confirmPendingAction();
-                closeConfirmModal();
+            document.querySelectorAll('[data-action]').forEach(function(button) {
+                button.addEventListener('click', function() {
+                    var action = button.getAttribute('data-action');
+                    var labels = { delete: 'Delete user' };
+                    showToast((labels[action] || 'This action') + ' is not connected yet. No database changes were made.');
+                });
             });
-
-            // ---------- Delete modal (with safety checkbox) ----------
-            var deleteBackdrop = document.getElementById('deleteModalBackdrop');
-            var deleteBody = document.getElementById('deleteModalBody');
-            var deleteCheck = document.getElementById('deleteConfirmCheck');
-            var deleteConfirmBtn = document.getElementById('deleteModalConfirm');
-            var deleteCancelBtn = document.getElementById('deleteModalCancel');
-            var deletePendingRow = null;
-            var deleteLastFocused = null;
-
-            function openDeleteModal(row, name) {
-                deletePendingRow = row;
-                deleteBody.textContent = 'Are you sure you want to permanently delete ' + name + '\'s account?';
-                deleteCheck.checked = false;
-                deleteConfirmBtn.disabled = true;
-                deleteLastFocused = document.activeElement;
-                deleteBackdrop.classList.add('open');
-                deleteCheck.focus();
-            }
-
-            function closeDeleteModal() {
-                deleteBackdrop.classList.remove('open');
-                deletePendingRow = null;
-                if (deleteLastFocused) deleteLastFocused.focus();
-            }
-
-            deleteCheck.addEventListener('change', function() { deleteConfirmBtn.disabled = !deleteCheck.checked; });
-            deleteCancelBtn.addEventListener('click', closeDeleteModal);
-            deleteBackdrop.addEventListener('click', function(e) { if (e.target === deleteBackdrop) closeDeleteModal(); });
-
-            deleteConfirmBtn.addEventListener('click', function() {
-                if (!deletePendingRow) return;
-                var name = deletePendingRow.querySelector('.name-text').textContent;
-                deletePendingRow.remove();
-                closeDeleteModal();
-                showToast(name + '\'s account was deleted.');
-                render();
-            });
-
-            document.addEventListener('keydown', function(e) {
-                if (e.key !== 'Escape') return;
-                if (confirmBackdrop.classList.contains('open')) closeConfirmModal();
-                if (deleteBackdrop.classList.contains('open')) closeDeleteModal();
-            });
-
-            // ---------- Row action wiring ----------
-            document.querySelectorAll('[data-action]').forEach(function(btn) {
-                var action = btn.getAttribute('data-action');
-                var row = btn.closest('.user-row');
-                var name = btn.getAttribute('data-name');
-                var email = btn.getAttribute('data-email');
-
-                if (action === 'reset') {
-                    btn.addEventListener('click', function() {
-                        openConfirmModal({
-                            icon: 'bi-key', iconBg: 'var(--accent-pale)', iconColor: 'var(--accent)',
-                            title: 'Reset Password',
-                            body: 'Send a password reset link to ' + name + ' (' + email + ')?',
-                            confirmLabel: 'Send Reset Link',
-                            onConfirm: function() { showToast('Password reset link sent to ' + email); }
-                        });
-                    });
-                }
-
-                if (action === 'resend') {
-                    btn.addEventListener('click', function() {
-                        showToast('Invite resent to ' + email);
-                    });
-                }
-
-                if (action === 'toggle-status') {
-                    btn.addEventListener('click', function() {
-                        var badge = row.querySelector('[data-status-badge]');
-                        var isActive = row.getAttribute('data-status') === 'active';
-
-                        if (isActive) {
-                            openConfirmModal({
-                                icon: 'bi-person-dash', iconBg: '#fdf1f0', iconColor: '#c0392b',
-                                title: 'Deactivate User',
-                                body: name + ' will no longer be able to log in. You can reactivate this account at any time.',
-                                confirmLabel: 'Deactivate',
-                                destructiveStyle: true,
-                                onConfirm: function() {
-                                    row.setAttribute('data-status', 'inactive');
-                                    badge.className = 'status-badge status-inactive';
-                                    badge.textContent = 'Inactive';
-                                    btn.innerHTML = '<i class="bi bi-person-check"></i> Activate';
-                                    showToast(name + ' has been deactivated.');
-                                    render();
-                                }
-                            });
-                        } else {
-                            openConfirmModal({
-                                icon: 'bi-person-check', iconBg: '#eafaf1', iconColor: '#27ae60',
-                                title: 'Activate User',
-                                body: name + ' will regain access to the system.',
-                                confirmLabel: 'Activate',
-                                onConfirm: function() {
-                                    row.setAttribute('data-status', 'active');
-                                    badge.className = 'status-badge status-active';
-                                    badge.textContent = 'Active';
-                                    btn.innerHTML = '<i class="bi bi-person-dash"></i> Deactivate';
-                                    showToast(name + ' has been activated.');
-                                    render();
-                                }
-                            });
-                        }
-                    });
-                }
-
-                if (action === 'delete') {
-                    btn.addEventListener('click', function() {
-                        document.querySelectorAll('.overflow-menu.open').forEach(function(m) { m.classList.remove('open'); });
-                        openDeleteModal(row, name);
-                    });
-                }
-            });
-
         })();
     </script>
 }

@@ -1,0 +1,40 @@
+@model NMB_HlabSystem_Backend_.DTOs.ConditionForm
+@{
+    ViewData["Title"] = "Create Condition";
+    ViewData["ActivePage"] = "Conditions";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+@section Styles {
+<style>
+    .condition-header { margin-bottom:24px; } .condition-header h2 { margin:0;font-size:24px; }
+    .condition-header p { color:var(--text-light);font-size:13px; }
+    .condition-card { background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;max-width:720px; }
+    .condition-row { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
+    .condition-field { margin-bottom:18px; } .condition-field label { display:block;font-weight:600;font-size:13px;margin-bottom:7px; }
+    .condition-field input,.condition-field select,.condition-field textarea { width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:10px;font-size:13px; }
+    .condition-field textarea { min-height:105px; } .condition-error,.validation-summary-errors { color:#a52727;font-size:12px; }
+    .condition-actions { display:flex;gap:10px;margin-top:20px; }
+    .condition-save,.condition-cancel { padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600; }
+    .condition-save { background:var(--accent);color:white;border:0;cursor:pointer; }
+    .condition-cancel { background:white;border:1px solid var(--border);color:var(--text-mid);text-decoration:none; }
+    @@media(max-width:600px){.condition-row{grid-template-columns:1fr}}
+</style>
+}
+<div class="condition-header"><h2>Create Condition</h2><p>Add a condition to the reference list.</p></div>
+<div class="condition-card">
+    <form asp-controller="Admin" asp-action="CreateCondition" method="post">
+        @Html.AntiForgeryToken()
+        
+        <div asp-validation-summary="ModelOnly" class="condition-error"></div>
+        <div class="condition-field"><label asp-for="Name">Condition Name *</label><input asp-for="Name" maxlength="100" required /><span asp-validation-for="Name" class="condition-error"></span></div>
+        <div class="condition-row">
+            <div class="condition-field"><label asp-for="CategoryId">Category *</label><select asp-for="CategoryId" asp-items="Model.Categories" required><option value="">Select a category</option></select><span asp-validation-for="CategoryId" class="condition-error"></span></div>
+            <div class="condition-field"><label asp-for="ICDCode">ICD-10 Code</label><input asp-for="ICDCode" maxlength="20" placeholder="e.g. E11.9" /><span asp-validation-for="ICDCode" class="condition-error"></span></div>
+        </div>
+        <div class="condition-field"><label asp-for="Severity">Severity</label><select asp-for="Severity"><option value="">Not specified</option>
+            @foreach (var severity in new[] { "Mild", "Moderate", "Chronic", "Critical" }) { <option value="@severity">@severity</option> }
+        </select><span asp-validation-for="Severity" class="condition-error"></span></div>
+        <div class="condition-field"><label asp-for="Description">Description</label><textarea asp-for="Description" maxlength="1000"></textarea><span asp-validation-for="Description" class="condition-error"></span></div>
+        <div class="condition-actions"><button class="condition-save" type="submit">Add Condition</button><a class="condition-cancel" asp-action="Conditions">Cancel</a></div>
+    </form>
+</div>

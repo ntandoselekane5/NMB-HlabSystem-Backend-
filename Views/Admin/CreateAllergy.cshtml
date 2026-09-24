@@ -1,0 +1,39 @@
+@model NMB_HlabSystem_Backend_.DTOs.AllergyForm
+@{
+    ViewData["Title"] = "Create Allergy";
+    ViewData["ActivePage"] = "Allergies";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+@section Styles {
+<style>
+    .allergy-header { margin-bottom:24px; } .allergy-header h2 { margin:0;font-size:24px; }
+    .allergy-header p { color:var(--text-light);font-size:13px; }
+    .allergy-card { background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;max-width:720px; }
+    .allergy-row { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
+    .allergy-field { margin-bottom:18px; } .allergy-field label { display:block;font-weight:600;font-size:13px;margin-bottom:7px; }
+    .allergy-field input,.allergy-field select,.allergy-field textarea { width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:10px;font-size:13px; }
+    .allergy-field textarea { min-height:105px; } .allergy-error,.validation-summary-errors { color:#a52727;font-size:12px; }
+    .allergy-actions { display:flex;gap:10px;margin-top:20px; }
+    .allergy-save,.allergy-cancel { padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600; }
+    .allergy-save { background:var(--accent);color:white;border:0;cursor:pointer; }
+    .allergy-cancel { background:white;border:1px solid var(--border);color:var(--text-mid);text-decoration:none; }
+    @@media(max-width:600px){.allergy-row{grid-template-columns:1fr}}
+</style>
+}
+<div class="allergy-header"><h2>Create Allergy</h2><p>Add an allergy to the reference list.</p></div>
+<div class="allergy-card">
+    <form asp-controller="Admin" asp-action="CreateAllergy" method="post">
+        @Html.AntiForgeryToken()
+        
+        <div asp-validation-summary="ModelOnly" class="allergy-error"></div>
+        <div class="allergy-field"><label asp-for="Name">Allergy Name *</label><input asp-for="Name" maxlength="100" required /><span asp-validation-for="Name" class="allergy-error"></span></div>
+        <div class="allergy-row">
+            <div class="allergy-field"><label asp-for="CategoryId">Category *</label><select asp-for="CategoryId" asp-items="Model.Categories" required><option value="">Select a category</option></select><span asp-validation-for="CategoryId" class="allergy-error"></span></div>
+            <div class="allergy-field"><label asp-for="Severity">Default Severity *</label><select asp-for="Severity" required><option value="">Select severity</option>
+                @foreach (var severity in new[] { "Mild", "Moderate", "Severe" }) { <option value="@severity">@severity</option> }
+            </select><span asp-validation-for="Severity" class="allergy-error"></span></div>
+        </div>
+        <div class="allergy-field"><label asp-for="CommonReaction">Common Reaction / Notes</label><textarea asp-for="CommonReaction" maxlength="1000"></textarea><span asp-validation-for="CommonReaction" class="allergy-error"></span></div>
+        <div class="allergy-actions"><button class="allergy-save" type="submit">Add Allergy</button><a class="allergy-cancel" asp-action="Allergies">Cancel</a></div>
+    </form>
+</div>

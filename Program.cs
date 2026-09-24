@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using NMB_HlabSystem_Backend_.Services;
+using System.Security.Claims;
 
 namespace NMB_HlabSystem_Backend_
 {
@@ -12,40 +14,82 @@ namespace NMB_HlabSystem_Backend_
             var builder = WebApplication.CreateBuilder(args);
 
             builder.Services.AddControllersWithViews();
+            builder.Services.AddHttpContextAccessor();
 
             builder.Services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-            builder.Services.Configure<NMB_HlabSystem_Backend_.Services.SmtpSettings>(
+            builder.Services.Configure<SmtpSettings>(
                 builder.Configuration.GetSection("Smtp"));
 
-            builder.Services.AddScoped<
-                NMB_HlabSystem_Backend_.Services.IEmailService,
-                NMB_HlabSystem_Backend_.Services.SmtpEmailService>();
+            builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/Account/Login";
-        options.AccessDeniedPath = "/Account/AccessDenied";
-        options.LogoutPath = "/Account/Logout";
-    });
+                .AddCookie(options =>
+                {
+                    options.LoginPath = "/Account/Login";
+                    options.AccessDeniedPath = "/Account/AccessDenied";
+                    options.LogoutPath = "/Account/Logout";
+
+                    // Recheck account status on authenticated requests.
+                    options.Events.OnValidatePrincipal = async context =>
+                    {
+                        var idValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                        var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                        if (!int.TryParse(idValue, out var userId) ||
+                            !await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive))
+                        {
+                            context.RejectPrincipal();
+                            // Automatic session revocation is not a voluntary Logout event.
+                            context.HttpContext.Items["AuditSkipLogout"] = true;
+                            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        }
+                    };
+
+                    options.Events.OnSigningIn = context =>
+                        AuditCookieEvents.RecordAsync(context.HttpContext, context.Principal, "Login");
+
+                    options.Events.OnSigningOut = context =>
+                        context.HttpContext.Items.ContainsKey("AuditSkipLogout")
+                            ? Task.CompletedTask
+                            : AuditCookieEvents.RecordAsync(context.HttpContext, context.HttpContext.User, "Logout");
+
+                    options.Events.OnRedirectToLogin = context =>
+                    {
+                        if (context.Request.Path.StartsWithSegments("/api"))
+                        {
+                            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                            return Task.CompletedTask;
+                        }
+                        context.Response.Redirect(context.RedirectUri);
+                        return Task.CompletedTask;
+                    };
+
+                    options.Events.OnRedirectToAccessDenied = context =>
+                    {
+                        if (context.Request.Path.StartsWithSegments("/api"))
+                        {
+                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                            return Task.CompletedTask;
+                        }
+                        context.Response.Redirect(context.RedirectUri);
+                        return Task.CompletedTask;
+                    };
+                });
 
             var app = builder.Build();
 
             using (var scope = app.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                var emailService = scope.ServiceProvider.GetRequiredService<NMB_HlabSystem_Backend_.Services.IEmailService>();
+                var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
                 var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                 var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
 
                 await db.Database.MigrateAsync();
-
                 await DbInitializer.SeedInitialAdminAsync(db, emailService, config, logger);
             }
 
-            // Configure the HTTP request pipeline.
             if (!app.Environment.IsDevelopment())
             {
                 app.UseExceptionHandler("/Home/Error");
@@ -54,7 +98,6 @@ namespace NMB_HlabSystem_Backend_
 
             app.UseHttpsRedirection();
             app.UseRouting();
-
             app.UseAuthentication();
             app.UseAuthorization();
 

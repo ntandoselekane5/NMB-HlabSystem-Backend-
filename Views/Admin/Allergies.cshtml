@@ -1,871 +1,134 @@
-﻿@{
+@model IReadOnlyList<NMB_HlabSystem_Backend_.Models.Allergy>
+@{
     ViewData["Title"] = "Allergies";
     ViewData["ActivePage"] = "Allergies";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
 }
-
 @section Styles {
-    <style>
-
-        /* ================= HEADER ================= */
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 22px;
-        }
-
-            .page-header h2 {
-                margin: 0;
-                font-size: 22px;
-            }
-
-            .page-header p {
-                font-size: 12px;
-                color: var(--text-light);
-                margin-top: 4px;
-                max-width: 520px;
-            }
-
-        .btn-primary-sm {
-            background: var(--accent);
-            color: #fff;
-            border: none;
-            padding: 9px 16px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-
-        /* ================= TOOLBAR ================= */
-        .toolbar {
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 18px;
-        }
-
-        .toolbar-left {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            align-items: center;
-            flex: 1;
-        }
-
-        .search-box {
-            position: relative;
-            flex: 1;
-            min-width: 220px;
-            max-width: 320px;
-        }
-
-            .search-box i {
-                position: absolute;
-                left: 12px;
-                top: 50%;
-                transform: translateY(-50%);
-                color: var(--text-light);
-                font-size: 13px;
-            }
-
-            .search-box input {
-                width: 100%;
-                padding: 9px 12px 9px 34px;
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                font-size: 13px;
-                box-sizing: border-box;
-            }
-
-        .filter-select {
-            padding: 9px 12px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 13px;
-            min-width: 160px;
-            background: var(--surface);
-        }
-
-        .archived-toggle {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 12.5px;
-            color: var(--text-light);
-            white-space: nowrap;
-        }
-
-            .archived-toggle input {
-                width: auto;
-            }
-
-        /* ================= BADGES ================= */
-        .badge-cat {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 9px;
-            border-radius: 999px;
-        }
-
-        .cat-Food {
-            background: #fff2e0;
-            color: #a15c07;
-        }
-
-        .cat-Drug {
-            background: #e8f0fe;
-            color: #1a56b0;
-        }
-
-        .cat-Environmental {
-            background: #e6f7ee;
-            color: #1f8a4c;
-        }
-
-        .badge-severity {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 9px;
-            border-radius: 999px;
-        }
-
-        .sev-Mild {
-            background: #f0f0f0;
-            color: #555;
-        }
-
-        .sev-Moderate {
-            background: #fff2e0;
-            color: #a15c07;
-        }
-
-        .sev-Severe {
-            background: #fdecea;
-            color: #c0392b;
-        }
-
-        .status-badge {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 9px;
-            border-radius: 999px;
-        }
-
-        .status-Active {
-            background: #e6f7ee;
-            color: #1f8a4c;
-        }
-
-        .status-Archived {
-            background: #f0f0f0;
-            color: #777;
-        }
-
-        /* ================= TABLE ================= */
-        .table td {
-            vertical-align: middle;
-        }
-
-        .row-archived td {
-            opacity: .55;
-        }
-
-        .allergy-name {
-            font-weight: 600;
-            font-size: 13px;
-        }
-
-        .notes-cell {
-            font-size: 12px;
-            color: var(--text-light);
-            max-width: 240px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .action-btn {
-            border-radius: 6px;
-            padding: 6px 10px;
-            font-size: 12px;
-            cursor: pointer;
-            border: none;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .action-edit {
-            background: #e8eaee;
-            color: #3a4a5a;
-        }
-
-        .action-archive {
-            background: var(--accent-pale);
-            color: var(--accent);
-            border: 1px solid rgba(122,48,48,0.2);
-        }
-
-        .action-restore {
-            background: #e6f7ee;
-            color: #1f8a4c;
-            border: 1px solid rgba(31,138,76,0.2);
-        }
-
-        .empty-state {
-            padding: 40px 20px;
-            text-align: center;
-            color: var(--text-light);
-            font-size: 13px;
-        }
-
-            .empty-state i {
-                font-size: 26px;
-                display: block;
-                margin-bottom: 8px;
-                opacity: .5;
-            }
-
-        /* ================= MODAL SHELL ================= */
-        .cat-modal-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.5);
-            justify-content: center;
-            align-items: center;
-            z-index: 9999;
-            padding: 20px;
-        }
-
-            .cat-modal-overlay.open {
-                display: flex;
-            }
-
-        .cat-modal-box {
-            width: 100%;
-            max-width: 440px;
-            background: white;
-            border-radius: 14px;
-            padding: 24px;
-            text-align: left;
-        }
-
-            .cat-modal-box h4 {
-                margin: 0 0 4px 0;
-                font-size: 17px;
-            }
-
-            .cat-modal-box .cat-modal-sub {
-                font-size: 12.5px;
-                color: var(--text-light);
-                margin-bottom: 18px;
-            }
-
-        .form-row-2 {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 14px;
-        }
-
-        @@media (max-width: 480px) {
-            .form-row-2 {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .cat-form-group {
-            margin-bottom: 16px;
-        }
-
-            .cat-form-group label {
-                display: block;
-                margin-bottom: 7px;
-                font-size: 13px;
-                font-weight: 600;
-                color: var(--text-dark);
-            }
-
-            .cat-form-group label .req {
-                color: #c41e3a;
-            }
-
-            .cat-form-group input,
-            .cat-form-group select,
-            .cat-form-group textarea {
-                width: 100%;
-                padding: 11px 14px;
-                border: 1px solid var(--border);
-                border-radius: 10px;
-                font-size: 13px;
-                outline: none;
-                box-sizing: border-box;
-                transition: .2s ease;
-                font-family: inherit;
-            }
-
-                .cat-form-group textarea {
-                    resize: vertical;
-                    min-height: 70px;
-                }
-
-                .cat-form-group input:focus,
-                .cat-form-group select:focus,
-                .cat-form-group textarea:focus {
-                    border-color: var(--accent);
-                    box-shadow: 0 0 0 3px rgba(122,48,48,0.08);
-                }
-
-        .cat-modal-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            margin-top: 22px;
-        }
-
-        .cat-modal-btn {
-            border: none;
-            padding: 10px 18px;
-            border-radius: 10px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .cat-modal-cancel {
-            background: #ececec;
-            color: #333;
-        }
-
-        .cat-modal-confirm {
-            background: var(--accent);
-            color: white;
-        }
-
-        .cat-modal-box-sm {
-            width: 100%;
-            max-width: 340px;
-            background: white;
-            border-radius: 14px;
-            padding: 22px;
-            text-align: center;
-        }
-
-            .cat-modal-box-sm .cat-icon {
-                width: 52px;
-                height: 52px;
-                border-radius: 50%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                margin: 0 auto 14px;
-                font-size: 22px;
-            }
-
-            .cat-modal-box-sm h4 {
-                margin: 0 0 8px 0;
-            }
-
-            .cat-modal-box-sm p {
-                font-size: 13px;
-                color: var(--text-light);
-                margin-bottom: 18px;
-            }
-
-        .cat-modal-actions-center {
-            display: flex;
-            justify-content: center;
-            gap: 10px;
-        }
-
-            .cat-modal-actions-center .cat-modal-btn {
-                flex: 1;
-            }
-
-        .cat-modal-archive {
-            background: #c0392b;
-            color: white;
-        }
-
-        .cat-modal-restore {
-            background: #1f8a4c;
-            color: white;
-        }
-
-        .cat-icon-archive {
-            background: #fdecea;
-            color: #c0392b;
-        }
-
-        .cat-icon-restore {
-            background: #e6f7ee;
-            color: #1f8a4c;
-        }
-
-        #toast {
-            display: none;
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            background: #2ecc71;
-            color: white;
-            padding: 10px 16px;
-            border-radius: 8px;
-            font-size: 13px;
-            z-index: 99999;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
-        }
-
-    </style>
+<style>
+    .allergy-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:22px; }
+    .allergy-header h2 { margin:0; font-size:22px; } .allergy-header p { font-size:13px; color:var(--text-light); margin:5px 0 0; }
+    .allergy-add { background:var(--accent); color:white; text-decoration:none; border-radius:8px; padding:10px 16px; font-size:13px; font-weight:600; }
+    .allergy-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:18px; }
+    .allergy-toolbar input[type=search],.allergy-toolbar select { height:40px; padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface); }
+    .allergy-toolbar input[type=search] { flex:1 1 240px; min-width:180px; max-width:340px; }
+    .allergy-toolbar select { flex:0 1 180px; } .allergy-toolbar label { margin-left:auto; white-space:nowrap; font-size:13px; }
+    .allergy-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    .allergy-scroll { overflow-x:auto; } .allergy-table { width:100%; min-width:790px; table-layout:fixed; border-collapse:collapse; }
+    .allergy-table th,.allergy-table td { padding:12px; text-align:left; vertical-align:middle; border-bottom:1px solid var(--border); font-size:13px; overflow-wrap:anywhere; }
+    .allergy-table th { background:var(--bg); color:var(--text-mid); font-size:12px; }
+    .allergy-table th:nth-child(1) { width:6%; } .allergy-table th:nth-child(2) { width:21%; }
+    .allergy-table th:nth-child(3) { width:15%; } .allergy-table th:nth-child(4) { width:12%; }
+    .allergy-table th:nth-child(5) { width:20%; } .allergy-table th:nth-child(6) { width:10%; }
+    .allergy-table th:nth-child(7) { width:16%; }
+    .allergy-reaction { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .allergy-row[hidden] { display:none; } .allergy-row.archived { background:#fafafa; }
+    .allergy-actions { display:flex; align-items:center; gap:6px; }
+    .allergy-action { border:0; border-radius:7px; padding:7px 9px; font-size:12px; white-space:nowrap; cursor:pointer; text-decoration:none; }
+    .allergy-edit { background:#e8eaee; color:#334; } .allergy-archive { background:var(--accent-pale); color:var(--accent); }
+    .allergy-restore { background:#e6f7ee; color:#187342; }
+    .allergy-notice { background:#e6f7ee; color:#187342; padding:12px; border-radius:9px; margin-bottom:16px; }
+    .allergy-overlay { position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; padding:16px; }
+    .allergy-overlay.open { display:flex; } .allergy-dialog { background:var(--surface); padding:24px; border-radius:14px; width:min(100%,420px); }
+    .allergy-dialog h3 { margin:0 0 10px; } .allergy-dialog p { font-size:13px; color:var(--text-mid); line-height:1.5; }
+    .allergy-dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:22px; }
+    .allergy-dialog-actions button { border-radius:8px; padding:9px 15px; cursor:pointer; }
+    .allergy-cancel { border:1px solid var(--border); background:white; } .allergy-confirm { border:0; color:white; background:var(--accent); }
+    @@media(max-width:700px) { .allergy-toolbar label { margin-left:0; } }
+</style>
 }
-
-<!-- ================= HEADER ================= -->
-<div class="page-header">
-
-    <div>
-        <h2>Allergies</h2>
-        <p>Reference list of allergies used in patient records, grouped by category with severity level.</p>
-    </div>
-
-    <button type="button" class="btn-primary-sm" onclick="openAddModal()">
-        <i class="bi bi-plus-circle"></i>
-        Add Allergy
-    </button>
-
+<div class="allergy-header">
+    <div><h2>Allergies</h2><p>Manage allergy categories, severity, and common reactions.</p></div>
+    <a class="allergy-add" asp-action="CreateAllergy"><i class="bi bi-plus-circle"></i> Add Allergy</a>
 </div>
-
-<!-- ================= TOOLBAR ================= -->
-<div class="toolbar">
-
-    <div class="toolbar-left">
-        <div class="search-box">
-            <i class="bi bi-search"></i>
-            <input type="text" id="searchInput" placeholder="Search allergies…" oninput="renderTable()" />
-        </div>
-
-        <select id="categoryFilter" class="filter-select" onchange="renderTable()">
-            <option value="">All Categories</option>
-            <option value="Food">Food</option>
-            <option value="Drug">Drug</option>
-            <option value="Environmental">Environmental</option>
-        </select>
-
-        <select id="severityFilter" class="filter-select" onchange="renderTable()">
-            <option value="">All Severities</option>
-            <option value="Mild">Mild</option>
-            <option value="Moderate">Moderate</option>
-            <option value="Severe">Severe</option>
-        </select>
-    </div>
-
-    <label class="archived-toggle">
-        <input type="checkbox" id="showArchived" onchange="renderTable()" />
-        Show archived
-    </label>
-
+@if (TempData["AllergyUpdated"] is string message) { <div class="allergy-notice" role="status">@message</div> }
+<div class="allergy-toolbar">
+    <input type="search" id="allergySearch" placeholder="Search allergies…" aria-label="Search allergies" oninput="filterAllergies()" />
+    <select id="allergyCategory" aria-label="Filter by category" onchange="filterAllergies()">
+        <option value="">All Categories</option>
+        @foreach (var category in Model.Select(a => a.Category).DistinctBy(c => c.Id).OrderBy(c => c.Name)) { <option value="@category.Id">@category.Name</option> }
+    </select>
+    <select id="allergySeverity" aria-label="Filter by severity" onchange="filterAllergies()">
+        <option value="">All Severities</option><option>Mild</option><option>Moderate</option><option>Severe</option>
+    </select>
+    <label><input type="checkbox" id="showArchivedAllergies" onchange="filterAllergies()" /> Show archived</label>
 </div>
-
-<!-- ================= TABLE ================= -->
-<div class="card" style="padding:0;overflow:hidden;">
-
-    <table class="table" style="margin:0;width:100%;">
-
-        <thead>
-            <tr>
-                <th>#</th>
-                <th>Allergy</th>
-                <th>Category</th>
-                <th>Severity</th>
-                <th>Common Reaction</th>
-                <th>Status</th>
-                <th>Actions</th>
+<div class="allergy-card">
+    <div class="allergy-scroll">
+    <table class="allergy-table">
+        <thead><tr><th>#</th><th>Allergy</th><th>Category</th><th>Severity</th><th>Common Reaction</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+        @foreach (var a in Model)
+        {
+            <tr class="allergy-row @(a.IsArchived ? "archived" : "")" data-search="@a.Name.ToLowerInvariant()" data-category="@a.CategoryId" data-severity="@a.Severity" data-archived="@(a.IsArchived ? "true" : "false")">
+                <td>@a.Id</td><td><strong>@a.Name</strong></td><td>@a.Category.Name</td><td>@a.Severity</td>
+                <td title="@a.CommonReaction"><span class="allergy-reaction">@(a.CommonReaction ?? "—")</span></td>
+                <td>@(a.IsArchived ? "Archived" : "Active")</td>
+                <td><div class="allergy-actions">
+                    <a class="allergy-action allergy-edit" asp-action="EditAllergy" asp-route-id="@a.Id">Edit</a>
+                    <button type="button" class="allergy-action @(a.IsArchived ? "allergy-restore" : "allergy-archive")"
+                        data-id="@a.Id" data-name="@a.Name" data-archived="@(a.IsArchived ? "true" : "false")"
+                        onclick="openAllergyModal(this)">@(a.IsArchived ? "Restore" : "Archive")</button>
+                </div></td>
             </tr>
-        </thead>
-
-        <tbody id="allergyTableBody">
-            <!-- populated by JS -->
-        </tbody>
-
-    </table>
-
-    <div class="empty-state" id="emptyState" style="display:none;">
-        <i class="bi bi-exclamation-triangle"></i>
-        No allergies found.
-    </div>
-
-</div>
-
-<!-- ================= ADD MODAL ================= -->
-<div class="cat-modal-overlay" id="addModal">
-
-    <div class="cat-modal-box">
-
-        <h4>Add Allergy</h4>
-        <div class="cat-modal-sub">Add a new allergy to the system reference list.</div>
-
-        <div class="cat-form-group">
-            <label for="addName">Allergy Name <span class="req">*</span></label>
-            <input type="text" id="addName" placeholder="e.g. Penicillin" />
-        </div>
-
-        <div class="form-row-2">
-            <div class="cat-form-group">
-                <label for="addCategory">Category <span class="req">*</span></label>
-                <select id="addCategory">
-                    <option value="Food">Food</option>
-                    <option value="Drug">Drug</option>
-                    <option value="Environmental">Environmental</option>
-                </select>
-            </div>
-            <div class="cat-form-group">
-                <label for="addSeverity">Severity <span class="req">*</span></label>
-                <select id="addSeverity">
-                    <option value="Mild">Mild</option>
-                    <option value="Moderate">Moderate</option>
-                    <option value="Severe">Severe</option>
-                </select>
-            </div>
-        </div>
-
-        <div class="cat-form-group">
-            <label for="addReaction">Common Reaction / Notes</label>
-            <textarea id="addReaction" placeholder="e.g. Rash, hives, difficulty breathing"></textarea>
-        </div>
-
-        <div class="cat-modal-actions">
-            <button class="cat-modal-btn cat-modal-cancel" type="button" onclick="closeAddModal()">Cancel</button>
-            <button class="cat-modal-btn cat-modal-confirm" type="button" onclick="submitAdd()">
-                <i class="bi bi-plus-circle"></i>
-                Add Allergy
-            </button>
-        </div>
-
-    </div>
-
-</div>
-
-<!-- ================= EDIT MODAL ================= -->
-<div class="cat-modal-overlay" id="editModal">
-
-    <div class="cat-modal-box">
-
-        <h4>Edit Allergy</h4>
-        <div class="cat-modal-sub">Modify details for <strong id="editNameLabel"></strong></div>
-
-        <div class="cat-form-group">
-            <label for="editName">Allergy Name <span class="req">*</span></label>
-            <input type="text" id="editName" />
-        </div>
-
-        <div class="form-row-2">
-            <div class="cat-form-group">
-                <label for="editCategory">Category <span class="req">*</span></label>
-                <select id="editCategory">
-                    <option value="Food">Food</option>
-                    <option value="Drug">Drug</option>
-                    <option value="Environmental">Environmental</option>
-                </select>
-            </div>
-            <div class="cat-form-group">
-                <label for="editSeverity">Severity <span class="req">*</span></label>
-                <select id="editSeverity">
-                    <option value="Mild">Mild</option>
-                    <option value="Moderate">Moderate</option>
-                    <option value="Severe">Severe</option>
-                </select>
-            </div>
-        </div>
-
-        <div class="cat-form-group">
-            <label for="editReaction">Common Reaction / Notes</label>
-            <textarea id="editReaction"></textarea>
-        </div>
-
-        <div class="cat-modal-actions">
-            <button class="cat-modal-btn cat-modal-cancel" type="button" onclick="closeEditModal()">Cancel</button>
-            <button class="cat-modal-btn cat-modal-confirm" type="button" onclick="submitEdit()">
-                <i class="bi bi-check-circle"></i>
-                Save Changes
-            </button>
-        </div>
-
-    </div>
-
-</div>
-
-<!-- ================= ARCHIVE / RESTORE MODAL ================= -->
-<div class="cat-modal-overlay" id="archiveModal">
-
-    <div class="cat-modal-box-sm">
-
-        <div class="cat-icon" id="archiveIcon">
-            <i class="bi bi-archive"></i>
-        </div>
-
-        <h4 id="archiveTitle">Archive Allergy</h4>
-
-        <p id="archiveText">
-            Archived allergies are hidden from selection lists but existing
-            patient records that reference them are unaffected.
-        </p>
-
-        <div class="cat-modal-actions-center">
-            <button class="cat-modal-btn cat-modal-cancel" type="button" onclick="closeArchiveModal()">Cancel</button>
-            <button class="cat-modal-btn" type="button" id="archiveConfirmBtn" onclick="confirmArchive()">Archive</button>
-        </div>
-
-    </div>
-
-</div>
-
-<!-- ================= TOAST ================= -->
-<div id="toast">Action completed successfully</div>
-
-<!-- ================= SCRIPT ================= -->
-<script>
-    (function () {
-
-        // ---------- Seed data (prototype only — replace with data from the server) ----------
-        var allergies = [
-            { id: 1, name: 'Penicillin', category: 'Drug', severity: 'Severe', reaction: 'Anaphylaxis, hives, swelling.', status: 'Active' },
-            { id: 2, name: 'Latex', category: 'Environmental', severity: 'Moderate', reaction: 'Skin irritation, contact dermatitis.', status: 'Active' },
-            { id: 3, name: 'Peanuts', category: 'Food', severity: 'Severe', reaction: 'Anaphylaxis, swelling of airways.', status: 'Active' },
-            { id: 4, name: 'Pollen', category: 'Environmental', severity: 'Mild', reaction: 'Sneezing, watery eyes.', status: 'Active' },
-            { id: 5, name: 'Shellfish', category: 'Food', severity: 'Moderate', reaction: 'Hives, nausea.', status: 'Archived' }
-        ];
-
-        var nextId = allergies.length + 1;
-        var editTargetId = null;
-        var archiveTargetId = null;
-        var archiveTargetAction = null;
-
-        // ---------- Table rendering ----------
-        window.renderTable = function () {
-            var tbody = document.getElementById('allergyTableBody');
-            var emptyState = document.getElementById('emptyState');
-            var search = document.getElementById('searchInput').value.trim().toLowerCase();
-            var category = document.getElementById('categoryFilter').value;
-            var severity = document.getElementById('severityFilter').value;
-            var showArchived = document.getElementById('showArchived').checked;
-
-            var rows = allergies.filter(function (a) {
-                if (!showArchived && a.status === 'Archived') return false;
-                if (category && a.category !== category) return false;
-                if (severity && a.severity !== severity) return false;
-                if (search && a.name.toLowerCase().indexOf(search) === -1) return false;
-                return true;
-            });
-
-            tbody.innerHTML = '';
-            emptyState.style.display = rows.length === 0 ? 'block' : 'none';
-
-            rows.forEach(function (a, index) {
-                var tr = document.createElement('tr');
-                tr.id = 'row-' + a.id;
-                if (a.status === 'Archived') tr.classList.add('row-archived');
-
-                tr.innerHTML =
-                    '<td>' + (index + 1) + '</td>' +
-                    '<td class="allergy-name">' + escapeHtml(a.name) + '</td>' +
-                    '<td><span class="badge-cat cat-' + a.category + '">' + escapeHtml(a.category) + '</span></td>' +
-                    '<td><span class="badge-severity sev-' + a.severity + '">' + escapeHtml(a.severity) + '</span></td>' +
-                    '<td class="notes-cell" title="' + escapeHtml(a.reaction || '') + '">' + escapeHtml(a.reaction || '—') + '</td>' +
-                    '<td><span class="status-badge status-' + a.status + '">' + a.status + '</span></td>' +
-                    '<td></td>';
-
-                var actionsCell = tr.querySelector('td:last-child');
-                actionsCell.style.display = 'flex';
-                actionsCell.style.gap = '8px';
-
-                var editBtn = document.createElement('button');
-                editBtn.type = 'button';
-                editBtn.className = 'action-btn action-edit';
-                editBtn.innerHTML = '<i class="bi bi-pencil"></i> Edit';
-                editBtn.onclick = function () { openEditModal(a.id); };
-                actionsCell.appendChild(editBtn);
-
-                if (a.status === 'Active') {
-                    var archiveBtn = document.createElement('button');
-                    archiveBtn.type = 'button';
-                    archiveBtn.className = 'action-btn action-archive';
-                    archiveBtn.innerHTML = '<i class="bi bi-archive"></i> Archive';
-                    archiveBtn.onclick = function () { openArchiveModal(a.id, false); };
-                    actionsCell.appendChild(archiveBtn);
-                } else {
-                    var restoreBtn = document.createElement('button');
-                    restoreBtn.type = 'button';
-                    restoreBtn.className = 'action-btn action-restore';
-                    restoreBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise"></i> Restore';
-                    restoreBtn.onclick = function () { openArchiveModal(a.id, true); };
-                    actionsCell.appendChild(restoreBtn);
-                }
-
-                tbody.appendChild(tr);
-            });
-        };
-
-        function escapeHtml(str) {
-            var div = document.createElement('div');
-            div.textContent = str;
-            return div.innerHTML;
         }
-
-        // ---------- Add ----------
-        window.openAddModal = function () {
-            document.getElementById('addName').value = '';
-            document.getElementById('addCategory').value = 'Food';
-            document.getElementById('addSeverity').value = 'Mild';
-            document.getElementById('addReaction').value = '';
-            document.getElementById('addModal').classList.add('open');
-        };
-
-        window.closeAddModal = function () {
-            document.getElementById('addModal').classList.remove('open');
-        };
-
-        window.submitAdd = function () {
-            var name = document.getElementById('addName').value.trim();
-            if (!name) {
-                showToast('Please provide an allergy name');
-                return;
-            }
-
-            // TODO: replace with a real POST to your Allergies controller.
-
-            allergies.push({
-                id: nextId++,
-                name: name,
-                category: document.getElementById('addCategory').value,
-                severity: document.getElementById('addSeverity').value,
-                reaction: document.getElementById('addReaction').value.trim(),
-                status: 'Active'
-            });
-
-            closeAddModal();
-            showToast('Allergy added successfully');
-            renderTable();
-        };
-
-        // ---------- Edit ----------
-        window.openEditModal = function (id) {
-            var a = allergies.find(function (x) { return x.id === id; });
-            if (!a) return;
-
-            editTargetId = id;
-            document.getElementById('editNameLabel').textContent = a.name;
-            document.getElementById('editName').value = a.name;
-            document.getElementById('editCategory').value = a.category;
-            document.getElementById('editSeverity').value = a.severity;
-            document.getElementById('editReaction').value = a.reaction || '';
-            document.getElementById('editModal').classList.add('open');
-        };
-
-        window.closeEditModal = function () {
-            document.getElementById('editModal').classList.remove('open');
-            editTargetId = null;
-        };
-
-        window.submitEdit = function () {
-            var name = document.getElementById('editName').value.trim();
-            if (!name) {
-                showToast('Please provide an allergy name');
-                return;
-            }
-
-            // TODO: replace with a real PUT/POST to your Allergies controller.
-
-            var a = allergies.find(function (x) { return x.id === editTargetId; });
-            if (a) {
-                a.name = name;
-                a.category = document.getElementById('editCategory').value;
-                a.severity = document.getElementById('editSeverity').value;
-                a.reaction = document.getElementById('editReaction').value.trim();
-            }
-
-            closeEditModal();
-            showToast('Allergy updated successfully');
-            renderTable();
-        };
-
-        // ---------- Archive / Restore ----------
-        window.openArchiveModal = function (id, isCurrentlyArchived) {
-            var a = allergies.find(function (x) { return x.id === id; });
-            if (!a) return;
-
-            archiveTargetId = id;
-            archiveTargetAction = isCurrentlyArchived ? 'Restore' : 'Archive';
-
-            var icon = document.getElementById('archiveIcon');
-            var title = document.getElementById('archiveTitle');
-            var text = document.getElementById('archiveText');
-            var btn = document.getElementById('archiveConfirmBtn');
-
-            if (archiveTargetAction === 'Archive') {
-                icon.className = 'cat-icon cat-icon-archive';
-                icon.innerHTML = '<i class="bi bi-archive"></i>';
-                title.textContent = 'Archive "' + a.name + '"?';
-                text.textContent = 'Archived allergies are hidden from selection lists but existing patient records that reference them are unaffected.';
-                btn.textContent = 'Archive';
-                btn.className = 'cat-modal-btn cat-modal-archive';
-            } else {
-                icon.className = 'cat-icon cat-icon-restore';
-                icon.innerHTML = '<i class="bi bi-arrow-counterclockwise"></i>';
-                title.textContent = 'Restore "' + a.name + '"?';
-                text.textContent = 'This allergy will become available again in selection lists across the system.';
-                btn.textContent = 'Restore';
-                btn.className = 'cat-modal-btn cat-modal-restore';
-            }
-
-            document.getElementById('archiveModal').classList.add('open');
-        };
-
-        window.closeArchiveModal = function () {
-            document.getElementById('archiveModal').classList.remove('open');
-            archiveTargetId = null;
-            archiveTargetAction = null;
-        };
-
-        window.confirmArchive = function () {
-            var a = allergies.find(function (x) { return x.id === archiveTargetId; });
-            if (a) a.status = archiveTargetAction === 'Archive' ? 'Archived' : 'Active';
-
-            // TODO: replace with a real POST to your Allergies controller.
-
-            var action = archiveTargetAction;
-            closeArchiveModal();
-            showToast('Allergy ' + (action === 'Archive' ? 'archived' : 'restored') + ' successfully');
-            renderTable();
-        };
-
-        // ---------- Toast ----------
-        var toastTimer = null;
-        window.showToast = function (message) {
-            var toast = document.getElementById('toast');
-            toast.textContent = message;
-            toast.style.display = 'block';
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(function () { toast.style.display = 'none'; }, 2200);
-        };
-
-        // ---------- Close modals on outside click ----------
-        window.addEventListener('click', function (e) {
-            if (e.target.id === 'addModal') closeAddModal();
-            if (e.target.id === 'editModal') closeEditModal();
-            if (e.target.id === 'archiveModal') closeArchiveModal();
-        });
-
-        renderTable();
-
-    })();
+        </tbody>
+    </table>
+    </div>
+    <p id="allergyEmpty" style="display:none;text-align:center;padding:24px">No allergies found.</p>
+</div>
+<div id="allergyModal" class="allergy-overlay" role="dialog" aria-modal="true" aria-labelledby="allergyModalTitle" aria-describedby="allergyModalText">
+    <div class="allergy-dialog">
+        <h3 id="allergyModalTitle"></h3><p id="allergyModalText"></p>
+        <form asp-action="SetAllergyArchived" method="post">
+            @Html.AntiForgeryToken()
+            <input id="allergyModalId" name="id" type="hidden" />
+            <input id="allergyModalArchived" name="archived" type="hidden" />
+            <div class="allergy-dialog-actions">
+                <button class="allergy-cancel" type="button" onclick="closeAllergyModal()">Cancel</button>
+                <button id="allergyModalConfirm" class="allergy-confirm" type="submit"></button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+const allergyModal = document.getElementById('allergyModal');
+let allergyPreviousFocus = null;
+function filterAllergies() {
+    const search = document.getElementById('allergySearch').value.trim().toLowerCase();
+    const category = document.getElementById('allergyCategory').value;
+    const severity = document.getElementById('allergySeverity').value;
+    const showArchived = document.getElementById('showArchivedAllergies').checked;
+    let shown = 0;
+    document.querySelectorAll('.allergy-row').forEach(row => {
+        const visible = (showArchived || row.dataset.archived !== 'true') &&
+            (!category || row.dataset.category === category) &&
+            (!severity || row.dataset.severity === severity) &&
+            (!search || row.dataset.search.includes(search));
+        row.hidden = !visible;
+        if (visible) shown++;
+    });
+    document.getElementById('allergyEmpty').style.display = shown ? 'none' : 'block';
+}
+function openAllergyModal(button) {
+    allergyPreviousFocus = button;
+    const restoring = button.dataset.archived === 'true';
+    const verb = restoring ? 'Restore' : 'Archive';
+    document.getElementById('allergyModalId').value = button.dataset.id;
+    document.getElementById('allergyModalArchived').value = restoring ? 'false' : 'true';
+    document.getElementById('allergyModalTitle').textContent = verb + ' "' + button.dataset.name + '"?';
+    document.getElementById('allergyModalText').textContent = restoring
+        ? 'This allergy will become available again in selection lists.'
+        : 'This allergy will be hidden from selection lists. Existing records remain unchanged.';
+    document.getElementById('allergyModalConfirm').textContent = verb;
+    allergyModal.classList.add('open');
+    allergyModal.querySelector('.allergy-cancel').focus();
+}
+function closeAllergyModal() {
+    allergyModal.classList.remove('open');
+    if (allergyPreviousFocus) allergyPreviousFocus.focus();
+}
+allergyModal.addEventListener('click', e => { if (e.target === allergyModal) closeAllergyModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && allergyModal.classList.contains('open')) closeAllergyModal(); });
+filterAllergies();
 </script>

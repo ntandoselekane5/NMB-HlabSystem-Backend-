@@ -33,6 +33,21 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [PasswordComplexity]
         public string Password { get; set; } = string.Empty;
 
+        [Required, MaxLength(50)]
+        public string Username { get; set; } = string.Empty;
+
+        [Required, MaxLength(150)]
+        public string EmergencyContactName { get; set; } = string.Empty;
+
+        [Required, MaxLength(30)]
+        public string EmergencyContactPhone { get; set; } = string.Empty;
+
+        [MaxLength(150)]
+        public string? MedicalAidProvider { get; set; }
+
+        [MaxLength(50)]
+        public string? MedicalAidNumber { get; set; }
+
         [Required]
         [Compare(nameof(Password), ErrorMessage = "Passwords do not match")]
         public string ConfirmPassword { get; set; } = string.Empty;

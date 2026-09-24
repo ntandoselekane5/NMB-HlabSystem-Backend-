@@ -1,0 +1,53 @@
+@model NMB_HlabSystem_Backend_.DTOs.CreateCategoryRequest
+@{
+    ViewData["Title"] = "Add Category";
+    ViewData["ActivePage"] = "Categories";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+}
+@section Styles {
+    <style>
+        .category-page-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+        .category-page-header h2 { margin:0; font-size:22px; }
+        .category-page-header p { color:var(--text-light); font-size:12px; margin:4px 0 0; }
+        .category-panel { max-width:780px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; }
+        .category-field { margin-bottom:18px; }
+        .category-field label { display:block; font-weight:600; font-size:12px; margin-bottom:6px; }
+        .category-field input, .category-field select { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; box-sizing:border-box; }
+        .category-actions { display:flex; gap:10px; align-items:center; }
+        .category-actions a { color:var(--text-dark); text-decoration:none; border:1px solid var(--border); padding:10px 16px; border-radius:8px; }
+        .category-actions button { background:var(--accent); color:#fff; border:0; padding:10px 16px; border-radius:8px; font-weight:600; }
+        .category-hint { color:var(--text-light); font-size:12px; margin-top:5px; }
+    </style>
+}
+<div class="category-page-header">
+    <div><h2>Add Category</h2><p>Create a category for conditions, allergies, or medications.</p></div>
+    <a href="@Url.Action("Categories", "Admin")">Back to Categories</a>
+</div>
+<div class="category-panel">
+    <form method="post" action="@Url.Action("CreateCategory", "Admin")">
+        @Html.AntiForgeryToken()
+        <div style="color:#a52a2a;margin-bottom:14px;">@Html.ValidationSummary()</div>
+    <div class="category-field">
+        <label for="categoryType">Applies To</label>
+        <select id="categoryType" name="Type" required>
+            <option value="MedicalCondition" selected="@(Model.Type == "MedicalCondition")">Medical Condition</option>
+            <option value="Allergy" selected="@(Model.Type == "Allergy")">Allergy</option>
+            <option value="Medication" selected="@(Model.Type == "Medication")">Medication</option>
+        </select>
+    </div>
+    <div class="category-field">
+        <label for="categoryName">Category Name</label>
+        <input id="categoryName" name="Name" type="text" maxlength="100" value="@Model.Name" placeholder="e.g. Cardiovascular" required />
+    </div>
+    <div class="category-field">
+        <label for="categoryCode">Category Code</label>
+        <input id="categoryCode" name="Code" type="text" maxlength="10" minlength="2" pattern="[A-Za-z0-9-]{2,10}" value="@Model.Code" placeholder="e.g. CVD" style="text-transform:uppercase" required />
+        <div class="category-hint">Use 2 to 10 letters, numbers, or hyphens. Codes are unique across all three category types.</div>
+    </div>
+    <div class="category-actions">
+        <button type="submit">Add Category</button>
+        <a href="@Url.Action("Categories", "Admin")">Cancel</a>
+    </div>
+    </form>
+</div>

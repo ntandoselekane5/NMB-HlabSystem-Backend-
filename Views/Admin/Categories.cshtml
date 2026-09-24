@@ -1,0 +1,762 @@
+@model IReadOnlyList<NMB_HlabSystem_Backend_.DTOs.CategoryListItem>
+@{
+    ViewData["Title"] = "Manage Categories";
+    ViewData["ActivePage"] = "Categories";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+@section Styles {
+    <style>
+
+        /* =========================
+                           HEADER
+                        ========================= */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 22px;
+        }
+
+            .page-header h2 {
+                margin: 0;
+                font-size: 22px;
+            }
+
+            .page-header p {
+                font-size: 12px;
+                color: var(--text-light);
+                margin-top: 4px;
+                max-width: 520px;
+            }
+
+        /* =========================
+                           TOOLBAR
+                        ========================= */
+        .toolbar {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 18px;
+        }
+
+        .search-box {
+            position: relative;
+            flex: 1;
+            min-width: 220px;
+            max-width: 340px;
+        }
+
+            .search-box i {
+                position: absolute;
+                left: 12px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: var(--text-light);
+                font-size: 13px;
+            }
+
+            .search-box input {
+                width: 100%;
+                padding: 9px 12px 9px 34px;
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                font-size: 13px;
+                box-sizing: border-box;
+            }
+
+        .toolbar-right {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .archived-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            color: var(--text-light);
+        }
+
+            .archived-toggle input {
+                width: auto;
+            }
+
+        .btn-primary-sm {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 9px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        /* =========================
+                           TABS
+                        ========================= */
+        .tabs {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-light);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+            .tab-btn.active {
+                color: var(--accent);
+                border-bottom-color: var(--accent);
+            }
+
+            .tab-btn .count {
+                background: var(--bg);
+                border: 1px solid var(--border);
+                border-radius: 999px;
+                font-size: 11px;
+                padding: 1px 7px;
+                font-weight: 700;
+                color: var(--text-light);
+            }
+
+            .tab-btn.active .count {
+                background: var(--accent-pale);
+                color: var(--accent);
+                border-color: transparent;
+            }
+
+        /* =========================
+                           BADGES
+                        ========================= */
+        .type-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            letter-spacing: .01em;
+        }
+
+        .type-MedicalCondition {
+            background: #e8f0fe;
+            color: #1a56b0;
+        }
+
+        .type-Allergy {
+            background: #fff2e0;
+            color: #a15c07;
+        }
+
+        .type-Medication {
+            background: #f1e8fe;
+            color: #6a2fb0;
+        }
+
+        .status-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+
+        .status-Active {
+            background: #e6f7ee;
+            color: #1f8a4c;
+        }
+
+        .status-Archived {
+            background: #f0f0f0;
+            color: #777;
+        }
+
+        .code-pill {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 12px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 2px 7px;
+        }
+
+        /* =========================
+                           TABLE
+                        ========================= */
+        .table td {
+            vertical-align: middle;
+        }
+
+        .row-archived td {
+            opacity: .55;
+        }
+
+        .action-btn {
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 12px;
+            cursor: pointer;
+            border: none;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .action-edit {
+            background: #e8eaee;
+            color: #3a4a5a;
+        }
+
+        .action-archive {
+            background: var(--accent-pale);
+            color: var(--accent);
+            border: 1px solid rgba(122,48,48,0.2);
+        }
+
+        .action-restore {
+            background: #e6f7ee;
+            color: #1f8a4c;
+            border: 1px solid rgba(31,138,76,0.2);
+        }
+
+        .empty-state {
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--text-light);
+            font-size: 13px;
+        }
+
+            .empty-state i {
+                font-size: 26px;
+                display: block;
+                margin-bottom: 8px;
+                opacity: .5;
+            }
+
+        /* =========================
+                           MODAL — shared shell
+                        ========================= */
+        .cat-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            padding: 20px;
+        }
+
+            .cat-modal-overlay.open {
+                display: flex;
+            }
+
+        .cat-modal-box {
+            width: 100%;
+            max-width: 420px;
+            background: white;
+            border-radius: 14px;
+            padding: 24px;
+            text-align: left;
+        }
+
+            .cat-modal-box h4 {
+                margin: 0 0 4px 0;
+                font-size: 17px;
+            }
+
+            .cat-modal-box .cat-modal-sub {
+                font-size: 12.5px;
+                color: var(--text-light);
+                margin-bottom: 18px;
+            }
+
+        .cat-form-group {
+            margin-bottom: 16px;
+        }
+
+            .cat-form-group label {
+                display: block;
+                margin-bottom: 7px;
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--text-dark);
+            }
+
+                .cat-form-group label .req {
+                    color: #c41e3a;
+                }
+
+            .cat-form-group input,
+            .cat-form-group select {
+                width: 100%;
+                padding: 11px 14px;
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                font-size: 13px;
+                outline: none;
+                box-sizing: border-box;
+                transition: .2s ease;
+            }
+
+                .cat-form-group input:focus,
+                .cat-form-group select:focus {
+                    border-color: var(--accent);
+                    box-shadow: 0 0 0 3px rgba(122,48,48,0.08);
+                }
+
+            .cat-form-group .hint {
+                font-size: 11.5px;
+                color: var(--text-light);
+                margin-top: 6px;
+            }
+
+                .cat-form-group .hint.error {
+                    display: none;
+                    color: #a52a2a;
+                }
+
+        .cat-modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 22px;
+        }
+
+        .cat-modal-btn {
+            border: none;
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .cat-modal-cancel {
+            background: #ececec;
+            color: #333;
+        }
+
+        .cat-modal-confirm {
+            background: var(--accent);
+            color: white;
+        }
+
+        /* archive/restore variant (small, centered) */
+        .cat-modal-box-sm {
+            width: 100%;
+            max-width: 340px;
+            background: white;
+            border-radius: 14px;
+            padding: 22px;
+            text-align: center;
+        }
+
+            .cat-modal-box-sm .cat-icon {
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin: 0 auto 14px;
+                font-size: 22px;
+            }
+
+            .cat-modal-box-sm h4 {
+                margin: 0 0 8px 0;
+            }
+
+            .cat-modal-box-sm p {
+                font-size: 13px;
+                color: var(--text-light);
+                margin-bottom: 18px;
+            }
+
+        .cat-modal-actions-center {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+
+            .cat-modal-actions-center .cat-modal-btn {
+                flex: 1;
+            }
+
+        .cat-modal-archive {
+            background: #c0392b;
+            color: white;
+        }
+
+        .cat-modal-restore {
+            background: #1f8a4c;
+            color: white;
+        }
+
+        .cat-icon-archive {
+            background: #fdecea;
+            color: #c0392b;
+        }
+
+        .cat-icon-restore {
+            background: #e6f7ee;
+            color: #1f8a4c;
+        }
+
+        /* =========================
+                           TOAST
+                        ========================= */
+        #toast {
+            display: none;
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #2ecc71;
+            color: white;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            z-index: 99999;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+    </style>
+}
+
+<!-- =========================
+HEADER
+========================= -->
+<div class="page-header">
+
+    <div>
+        <h2>Manage Categories</h2>
+        <p>
+            Categories used to group medical conditions, allergies, and medications
+            throughout the system.
+        </p>
+    </div>
+
+    <a id="addCategoryLink" href="@Url.Action("CreateCategory", "Admin")" class="btn-primary-sm" style="text-decoration:none;display:inline-flex;align-items:center;gap:7px;">
+        <i class="bi bi-plus-circle"></i> Add Category
+    </a>
+
+</div>
+
+@{
+    var categoryNotice = TempData["CategoryUpdated"] as string ?? TempData["CategoryCreated"] as string;
+    var categoryError = TempData["CategoryError"] as string;
+}
+@if (categoryNotice != null)
+{
+    <div role="status" style="background:#eafaf1;color:#176b3a;padding:12px 16px;border-radius:8px;margin-bottom:16px;">@categoryNotice</div>
+}
+@if (categoryError != null)
+{
+    <div role="alert" style="background:#fdf1f0;color:#a52a2a;padding:12px 16px;border-radius:8px;margin-bottom:16px;">@categoryError</div>
+}
+
+<!-- =========================
+TABS
+========================= -->
+<div class="tabs" id="tabs">
+    <button type="button" class="tab-btn active" data-tab="All" onclick="setTab('All')">
+        All <span class="count" id="count-All">0</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="MedicalCondition" onclick="setTab('MedicalCondition')">
+        Medical Conditions <span class="count" id="count-MedicalCondition">0</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="Allergy" onclick="setTab('Allergy')">
+        Allergies <span class="count" id="count-Allergy">0</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="Medication" onclick="setTab('Medication')">
+        Medications <span class="count" id="count-Medication">0</span>
+    </button>
+</div>
+
+<!-- =========================
+TOOLBAR
+========================= -->
+<div class="toolbar">
+
+    <div class="search-box">
+        <i class="bi bi-search"></i>
+        <input type="text" id="searchInput" placeholder="Search by name or code…" oninput="renderTable()" />
+    </div>
+
+    <div class="toolbar-right">
+        <label class="archived-toggle">
+            <input type="checkbox" id="showArchived" onchange="renderTable()" />
+            Show archived
+        </label>
+    </div>
+
+</div>
+
+<!-- =========================
+TABLE
+========================= -->
+<div class="card" style="padding:0;overflow:hidden;">
+
+    <table class="table" style="margin:0;width:100%;">
+
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Code</th>
+                <th>Category Name</th>
+                <th>Applies To</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody id="categoryTableBody">
+            <!-- populated by JS -->
+        </tbody>
+
+    </table>
+
+    <div class="empty-state" id="emptyState" style="display:none;">
+        <i class="bi bi-inboxes"></i>
+        No categories found.
+    </div>
+
+</div>
+
+<!-- =========================
+ARCHIVE / RESTORE MODAL
+========================= -->
+<div class="cat-modal-overlay" id="archiveCategoryModal">
+
+    <div class="cat-modal-box-sm">
+        <form id="archiveCategoryForm" method="post" action="@Url.Action("ArchiveCategory", "Admin")">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="archiveCatId" name="id" />
+            <input type="hidden" id="archiveCatType" name="type" />
+
+            <div class="cat-icon" id="archiveCatIcon">
+                <i class="bi bi-archive"></i>
+            </div>
+
+            <h4 id="archiveCatTitle">Archive Category</h4>
+
+            <p id="archiveCatText">
+                Archived categories are hidden from selection lists but existing
+                records that use them are unaffected. You can restore this
+                category at any time.
+            </p>
+
+            <div class="cat-modal-actions-center">
+                <button class="cat-modal-btn cat-modal-cancel" type="button" onclick="closeArchiveCategoryModal()">Cancel</button>
+                <button class="cat-modal-btn" type="button" id="archiveCatConfirmBtn" onclick="confirmArchiveCategory()">Archive</button>
+            </div>
+        </form>
+    </div>
+
+</div>
+
+<!-- =========================
+TOAST
+========================= -->
+<div id="toast" role="status">Action completed</div>
+
+<!-- =========================
+SCRIPT
+========================= -->
+<script>
+    (function () {
+
+        var categories = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model,
+                        new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
+
+        var currentTab = 'All';
+
+        var typeLabels = {
+            MedicalCondition: 'Medical Condition',
+            Allergy: 'Allergy',
+            Medication: 'Medication'
+        };
+
+        // ---------- Tabs ----------
+        window.setTab = function (tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(function (btn) {
+                btn.classList.toggle('active', btn.dataset.tab === tab);
+            });
+            var addLink = document.getElementById('addCategoryLink');
+            addLink.href = '@Url.Action("CreateCategory", "Admin")' + (tab === 'All' ? '' : '?type=' + encodeURIComponent(tab));
+            renderTable();
+        };
+
+        function updateCounts() {
+            var counts = { All: 0, MedicalCondition: 0, Allergy: 0, Medication: 0 };
+            categories.forEach(function (c) {
+                counts.All++;
+                counts[c.type]++;
+            });
+            Object.keys(counts).forEach(function (key) {
+                var el = document.getElementById('count-' + key);
+                if (el) el.textContent = counts[key];
+            });
+        }
+
+        // ---------- Table rendering ----------
+        window.renderTable = function () {
+            var tbody = document.getElementById('categoryTableBody');
+            var emptyState = document.getElementById('emptyState');
+            var search = document.getElementById('searchInput').value.trim().toLowerCase();
+            var showArchived = document.getElementById('showArchived').checked;
+
+            var rows = categories.filter(function (c) {
+                if (currentTab !== 'All' && c.type !== currentTab) return false;
+                if (!showArchived && c.isArchived) return false;
+                if (search && c.name.toLowerCase().indexOf(search) === -1 && c.code.toLowerCase().indexOf(search) === -1) return false;
+                return true;
+            });
+
+            tbody.innerHTML = '';
+
+            emptyState.style.display = rows.length === 0 ? 'block' : 'none';
+
+            rows.forEach(function (c, index) {
+                var tr = document.createElement('tr');
+                tr.id = 'row-' + c.type + '-' + c.id;
+                if (c.isArchived) tr.classList.add('row-archived');
+
+                tr.innerHTML =
+                    '<td>' + (index + 1) + '</td>' +
+                    '<td><span class="code-pill">' + escapeHtml(c.code) + '</span></td>' +
+                    '<td style="font-weight:600;font-size:13px;">' + escapeHtml(c.name) + '</td>' +
+                    '<td><span class="type-badge type-' + c.type + '">' + typeLabels[c.type] + '</span></td>' +
+                    '<td><span class="status-badge status-' + (c.isArchived ? 'Archived' : 'Active') + '">' + (c.isArchived ? 'Archived' : 'Active') + '</span></td>' +
+                    '<td></td>';
+
+                var actionsCell = tr.querySelector('td:last-child');
+                actionsCell.style.display = 'flex';
+                actionsCell.style.gap = '8px';
+
+                var editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'action-btn action-edit';
+                editBtn.innerHTML = '<i class="bi bi-pencil"></i> Edit';
+                editBtn.onclick = function () { window.location.href = '@Url.Action("EditCategory", "Admin")' + '?id=' + encodeURIComponent(c.id) + '&type=' + encodeURIComponent(c.type); };
+                actionsCell.appendChild(editBtn);
+
+                if (!c.isArchived) {
+                    var archiveBtn = document.createElement('button');
+                    archiveBtn.type = 'button';
+                    archiveBtn.className = 'action-btn action-archive';
+                    archiveBtn.innerHTML = '<i class="bi bi-archive"></i> Archive';
+                    archiveBtn.onclick = function () { openArchiveCategoryModal(c.id, c.name, c.type, false); };
+                    actionsCell.appendChild(archiveBtn);
+                } else {
+                    var restoreBtn = document.createElement('button');
+                    restoreBtn.type = 'button';
+                    restoreBtn.className = 'action-btn action-restore';
+                    restoreBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise"></i> Restore';
+                    restoreBtn.onclick = function () { openArchiveCategoryModal(c.id, c.name, c.type, true); };
+                    actionsCell.appendChild(restoreBtn);
+                }
+
+                tbody.appendChild(tr);
+            });
+
+            updateCounts();
+        };
+
+        function escapeHtml(str) {
+            var div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // ---------- Archive / Restore modal ----------
+        var archiveCategoryTargetId = null;
+        var archiveCategoryTargetAction = null; // 'Archive' or 'Restore'
+
+        window.openArchiveCategoryModal = function (id, name, type, isCurrentlyArchived) {
+            archiveCategoryTargetId = id;
+            archiveCategoryTargetAction = isCurrentlyArchived ? 'Restore' : 'Archive';
+            document.getElementById('archiveCatId').value = id;
+            document.getElementById('archiveCatType').value = type;
+
+            var icon = document.getElementById('archiveCatIcon');
+            var title = document.getElementById('archiveCatTitle');
+            var text = document.getElementById('archiveCatText');
+            var confirmBtn = document.getElementById('archiveCatConfirmBtn');
+
+            if (archiveCategoryTargetAction === 'Archive') {
+                icon.className = 'cat-icon cat-icon-archive';
+                icon.innerHTML = '<i class="bi bi-archive"></i>';
+                title.textContent = 'Archive "' + name + '"?';
+                text.textContent = 'Archived categories are hidden from selection lists but existing records that use them are unaffected. You can restore this category at any time.';
+                confirmBtn.textContent = 'Archive';
+                confirmBtn.className = 'cat-modal-btn cat-modal-archive';
+            } else {
+                icon.className = 'cat-icon cat-icon-restore';
+                icon.innerHTML = '<i class="bi bi-arrow-counterclockwise"></i>';
+                title.textContent = 'Restore "' + name + '"?';
+                text.textContent = 'This category will become available again in selection lists across the system.';
+                confirmBtn.textContent = 'Restore';
+                confirmBtn.className = 'cat-modal-btn cat-modal-restore';
+            }
+
+            document.getElementById('archiveCategoryModal').classList.add('open');
+        };
+
+        window.closeArchiveCategoryModal = function () {
+            document.getElementById('archiveCategoryModal').classList.remove('open');
+            archiveCategoryTargetId = null;
+            archiveCategoryTargetAction = null;
+        };
+
+        window.confirmArchiveCategory = function () {
+            var form = document.getElementById('archiveCategoryForm');
+            form.action = archiveCategoryTargetAction === 'Restore'
+                ? '@Url.Action("RestoreCategory", "Admin")'
+                : '@Url.Action("ArchiveCategory", "Admin")';
+            form.requestSubmit();
+        };
+
+        // ---------- Toast ----------
+        var toastTimer = null;
+        window.showToast = function (message) {
+            var toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.display = 'block';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(function () {
+                toast.style.display = 'none';
+            }, 2200);
+        };
+
+        // ---------- Close modals on outside click ----------
+        window.addEventListener('click', function (e) {
+            if (e.target.id === 'archiveCategoryModal') closeArchiveCategoryModal();
+        });
+
+        renderTable();
+
+    })();
+</script>

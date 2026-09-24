@@ -1,0 +1,44 @@
+@model NMB_HlabSystem_Backend_.DTOs.MedicationForm
+@{
+    ViewData["Title"] = "Create Medication";
+    ViewData["ActivePage"] = "Medications";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+@section Styles {
+<style>
+    .page-header { margin-bottom:24px; } .page-header h2 { margin:0;font-size:24px; }
+    .page-header p { color:var(--text-light);font-size:13px; }
+    .edit-card { background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;max-width:700px; }
+    .form-row { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
+    .form-group { margin-bottom:18px; } .form-group label { display:block;font-weight:600;font-size:13px;margin-bottom:7px; }
+    .form-group input,.form-group select,.form-group textarea { width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:10px;font-size:13px; }
+    .form-group textarea { min-height:90px; } .error,.validation-summary-errors { color:#a52727;font-size:12px; }
+    .actions { display:flex;gap:10px;margin-top:20px; }
+    .save-btn,.cancel-btn { padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600; }
+    .save-btn { background:var(--accent);color:white;border:0;cursor:pointer; }
+    .cancel-btn { background:white;border:1px solid var(--border);color:var(--text-mid);text-decoration:none; }
+    @@media(max-width:600px){.form-row{grid-template-columns:1fr}}
+</style>
+}
+
+<div class="page-header"><h2>Create Medication</h2><p>Add a medication to the reference list.</p></div>
+<div class="edit-card">
+    <form asp-controller="Admin" asp-action="CreateMedication" method="post">
+        @Html.AntiForgeryToken()
+        
+        <div asp-validation-summary="ModelOnly" class="error"></div>
+        <div class="form-row">
+            <div class="form-group"><label asp-for="Name">Medication Name *</label><input asp-for="Name" maxlength="100" required /><span asp-validation-for="Name" class="error"></span></div>
+            <div class="form-group"><label asp-for="GenericName">Generic Name</label><input asp-for="GenericName" maxlength="100" /><span asp-validation-for="GenericName" class="error"></span></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label asp-for="CategoryId">Category *</label><select asp-for="CategoryId" asp-items="Model.Categories" required><option value="">Select a category</option></select><span asp-validation-for="CategoryId" class="error"></span></div>
+            <div class="form-group"><label asp-for="DosageForm">Dosage Form *</label><select asp-for="DosageForm" required><option value="">Select a form</option>
+                @foreach (var form in new[] { "Tablet", "Capsule", "Syrup", "Injection", "Cream", "Drops", "Inhaler" }) { <option value="@form">@form</option> }
+            </select><span asp-validation-for="DosageForm" class="error"></span></div>
+        </div>
+        <div class="form-group"><label asp-for="Strength">Strength</label><input asp-for="Strength" maxlength="50" /><span asp-validation-for="Strength" class="error"></span></div>
+        <div class="form-group"><label asp-for="Notes">Notes</label><textarea asp-for="Notes" maxlength="1000"></textarea><span asp-validation-for="Notes" class="error"></span></div>
+        <div class="actions"><button class="save-btn" type="submit">Add Medication</button><a class="cancel-btn" asp-action="Medications">Cancel</a></div>
+    </form>
+</div>

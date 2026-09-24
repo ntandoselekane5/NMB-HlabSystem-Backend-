@@ -1,4 +1,4 @@
-﻿﻿
+﻿
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -299,9 +299,12 @@
 
             <div class="sidebar-label">Medical Master Data</div>
 
-            <a href="~/Admin/TestCategories" class="sidebar-link @(ViewData["ActivePage"]?.ToString() == "TestCategories" ? "active" : "")">
+            <a href="~/Admin/Categories" class="sidebar-link @(ViewData["ActivePage"]?.ToString() == "Categories" ? "active" : "")">
                 <i class="bi bi-tags"></i><span class="link-text">Categories</span>
             </a>
+           @*  <a href="~/Admin/TestCategories" class="sidebar-link @(ViewData["ActivePage"]?.ToString() == "TestCategories" ? "active" : "")">
+                <i class="bi bi-list-check"></i><span class="link-text">Test Categories</span>
+            </a> *@
 
             <a href="~/Admin/Medications" class="sidebar-link @(ViewData["ActivePage"]?.ToString() == "Medications" ? "active" : "")">
                 <i class="bi bi-capsule"></i><span class="link-text">Medications</span>
