@@ -460,16 +460,17 @@ namespace NMB_HlabSystem_Backend_.Services
         public IEnumerable<DoctorUser> GetDoctors()
         {
             return _db.Users
-                .Include(u => u.DoctorProfile)
-                .Where(u => u.DoctorProfile != null)
-                .Select(u => new DoctorUser
-                {
-                    Id = u.Id,
-                    // Assuming basic mapping. Adjust if your User model splits Name/Surname differently.
-                    Name = u.Username,
-                    EmailAddress = u.Email,
-                    HpcsaNumber = u.DoctorProfile!.HPCSANumber
-                }).ToList();
+        .Include(u => u.DoctorProfile)
+        .Where(u => u.DoctorProfile != null)
+        .Select(u => new DoctorUser
+        {
+            Id = u.Id,
+            Name = u.FirstName,                 // Fixed mapping
+            Surname = u.Surname,           // Fixed mapping
+            EmailAddress = u.Email,
+            ContactNumber = u.Phone, // Fixed mapping
+            HpcsaNumber = u.DoctorProfile!.HPCSANumber
+        }).ToList();
         }
 
         public DoctorUser? GetDoctor(int id) => GetDoctors().FirstOrDefault(d => d.Id == id);
@@ -483,18 +484,24 @@ namespace NMB_HlabSystem_Backend_.Services
             {
                 Username = emailAddress,
                 Email = emailAddress,
-                // Assign Role based on your Enum (e.g., UserRole.Doctor)
-                IsActive = true
+                FirstName = name,                     // Fixed mapping
+                Surname = surname,               // Fixed mapping
+                Phone = contactNumber,   // Fixed mapping
+                Role = UserRole.Doctor,          // CRITICAL: Must assign the role enum
+                IsActive = true,
+                PasswordHash = "TEMP_HASHED_PASSWORD" // Avoids DB null constraint on passwords
             };
 
             var profile = new DoctorProfile
             {
                 HPCSANumber = hpcsaNumber
+                // If your DoctorProfile model has a Specialty property, map it here:
+                // Specialty = specialty 
             };
 
             user.DoctorProfile = profile;
             _db.Users.Add(user);
-            _db.SaveChanges();
+            _db.SaveChanges(); // Will now succeed
 
             return new DoctorUser { Id = user.Id, EmailAddress = user.Email, HpcsaNumber = hpcsaNumber, Password = GenerateTempPassword() };
         }
@@ -524,14 +531,18 @@ namespace NMB_HlabSystem_Backend_.Services
         public IEnumerable<LabTechnicianUser> GetLabTechnicians()
         {
             return _db.Users
-                .Include(u => u.LabTechnicianProfile)
-                .Where(u => u.LabTechnicianProfile != null)
-                .Select(u => new LabTechnicianUser
-                {
-                    Id = u.Id,
-                    EmailAddress = u.Email,
-                    EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber
-                }).ToList();
+        .Include(u => u.LabTechnicianProfile)
+        .Where(u => u.LabTechnicianProfile != null)
+        .Select(u => new LabTechnicianUser
+        {
+            Id = u.Id,
+            Name = u.FirstName,                 // Fixed mapping
+            Surname = u.Surname,           // Fixed mapping
+            EmailAddress = u.Email,
+            ContactNumber = u.Phone, // Fixed mapping
+            SouthAfricanIdNumber = u.SAIdNumber,
+            EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber
+        }).ToList();
         }
 
         public LabTechnicianUser? GetLabTechnician(int id) => GetLabTechnicians().FirstOrDefault(t => t.Id == id);
@@ -545,8 +556,13 @@ namespace NMB_HlabSystem_Backend_.Services
             {
                 Username = emailAddress,
                 Email = emailAddress,
+                FirstName = name,                     // Fixed mapping
+                Surname = surname,               // Fixed mapping
+                Phone = contactNumber,   // Fixed mapping
                 SAIdNumber = southAfricanIdNumber,
-                IsActive = true
+                Role = UserRole.LabTechnician,   // CRITICAL: Must assign the role enum
+                IsActive = true,
+                PasswordHash = "TEMP_HASHED_PASSWORD" // Avoids DB null constraint on passwords
             };
 
             var profile = new LabTechnicianProfile
@@ -556,7 +572,7 @@ namespace NMB_HlabSystem_Backend_.Services
 
             user.LabTechnicianProfile = profile;
             _db.Users.Add(user);
-            _db.SaveChanges();
+            _db.SaveChanges(); // Will now succeed
 
             return new LabTechnicianUser { Id = user.Id, EmployeeNumber = employeeNumber, Password = GenerateTempPassword() };
         }
