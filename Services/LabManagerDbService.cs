@@ -475,38 +475,50 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public DoctorUser? GetDoctor(int id) => GetDoctors().FirstOrDefault(d => d.Id == id);
 
-        public DoctorUser? CreateDoctor(string name, string surname, string hpcsaNumber, string specialty, string emailAddress, string contactNumber)
+        public DoctorUser? CreateDoctor(string name, string surname, string hpcsaNumber, string specialization, string emailAddress, string contactNumber)
         {
             if (_db.DoctorProfiles.Any(p => p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
+
+            if (_db.Users.Any(u => u.Email == emailAddress))
+                throw new InvalidOperationException("A user with that email address already exists.");
 
             var user = new User
             {
                 Username = emailAddress,
                 Email = emailAddress,
-                FirstName = name,                     // Fixed mapping
-                Surname = surname,               // Fixed mapping
-                Phone = contactNumber,   // Fixed mapping
-                Role = UserRole.Doctor,          // CRITICAL: Must assign the role enum
+                FirstName = name,
+                Surname = surname,
+                Phone = contactNumber,
+                Role = UserRole.Doctor,
                 IsActive = true,
-                PasswordHash = "TEMP_HASHED_PASSWORD" // Avoids DB null constraint on passwords
+                PasswordHash = "TEMP_HASHED_PASSWORD"
             };
 
             var profile = new DoctorProfile
             {
-                HPCSANumber = hpcsaNumber
-                // If your DoctorProfile model has a Specialty property, map it here:
-                // Specialty = specialty 
+                HPCSANumber = hpcsaNumber,
+                Specialization = specialization // <-- Fixed: Now mapping the specialty correctly!
             };
 
             user.DoctorProfile = profile;
             _db.Users.Add(user);
-            _db.SaveChanges(); // Will now succeed
+            _db.SaveChanges();
 
-            return new DoctorUser { Id = user.Id, EmailAddress = user.Email, HpcsaNumber = hpcsaNumber, Password = GenerateTempPassword() };
+            return new DoctorUser
+            {
+                Id = user.Id,
+                Name = name,
+                Surname = surname,
+                EmailAddress = user.Email,
+                HpcsaNumber = hpcsaNumber,
+                Specialty = specialization,
+                ContactNumber = contactNumber,
+                Password = GenerateTempPassword()
+            };
         }
 
-        public DoctorUser? UpdateDoctor(int id, string name, string surname, string hpcsaNumber, string specialty, string emailAddress, string contactNumber)
+        public DoctorUser? UpdateDoctor(int id, string name, string surname, string hpcsaNumber, string specialization, string emailAddress, string contactNumber)
         {
             var user = _db.Users.Include(u => u.DoctorProfile).FirstOrDefault(u => u.Id == id);
             if (user == null || user.DoctorProfile == null) return null;
@@ -514,6 +526,8 @@ namespace NMB_HlabSystem_Backend_.Services
             user.Email = emailAddress;
             user.Username = emailAddress;
             user.DoctorProfile.HPCSANumber = hpcsaNumber;
+            user.DoctorProfile.Specialization = specialization;
+            user.Phone = contactNumber;
 
             _db.SaveChanges();
             return GetDoctor(id);
