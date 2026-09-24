@@ -252,7 +252,99 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.ResultId = id;
             return View();
         }
-        public IActionResult Consent() => View();
+        [HttpGet("/Patient/Consent")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Consent()
+        {
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var patientId)) return Challenge();
+            if (!await _db.PatientProfiles.AnyAsync(p => p.UserId == patientId)) return NotFound();
+
+            var doctors = await _db.DoctorProfiles.AsNoTracking()
+                .Where(p => p.User.IsActive && p.User.Role == UserRole.Doctor)
+                .OrderBy(p => p.User.Surname).ThenBy(p => p.User.FirstName)
+                .Select(p => new { p.UserId, p.User.FirstName, p.User.Surname, p.Specialization })
+                .ToListAsync();
+            var results = await _db.PatientTestResults.AsNoTracking()
+                .Where(r => r.PatientUserId == patientId && r.IsPublished)
+                .OrderByDescending(r => r.ResultDateUtc)
+                .Select(r => new { r.Id, r.Name, r.Category, r.ResultDateUtc })
+                .ToListAsync();
+            var grants = await _db.ResultConsents.AsNoTracking()
+                .Where(c => c.PatientUserId == patientId && c.Result.IsPublished &&
+                    c.DoctorProfile.User.IsActive && c.DoctorProfile.User.Role == UserRole.Doctor)
+                .Select(c => new { c.DoctorUserId, c.ResultId }).ToListAsync();
+
+            return View(new ConsentViewModel
+            {
+                Doctors = doctors.Select(d => new ConsentDoctorOption
+                    { Id = d.UserId, Name = $"Dr. {d.FirstName} {d.Surname}", Specialty = d.Specialization }).ToList(),
+                Results = results.Select(r => new ConsentResultOption
+                    { Id = r.Id, Name = r.Name, Type = r.Category, Date = r.ResultDateUtc.ToString("dd MMM yyyy") }).ToList(),
+                GrantedResultIds = grants.GroupBy(c => c.DoctorUserId)
+                    .ToDictionary(g => g.Key, g => g.Select(c => c.ResultId).ToList())
+            });
+        }
+
+        [HttpPost("/Patient/SaveConsent")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveConsent(SaveConsentRequest request)
+        {
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var patientId)) return Challenge();
+            if (!await _db.PatientProfiles.AnyAsync(p => p.UserId == patientId)) return NotFound();
+            if (!await _db.DoctorProfiles.AnyAsync(p => p.UserId == request.DoctorUserId &&
+                p.User.Role == UserRole.Doctor && p.User.IsActive)) return BadRequest("Choose an active doctor.");
+
+            var ids = (request.ResultIds ?? new()).Distinct().ToHashSet();
+            var validIds = await _db.PatientTestResults
+                .Where(r => r.PatientUserId == patientId && r.IsPublished && ids.Contains(r.Id))
+                .Select(r => r.Id).ToListAsync();
+            if (ids.Count != validIds.Count) return BadRequest("You can only share your published results.");
+
+            var existing = await _db.ResultConsents
+                .Where(c => c.PatientUserId == patientId && c.DoctorUserId == request.DoctorUserId)
+                .ToListAsync();
+            _db.ResultConsents.RemoveRange(existing.Where(c => !ids.Contains(c.ResultId)));
+            _db.ResultConsents.AddRange(ids.Except(existing.Select(c => c.ResultId))
+                .Select(id => new ResultConsent
+                    { PatientUserId = patientId, DoctorUserId = request.DoctorUserId, ResultId = id }));
+            if (existing.Any(c => !ids.Contains(c.ResultId)) || ids.Except(existing.Select(c => c.ResultId)).Any())
+            {
+                _db.AuditEntries.Add(new AuditEntry
+                {
+                    UserId = patientId, Actor = User.FindFirstValue(ClaimTypes.Email) ?? "Unknown",
+                    Role = nameof(UserRole.Patient), Action = "Update",
+                    Description = "Changed result sharing consent",
+                    IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
+                });
+            }
+            await _db.SaveChangesAsync();
+            TempData["ConsentSuccess"] = "Access settings saved.";
+            return RedirectToAction(nameof(Consent));
+        }
+
+        [HttpPost("/Patient/RevokeConsent")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RevokeConsent(int doctorUserId)
+        {
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var patientId)) return Challenge();
+            if (!await _db.PatientProfiles.AnyAsync(p => p.UserId == patientId)) return NotFound();
+            var grants = await _db.ResultConsents.Where(c => c.PatientUserId == patientId &&
+                c.DoctorUserId == doctorUserId).ToListAsync();
+            if (grants.Count != 0)
+            {
+                _db.ResultConsents.RemoveRange(grants);
+                _db.AuditEntries.Add(new AuditEntry
+                {
+                    UserId = patientId, Actor = User.FindFirstValue(ClaimTypes.Email) ?? "Unknown",
+                    Role = nameof(UserRole.Patient), Action = "Update",
+                    Description = "Revoked result sharing consent",
+                    IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
+                });
+                await _db.SaveChangesAsync();
+            }
+            TempData["ConsentSuccess"] = "Access revoked.";
+            return RedirectToAction(nameof(Consent));
+        }
         public IActionResult Reports() => View();
     }
 }

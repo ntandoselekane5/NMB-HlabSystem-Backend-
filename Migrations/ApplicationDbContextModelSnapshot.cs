@@ -653,7 +653,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("Suppliers");
                 });
 
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestCategory", b =>
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientTestResult", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -661,59 +661,53 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("CategoryName")
+                    b.Property<string>("Category")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
-                    b.Property<string>("Description")
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("PatientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ResultDateUtc")
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.ToTable("TestCategories");
+                    b.HasIndex("PatientUserId");
+
+                    b.ToTable("PatientTestResults");
                 });
 
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestType", b =>
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ResultConsent", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<int>("PatientUserId")
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("CategoryId")
+                    b.Property<int>("DoctorUserId")
                         .HasColumnType("int");
 
-                    b.Property<decimal>("NormalRangeMax")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<decimal>("NormalRangeMin")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<int>("SampleTypeId")
+                    b.Property<int>("ResultId")
                         .HasColumnType("int");
 
-                    b.Property<string>("TestName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<DateTime>("GrantedAtUtc")
+                        .HasColumnType("datetime2");
 
-                    b.Property<int>("TurnaroundTimeMinutes")
-                        .HasColumnType("int");
+                    b.HasKey("PatientUserId", "DoctorUserId", "ResultId");
 
-                    b.Property<string>("UnitOfMeasurement")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                    b.HasIndex("DoctorUserId");
 
-                    b.HasKey("Id");
+                    b.HasIndex("ResultId", "PatientUserId");
 
-                    b.HasIndex("CategoryId");
-
-                    b.HasIndex("SampleTypeId");
-
-                    b.ToTable("TestTypes");
+                    b.ToTable("ResultConsents");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.User", b =>
@@ -1012,48 +1006,43 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestType", b =>
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientTestResult", b =>
                 {
-                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestCategory", "Category")
-                        .WithMany("TestTypes")
-                        .HasForeignKey("CategoryId")
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("PatientUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("NMB_HlabSystem_Backend_.Models.SampleType", "SampleType")
-                        .WithMany("TestTypes")
-                        .HasForeignKey("SampleTypeId")
+                    b.Navigation("PatientProfile");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ResultConsent", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.DoctorProfile", "DoctorProfile")
+                        .WithMany()
+                        .HasForeignKey("DoctorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("PatientUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Category");
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientTestResult", "Result")
+                        .WithMany()
+                        .HasForeignKey("ResultId", "PatientUserId")
+                        .HasPrincipalKey("Id", "PatientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
-                    b.Navigation("SampleType");
-                });
+                    b.Navigation("DoctorProfile");
 
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.Order", b =>
-                {
-                    b.Navigation("Items");
-                });
+                    b.Navigation("PatientProfile");
 
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.SampleType", b =>
-                {
-                    b.Navigation("TestTypes");
-                });
-
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.Supplier", b =>
-                {
-                    b.Navigation("Consumables");
-                });
-
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestCategory", b =>
-                {
-                    b.Navigation("TestTypes");
-                });
-
-            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestType", b =>
-                {
-                    b.Navigation("Technicians");
+                    b.Navigation("Result");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.User", b =>

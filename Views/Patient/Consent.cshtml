@@ -1,4 +1,6 @@
-﻿@{
+@model NMB_HlabSystem_Backend_.ViewModels.ConsentViewModel
+@using System.Text.Json
+@{
     ViewData["Title"] = "Consent Management";
     ViewData["ActivePage"] = "Consent";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
@@ -497,6 +499,15 @@
     </button>
 </div>
 
+@if (TempData["ConsentSuccess"] is string success)
+{
+    <div class="success-alert" role="status">@success</div>
+}
+@if (!Model.Results.Any())
+{
+    <div class="empty">There are no published results available to share yet.</div>
+}
+<form id="consentTokenForm" hidden>@Html.AntiForgeryToken()</form>
 <div class="section-heading">Active Consents</div>
 
 <div id="consentGrid" class="consent-grid"></div>
@@ -566,46 +577,35 @@ REVOKE-ALL CONFIRM MODAL
 
 <script>
 
-    // -----------------------------------------------------------------
-    // Reference data. In production, DOCTORS would come from the care-team
-    // / referral list and RESULTS from the lab results API. Consent grants
-    // (which doctor can see which result) would be read from and written
-    // to a consents endpoint instead of the in-memory object below.
-    // -----------------------------------------------------------------
-    const DOCTORS = [
-        { id: 101, name: "Dr. Naidoo", specialty: "Endocrinology" },
-        { id: 205, name: "Dr. Smith", specialty: "General Practice" },
-        { id: 309, name: "Dr. Johnson", specialty: "Cardiology" },
-        { id: 412, name: "Dr. Mokoena", specialty: "Infectious Disease" },
-        { id: 518, name: "Dr. Modise", specialty: "Dermatology" }
-    ];
+    const DOCTORS = @Html.Raw(JsonSerializer.Serialize(Model.Doctors.Select(d => new { id = d.Id, name = d.Name, specialty = d.Specialty })));
+    const RESULTS = @Html.Raw(JsonSerializer.Serialize(Model.Results.Select(r => new { id = r.Id, name = r.Name, type = r.Type, date = r.Date })));
+    const savedGrants = @Html.Raw(JsonSerializer.Serialize(Model.GrantedResultIds));
+    const consents = Object.fromEntries(Object.entries(savedGrants).map(([id, results]) => [id, new Set(results)]));
+    const saveUrl = '@Url.Action("SaveConsent", "Patient")';
+    const revokeUrl = '@Url.Action("RevokeConsent", "Patient")';
+    const csrf = document.querySelector('#consentTokenForm input[name="__RequestVerificationToken"]').value;
 
-    const RESULTS = [
-        { id: 1, name: "HbA1c – Diabetes Panel", type: "Diabetes", date: "10 May 2026" },
-        { id: 2, name: "Fasting Glucose", type: "Diabetes", date: "10 May 2026" },
-        { id: 3, name: "HIV Antibody Test", type: "HIV", date: "15 May 2026" },
-        { id: 4, name: "CD4 Count", type: "HIV", date: "15 May 2026" },
-        { id: 5, name: "Lipid Panel (Cholesterol)", type: "Cardiovascular", date: "18 May 2026" },
-        { id: 6, name: "Blood Pressure Panel", type: "Cardiovascular", date: "18 May 2026" },
-        { id: 7, name: "Full Blood Count", type: "General", date: "20 May 2026" },
-        { id: 8, name: "Liver Function Test", type: "General", date: "20 May 2026" },
-        { id: 9, name: "Thyroid Function Test", type: "Endocrine", date: "22 May 2026" },
-        { id: 10, name: "Kidney Function Test", type: "General", date: "22 May 2026" }
-    ];
-
-    // Seed: Dr. Naidoo already sees the diabetes results, Dr. Smith sees
-    // the general panel, Dr. Johnson sees the cardiovascular results.
-    // consents = { doctorId: Set(resultId) }
-    const consents = {
-        101: new Set([1, 2]),
-        205: new Set([7, 8]),
-        309: new Set([5, 6])
-    };
+    function escapeHtml(value) {
+        const node = document.createElement('div');
+        node.textContent = String(value);
+        return node.innerHTML;
+    }
+    async function postConsent(url, params) {
+        params.append('__RequestVerificationToken', csrf);
+        const response = await fetch(url, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: params.toString()
+        });
+        if (!response.ok || response.redirected && !response.url.includes('/Patient/Consent'))
+            throw new Error('Could not save access settings. Please reload and try again.');
+    }
 
     let drawerDoctorId = null;
     let activeTypeFilter = "All";
     let searchDebounce = null;
     let pendingRevokeDoctorId = null;
+    let savingConsent = false;
 
     function doctorById(id) {
         return DOCTORS.find(d => d.id === Number(id));
@@ -639,15 +639,15 @@ REVOKE-ALL CONFIRM MODAL
                 }
             });
 
-            const chips = Object.keys(byType).map(t => `<span class="cat-chip">${t} · ${byType[t]}</span>`).join("");
+            const chips = Object.keys(byType).map(t => `<span class="cat-chip">${escapeHtml(t)} · ${byType[t]}</span>`).join("");
 
             return `
                     <div class="consent-card">
                         <div class="consent-card-header">
-                            <div class="doctor-avatar">${initials(doc.name)}</div>
+                            <div class="doctor-avatar">${escapeHtml(initials(doc.name))}</div>
                             <div>
-                                <div class="doctor-name">${doc.name}</div>
-                                <div class="doctor-specialty">${doc.specialty}</div>
+                                <div class="doctor-name">${escapeHtml(doc.name)}</div>
+                                <div class="doctor-specialty">${escapeHtml(doc.specialty)}</div>
                             </div>
                         </div>
                         <div class="consent-chips">${chips}</div>
@@ -672,12 +672,16 @@ REVOKE-ALL CONFIRM MODAL
 
     function populateDoctorSelect() {
         const select = document.getElementById("doctorSelect");
-        select.innerHTML = DOCTORS.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
+        select.innerHTML = DOCTORS.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join("");
     }
 
     function openDrawer(presetDoctorId) {
         populateDoctorSelect();
 
+        if (!DOCTORS.length) {
+            showToast('No active doctors are available.');
+            return;
+        }
         drawerDoctorId = presetDoctorId || DOCTORS[0].id;
         document.getElementById("doctorSelect").value = drawerDoctorId;
         activeTypeFilter = "All";
@@ -697,6 +701,7 @@ REVOKE-ALL CONFIRM MODAL
     }
 
     function onDoctorChange() {
+        if (savingConsent) return;
         drawerDoctorId = Number(document.getElementById("doctorSelect").value);
         activeTypeFilter = "All";
         renderDoctorSub();
@@ -719,7 +724,7 @@ REVOKE-ALL CONFIRM MODAL
             const count = t === "All" ? RESULTS.length : RESULTS.filter(r => r.type === t).length;
             return `
                     <button type="button" class="type-row ${t === activeTypeFilter ? "active" : ""}" data-type="${t}">
-                        <span>${t}</span>
+                        <span>${escapeHtml(t)}</span>
                         <span class="t-count">${count}</span>
                     </button>
                 `;
@@ -753,23 +758,38 @@ REVOKE-ALL CONFIRM MODAL
                     <label class="result-item">
                         <input type="checkbox" data-id="${r.id}" ${granted.has(r.id) ? "checked" : ""}>
                         <span class="ri-info">
-                            <span class="ri-name">${r.name}</span>
-                            <span class="ri-meta">${r.type} · ${r.date}</span>
+                            <span class="ri-name">${escapeHtml(r.name)}</span>
+                            <span class="ri-meta">${escapeHtml(r.type)} · ${escapeHtml(r.date)}</span>
                         </span>
                     </label>
                 `).join("");
 
             list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-                cb.addEventListener("change", () => {
+                cb.addEventListener("change", async () => {
+                    if (savingConsent) { cb.checked = !cb.checked; return; }
                     const id = Number(cb.dataset.id);
-                    if (cb.checked) {
-                        granted.add(id);
-                    } else {
-                        granted.delete(id);
+                    const doctorId = drawerDoctorId;
+                    savingConsent = true;
+                    document.querySelectorAll('#pickerList input[type="checkbox"]').forEach(box => box.disabled = true);
+                    document.getElementById('doctorSelect').disabled = true;
+                    const next = new Set(consents[doctorId] || []);
+                    if (cb.checked) next.add(id); else next.delete(id);
+                    const params = new URLSearchParams({ DoctorUserId: String(doctorId) });
+                    for (const resultId of next) params.append('ResultIds', String(resultId));
+                    try {
+                        await postConsent(saveUrl, params);
+                        consents[doctorId] = next;
+                        renderDoctorSub();
+                        updateFooterCount(results.length);
+                        renderConsentCards();
+                    } catch (error) {
+                        cb.checked = !cb.checked;
+                        showToast(error.message);
+                    } finally {
+                        savingConsent = false;
+                        document.querySelectorAll('#pickerList input[type="checkbox"]').forEach(box => box.disabled = false);
+                        document.getElementById('doctorSelect').disabled = false;
                     }
-                    renderDoctorSub();
-                    updateFooterCount(results.length);
-                    renderConsentCards();
                 });
             });
         }
@@ -810,14 +830,19 @@ REVOKE-ALL CONFIRM MODAL
         pendingRevokeDoctorId = null;
     }
 
-    function revokeConfirmed() {
-        if (pendingRevokeDoctorId != null) {
-            consents[pendingRevokeDoctorId] = new Set();
-            const doc = doctorById(pendingRevokeDoctorId);
+    async function revokeConfirmed() {
+        if (pendingRevokeDoctorId == null) return;
+        const doctorId = pendingRevokeDoctorId;
+        const doc = doctorById(doctorId);
+        const params = new URLSearchParams({ doctorUserId: String(doctorId) });
+        try {
+            await postConsent(revokeUrl, params);
+            consents[doctorId] = new Set();
             showToast(`Access revoked for ${doc.name}`);
-        }
-        closeRevokeModal();
-        renderConsentCards();
+            closeRevokeModal();
+            renderConsentCards();
+            if (drawerDoctorId === doctorId) { renderDoctorSub(); renderResultsList(); }
+        } catch (error) { showToast(error.message); }
     }
 
     window.addEventListener("click", (e) => {
