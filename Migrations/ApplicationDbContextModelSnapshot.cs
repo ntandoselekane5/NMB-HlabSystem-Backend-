@@ -409,6 +409,51 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("PasswordResetTokens");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientAllergy", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AllergyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "AllergyId");
+
+                    b.HasIndex("AllergyId");
+
+                    b.ToTable("PatientAllergies");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientCondition", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConditionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "ConditionId");
+
+                    b.HasIndex("ConditionId");
+
+                    b.ToTable("PatientConditions");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientMedication", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MedicationId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "MedicationId");
+
+                    b.HasIndex("MedicationId");
+
+                    b.ToTable("PatientMedications");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientProfile", b =>
                 {
                     b.Property<int>("UserId")
@@ -603,6 +648,63 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientAllergy", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.Allergy", "Allergy")
+                        .WithMany()
+                        .HasForeignKey("AllergyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Allergy");
+
+                    b.Navigation("PatientProfile");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientCondition", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.MedicalCondition", "Condition")
+                        .WithMany()
+                        .HasForeignKey("ConditionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Condition");
+
+                    b.Navigation("PatientProfile");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientMedication", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.Medication", "Medication")
+                        .WithMany()
+                        .HasForeignKey("MedicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Medication");
+
+                    b.Navigation("PatientProfile");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientProfile", b =>

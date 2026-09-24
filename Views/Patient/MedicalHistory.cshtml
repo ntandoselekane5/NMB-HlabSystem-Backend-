@@ -1,4 +1,6 @@
-﻿@{
+@model NMB_HlabSystem_Backend_.ViewModels.MedicalHistoryViewModel
+@using System.Text.Json
+@{
     ViewData["Title"] = "Medical History";
     ViewData["ActivePage"] = "MedicalHistory";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
@@ -98,9 +100,9 @@
 
         /* ---------- Picker drawer (search + type list + results) ---------- */
         /* Docked to the right edge of the viewport at full height, so it is
-                   always fully visible no matter where the triggering button sits
-                   or how small the viewport is — instead of floating near the
-                   button, where it could run off the bottom/edge of the screen. */
+                           always fully visible no matter where the triggering button sits
+                           or how small the viewport is — instead of floating near the
+                           button, where it could run off the bottom/edge of the screen. */
 
         .picker-backdrop {
             position: fixed;
@@ -189,7 +191,7 @@
         }
 
         /* Vertical, always-visible type list instead of a horizontal
-                   scrolling row of pills — easier to scan and click. */
+                           scrolling row of pills — easier to scan and click. */
         .picker-types {
             flex: 0 0 132px;
             border-right: 1px solid var(--border);
@@ -404,7 +406,17 @@
 <h2>Medical History</h2>
 <p style="color:gray;">Search and add your medical information</p>
 
-<form id="medicalHistoryForm">
+@if (TempData["MedicalHistorySuccess"] is string success)
+{
+    <div class="success-alert" role="status">@success</div>
+}
+@if (!ViewData.ModelState.IsValid)
+{
+    <div asp-validation-summary="All" class="error-alert" role="alert"></div>
+}
+<form id="medicalHistoryForm" asp-action="MedicalHistory" method="post">
+    @Html.AntiForgeryToken()
+    <div id="selectedIds"></div>
 
     <!-- CONDITIONS -->
     <div class="history-section" data-category="conditions">
@@ -504,333 +516,206 @@
 </div>
 
 <script>
-
-    // -----------------------------------------------------------------
-    // Reference data.
-    // In production this would come from an API (e.g. GET /api/reference-data/{category}?q=&type=)
-    // backed by a database table, so it scales to hundreds/thousands of entries
-    // and the typing/filtering below would just debounce and hit that endpoint
-    // instead of filtering an in-memory array. The array below is sample data
-    // to demonstrate the interaction.
-    // -----------------------------------------------------------------
+    // JSON is serialized with the default HTML-safe encoder.
     const DATA = {
-        conditions: [
-            { name: "Type 2 Diabetes", type: "Endocrine" },
-            { name: "Type 1 Diabetes", type: "Endocrine" },
-            { name: "Hypothyroidism", type: "Endocrine" },
-            { name: "Hyperthyroidism", type: "Endocrine" },
-            { name: "Hypertension", type: "Cardiovascular" },
-            { name: "Heart Disease", type: "Cardiovascular" },
-            { name: "Atrial Fibrillation", type: "Cardiovascular" },
-            { name: "High Cholesterol", type: "Cardiovascular" },
-            { name: "Asthma", type: "Respiratory" },
-            { name: "COPD", type: "Respiratory" },
-            { name: "Sleep Apnea", type: "Respiratory" },
-            { name: "Osteoarthritis", type: "Musculoskeletal" },
-            { name: "Rheumatoid Arthritis", type: "Musculoskeletal" },
-            { name: "Osteoporosis", type: "Musculoskeletal" },
-            { name: "Migraine", type: "Neurological" },
-            { name: "Epilepsy", type: "Neurological" },
-            { name: "Parkinson's Disease", type: "Neurological" },
-            { name: "Acid Reflux (GERD)", type: "Digestive" },
-            { name: "Irritable Bowel Syndrome", type: "Digestive" },
-            { name: "Crohn's Disease", type: "Digestive" },
-            { name: "Depression", type: "Mental Health" },
-            { name: "Anxiety Disorder", type: "Mental Health" },
-            { name: "Chronic Kidney Disease", type: "Other" },
-            { name: "Anemia", type: "Other" }
-        ],
-        allergies: [
-            { name: "Penicillin", type: "Drug" },
-            { name: "Sulfa Drugs", type: "Drug" },
-            { name: "Aspirin", type: "Drug" },
-            { name: "Ibuprofen", type: "Drug" },
-            { name: "Codeine", type: "Drug" },
-            { name: "Peanuts", type: "Food" },
-            { name: "Tree Nuts", type: "Food" },
-            { name: "Shellfish", type: "Food" },
-            { name: "Eggs", type: "Food" },
-            { name: "Dairy", type: "Food" },
-            { name: "Gluten", type: "Food" },
-            { name: "Latex", type: "Environmental" },
-            { name: "Dust", type: "Environmental" },
-            { name: "Pollen", type: "Environmental" },
-            { name: "Pet Dander", type: "Environmental" },
-            { name: "Mold", type: "Environmental" },
-            { name: "Bee Stings", type: "Insect" },
-            { name: "Wasp Stings", type: "Insect" }
-        ],
-        meds: [
-            { name: "Metformin", type: "Diabetes" },
-            { name: "Insulin", type: "Diabetes" },
-            { name: "Glipizide", type: "Diabetes" },
-            { name: "Lisinopril", type: "Cardiovascular" },
-            { name: "Amlodipine", type: "Cardiovascular" },
-            { name: "Atorvastatin", type: "Cardiovascular" },
-            { name: "Warfarin", type: "Cardiovascular" },
-            { name: "Ventolin (Albuterol)", type: "Respiratory" },
-            { name: "Fluticasone Inhaler", type: "Respiratory" },
-            { name: "Montelukast", type: "Respiratory" },
-            { name: "Paracetamol", type: "Pain Relief" },
-            { name: "Ibuprofen", type: "Pain Relief" },
-            { name: "Tramadol", type: "Pain Relief" },
-            { name: "Amoxicillin", type: "Antibiotic" },
-            { name: "Azithromycin", type: "Antibiotic" },
-            { name: "Ciprofloxacin", type: "Antibiotic" },
-            { name: "Sertraline", type: "Mental Health" },
-            { name: "Fluoxetine", type: "Mental Health" },
-            { name: "Diazepam", type: "Mental Health" },
-            { name: "Omeprazole", type: "Other" },
-            { name: "Levothyroxine", type: "Other" }
-        ]
+        conditions: @Html.Raw(JsonSerializer.Serialize(Model.Conditions.Select(x => new { id = x.Id, name = x.Name, type = x.Category, archived = x.Archived }))),
+        allergies: @Html.Raw(JsonSerializer.Serialize(Model.Allergies.Select(x => new { id = x.Id, name = x.Name, type = x.Category, archived = x.Archived }))),
+        meds: @Html.Raw(JsonSerializer.Serialize(Model.Medications.Select(x => new { id = x.Id, name = x.Name, type = x.Category, archived = x.Archived })))
     };
-
-    const CATEGORY_LABEL = { conditions: "condition", allergies: "allergy", meds: "medication" };
-
-    // Selected items per category, keyed by item name.
-    const selected = {
-        conditions: new Map(),
-        allergies: new Map(),
-        meds: new Map()
+    const INITIAL = {
+        conditions: @Html.Raw(JsonSerializer.Serialize(Model.ConditionIds)),
+        allergies: @Html.Raw(JsonSerializer.Serialize(Model.AllergyIds)),
+        meds: @Html.Raw(JsonSerializer.Serialize(Model.MedicationIds))
     };
-
+    const CATEGORY_LABEL = { conditions: 'condition', allergies: 'allergy', meds: 'medication' };
+    const FIELD_NAME = { conditions: 'ConditionIds', allergies: 'AllergyIds', meds: 'MedicationIds' };
+    const selected = { conditions: new Map(), allergies: new Map(), meds: new Map() };
     let activeCategory = null;
-    let activeTypeFilter = "All";
-    let searchDebounce = null;
+    let activeTypeFilter = 'All';
 
-    // ---------------- Chip rendering ----------------
+    function escapeHtml(value) {
+        const el = document.createElement('div');
+        el.textContent = String(value);
+        return el.innerHTML;
+    }
+
+    for (const category of Object.keys(DATA)) {
+        for (const id of INITIAL[category]) {
+            const item = DATA[category].find(x => x.id === id);
+            if (item) selected[category].set(id, item);
+        }
+    }
 
     function renderChips(category) {
-        const row = document.getElementById(`chips-${category}`);
-        const items = Array.from(selected[category].values());
-
-        if (!items.length) {
-            row.innerHTML = `<div class="chip-empty">No ${CATEGORY_LABEL[category]}s added yet.</div>`;
+        const row = document.getElementById('chips-' + category);
+        row.replaceChildren();
+        if (selected[category].size === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'chip-empty';
+            empty.textContent = 'No ' + CATEGORY_LABEL[category] + 's added yet.';
+            row.appendChild(empty);
             return;
         }
-
-        row.innerHTML = items.map(item => `
-                <span class="item-chip">
-                    ${item.name}
-                    <span class="chip-type">${item.type}</span>
-                    <button type="button" aria-label="Remove ${item.name}" onclick="removeItem('${category}', '${item.name.replace(/'/g, "\\'")}')">&times;</button>
-                </span>
-            `).join("");
+        for (const item of selected[category].values()) {
+            const chip = document.createElement('span');
+            chip.className = 'item-chip';
+            chip.appendChild(document.createTextNode(item.name + ' '));
+            const type = document.createElement('span');
+            type.className = 'chip-type';
+            type.textContent = item.type + (item.archived ? ' (archived)' : '');
+            chip.appendChild(type);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.setAttribute('aria-label', 'Remove ' + item.name);
+            remove.textContent = '×';
+            remove.addEventListener('click', () => {
+                selected[category].delete(item.id);
+                renderChips(category);
+                if (activeCategory === category) renderPickerList();
+            });
+            chip.appendChild(remove);
+            row.appendChild(chip);
+        }
     }
-
-    function removeItem(category, name) {
-        selected[category].delete(name);
-        renderChips(category);
-        if (activeCategory === category) renderPickerList();
-    }
-
-    // ---------------- Picker drawer ----------------
-    // Docked to the right edge at full height (see CSS), so it's always
-    // fully visible regardless of where the Add button sits on the page
-    // or how small the viewport is.
 
     function togglePicker(category) {
-        const drawer = document.getElementById("pickerDrawer");
-
-        if (drawer.classList.contains("open") && activeCategory === category) {
-            closePicker();
-            return;
-        }
-
+        const drawer = document.getElementById('pickerDrawer');
+        if (drawer.classList.contains('open') && activeCategory === category) return closePicker();
         activeCategory = category;
-        activeTypeFilter = "All";
-
-        document.getElementById("pickerTitle").textContent = `Add ${CATEGORY_LABEL[category]}`;
-
-        renderTypeFilters(category);
+        activeTypeFilter = 'All';
+        document.getElementById('pickerTitle').textContent = 'Add ' + CATEGORY_LABEL[category];
+        document.getElementById('pickerSearch').value = '';
+        renderTypeFilters();
         renderPickerList();
-
-        document.getElementById("pickerBackdrop").classList.add("open");
-        drawer.classList.add("open");
-        document.getElementById("pickerSearch").value = "";
-        document.getElementById("pickerSearch").focus();
+        document.getElementById('pickerBackdrop').classList.add('open');
+        drawer.classList.add('open');
+        document.getElementById('pickerSearch').focus();
     }
 
     function closePicker() {
-        document.getElementById("pickerBackdrop").classList.remove("open");
-        document.getElementById("pickerDrawer").classList.remove("open");
+        document.getElementById('pickerBackdrop').classList.remove('open');
+        document.getElementById('pickerDrawer').classList.remove('open');
         activeCategory = null;
     }
 
-    function renderTypeFilters(category) {
-        const types = ["All", ...new Set(DATA[category].map(i => i.type))];
-        const wrap = document.getElementById("pickerTypeFilters");
-
-        // Vertical list (rather than a horizontal scrolling row of pills)
-        // so every type is visible and reachable without scrolling sideways.
-        wrap.innerHTML = types.map(t => {
-            const count = t === "All" ? DATA[category].length : DATA[category].filter(i => i.type === t).length;
-            return `
-                    <button type="button" class="type-row ${t === activeTypeFilter ? "active" : ""}" data-type="${t}">
-                        <span>${t}</span>
-                        <span class="t-count">${count}</span>
-                    </button>
-                `;
-        }).join("");
-
-        wrap.querySelectorAll(".type-row").forEach(btn => {
-            btn.addEventListener("click", () => {
-                activeTypeFilter = btn.dataset.type;
-                renderTypeFilters(category);
+    function renderTypeFilters() {
+        const category = activeCategory;
+        const types = ['All', ...new Set(DATA[category].map(x => x.type))];
+        const wrap = document.getElementById('pickerTypeFilters');
+        wrap.replaceChildren();
+        for (const type of types) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'type-row' + (type === activeTypeFilter ? ' active' : '');
+            const label = document.createElement('span');
+            label.textContent = type;
+            const count = document.createElement('span');
+            count.className = 't-count';
+            count.textContent = type === 'All' ? DATA[category].length : DATA[category].filter(x => x.type === type).length;
+            button.append(label, count);
+            button.addEventListener('click', () => {
+                activeTypeFilter = type;
+                renderTypeFilters();
                 renderPickerList();
             });
-        });
+            wrap.appendChild(button);
+        }
     }
 
     function renderPickerList() {
         if (!activeCategory) return;
-
-        const query = document.getElementById("pickerSearch").value.trim().toLowerCase();
-        const list = document.getElementById("pickerList");
-        const countEl = document.getElementById("pickerCount");
-
-        const results = DATA[activeCategory].filter(item => {
-            const matchesType = activeTypeFilter === "All" || item.type === activeTypeFilter;
-            const matchesQuery = !query || item.name.toLowerCase().includes(query);
-            return matchesType && matchesQuery;
-        });
-
+        const category = activeCategory;
+        const query = document.getElementById('pickerSearch').value.trim().toLocaleLowerCase();
+        const results = DATA[category].filter(x =>
+            (activeTypeFilter === 'All' || x.type === activeTypeFilter) &&
+            (!query || x.name.toLocaleLowerCase().includes(query)));
+        const list = document.getElementById('pickerList');
+        list.replaceChildren();
         if (!results.length) {
-            list.innerHTML = `<div class="picker-empty">No matches. Try a different search or filter.</div>`;
-            countEl.textContent = "";
-            return;
+            const empty = document.createElement('div');
+            empty.className = 'picker-empty';
+            empty.textContent = 'No matches. Try a different search or filter.';
+            list.appendChild(empty);
         }
-
-        list.innerHTML = results.map(item => {
-            const isSelected = selected[activeCategory].has(item.name);
-            return `
-                    <div class="picker-item ${isSelected ? "selected" : ""}" data-name="${item.name.replace(/"/g, "&quot;")}">
-                        <span class="name-wrap">
-                            <span class="pi-check"><i class="bi bi-check-lg"></i></span>
-                            <span class="pi-name">${item.name}</span>
-                        </span>
-                        <span class="pi-type">${item.type}</span>
-                    </div>
-                `;
-        }).join("");
-
-        list.querySelectorAll(".picker-item").forEach(el => {
-            el.addEventListener("click", () => {
-                const name = el.dataset.name;
-                const item = DATA[activeCategory].find(i => i.name === name);
-                if (selected[activeCategory].has(name)) {
-                    selected[activeCategory].delete(name);
-                } else {
-                    selected[activeCategory].set(name, {
-                        name: item.name,
-                        type: item.type,
-                        addedAt: new Date().toISOString()
-                    });
-                }
-                renderChips(activeCategory);
-                renderPickerList();
-            });
-        });
-
-        countEl.textContent = `${results.length} result${results.length === 1 ? "" : "s"} · ${selected[activeCategory].size} selected`;
+        for (const item of results) {
+            const row = document.createElement('div');
+            row.className = 'picker-item' + (selected[category].has(item.id) ? ' selected' : '');
+            const nameWrap = document.createElement('span');
+            nameWrap.className = 'name-wrap';
+            const check = document.createElement('span');
+            check.className = 'pi-check';
+            check.innerHTML = '<i class="bi bi-check-lg"></i>';
+            const name = document.createElement('span');
+            name.className = 'pi-name';
+            name.textContent = item.name + (item.archived ? ' (archived)' : '');
+            const type = document.createElement('span');
+            type.className = 'pi-type';
+            type.textContent = item.type;
+            nameWrap.append(check, name);
+            row.append(nameWrap, type);
+            if (item.archived) {
+                row.title = 'Archived entries already on your history can be removed, but cannot be added again.';
+            } else {
+                row.addEventListener('click', () => {
+                    if (selected[category].has(item.id)) selected[category].delete(item.id);
+                    else selected[category].set(item.id, item);
+                    renderChips(category);
+                    renderPickerList();
+                });
+            }
+            list.appendChild(row);
+        }
+        document.getElementById('pickerCount').textContent =
+            results.length + ' result' + (results.length === 1 ? '' : 's') + ' · ' + selected[category].size + ' selected';
     }
 
-    document.getElementById("pickerSearch").addEventListener("input", () => {
-        clearTimeout(searchDebounce);
-        searchDebounce = setTimeout(renderPickerList, 120);
+    document.getElementById('pickerSearch').addEventListener('input', renderPickerList);
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { closePicker(); closeModal(); }
     });
-
-    document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closePicker();
-    });
-
-    // ---------------- Confirm modal ----------------
 
     function fillSummary(id, category) {
-        const el = document.getElementById(id);
-        const items = Array.from(selected[category].values());
-        el.innerHTML = items.length
-            ? items.map(i => `<li>${i.name} <span class="s-type">${i.type}</span></li>`).join("")
-            : "<li>None</li>";
+        const list = document.getElementById(id);
+        list.replaceChildren();
+        if (!selected[category].size) {
+            const empty = document.createElement('li');
+            empty.textContent = 'None';
+            list.appendChild(empty);
+        }
+        for (const item of selected[category].values()) {
+            const li = document.createElement('li');
+            li.appendChild(document.createTextNode(item.name));
+            const type = document.createElement('span');
+            type.className = 's-type';
+            type.textContent = item.type;
+            li.appendChild(type);
+            list.appendChild(li);
+        }
     }
-
     function openModal() {
-        fillSummary("cList", "conditions");
-        fillSummary("aList", "allergies");
-        fillSummary("mList", "meds");
-        document.getElementById("modal").style.display = "flex";
+        fillSummary('cList', 'conditions');
+        fillSummary('aList', 'allergies');
+        fillSummary('mList', 'meds');
+        document.getElementById('modal').style.display = 'flex';
     }
-
-    function closeModal() {
-        document.getElementById("modal").style.display = "none";
-    }
-
-    const STORAGE_KEY = "medicalHistoryData";
-
+    function closeModal() { document.getElementById('modal').style.display = 'none'; }
     function save() {
-        closeModal();
-
-        // No backend yet, so persist to localStorage. The dashboard reads
-        // this same key on load, so the Medical Summary panel there updates
-        // automatically as soon as this is saved.
-        // In production this would be a POST of the same shape to an API
-        // endpoint instead of (or in addition to) localStorage.
-        const payload = {
-            conditions: Array.from(selected.conditions.values()),
-            allergies: Array.from(selected.allergies.values()),
-            meds: Array.from(selected.meds.values())
-        };
-
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-        } catch (err) {
-            console.error("Could not save medical history:", err);
+        const container = document.getElementById('selectedIds');
+        container.replaceChildren();
+        for (const category of Object.keys(FIELD_NAME)) {
+            for (const id of selected[category].keys()) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = FIELD_NAME[category];
+                input.value = id;
+                container.appendChild(input);
+            }
         }
-
-        showToast("Medical history saved");
+        document.getElementById('modal').style.display = 'none';
+        document.getElementById('medicalHistoryForm').requestSubmit();
     }
-
-    function showToast(message) {
-        const stack = document.getElementById("toastStack");
-        const toast = document.createElement("div");
-        toast.className = "toast-msg";
-        toast.textContent = message;
-        stack.appendChild(toast);
-        requestAnimationFrame(() => toast.classList.add("show"));
-        setTimeout(() => {
-            toast.classList.remove("show");
-            setTimeout(() => toast.remove(), 300);
-        }, 2500);
-    }
-
-    window.addEventListener("click", (e) => {
-        if (e.target.id === "modal") closeModal();
+    document.getElementById('modal').addEventListener('click', e => {
+        if (e.target.id === 'modal') closeModal();
     });
-
-    // ---------------- Init ----------------
-    // Restore any previously saved selections, so reloading this page
-    // (or coming back later) doesn't lose what was picked.
-
-    function loadSavedSelections() {
-        let saved = null;
-        try {
-            saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        } catch (err) {
-            saved = null;
-        }
-        if (!saved) return;
-
-        ["conditions", "allergies", "meds"].forEach(category => {
-            (saved[category] || []).forEach(item => {
-                if (item && item.name) selected[category].set(item.name, item);
-            });
-        });
-    }
-
-    loadSavedSelections();
-
-    renderChips("conditions");
-    renderChips("allergies");
-    renderChips("meds");
-
+    for (const category of Object.keys(DATA)) renderChips(category);
 </script>

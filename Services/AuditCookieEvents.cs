@@ -9,6 +9,7 @@ namespace NMB_HlabSystem_Backend_.Services
     {
         public static async Task RecordAsync(HttpContext http, ClaimsPrincipal? principal, string action)
         {
+            if (action == "Login" && http.Items.ContainsKey("AuditSkipLogin")) return;
             var db = http.RequestServices.GetRequiredService<ApplicationDbContext>();
             var email = principal?.FindFirstValue(ClaimTypes.Email) ?? "Unknown";
             var role = principal?.FindFirstValue(ClaimTypes.Role) ?? "Unknown";

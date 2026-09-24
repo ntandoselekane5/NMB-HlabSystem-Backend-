@@ -14,6 +14,10 @@
     string phone = ViewBag.Phone as string ?? string.Empty;
     string email = ViewBag.Email as string ?? string.Empty;
     string address = ViewBag.Address as string ?? string.Empty;
+    string medicalAidProvider = ViewBag.MedicalAidProvider as string ?? string.Empty;
+    string medicalAidNumber = ViewBag.MedicalAidNumber as string ?? string.Empty;
+    string emergencyContactName = ViewBag.EmergencyContactName as string ?? string.Empty;
+    string emergencyContactPhone = ViewBag.EmergencyContactPhone as string ?? string.Empty;
 }
 
 @section Styles {
@@ -257,11 +261,15 @@
     <section class="card">
 
         <h3>Profile &amp; Contact</h3>
-        <p class="card-desc">Update your personal and contact details. Your current password is required to save changes.</p>
+        <p class="card-desc">Update your personal, contact, and patient details below.</p>
 
         <!-- No asp-controller: posts to whichever role controller rendered this view -->
-        <form id="profileForm" asp-action="UpdateProfile" method="post">
+        <form id="profileForm" asp-action="SaveProfile" method="post">
             @Html.AntiForgeryToken()
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div asp-validation-summary="All" class="error-alert" role="alert"></div>
+            }
 
             <div class="form-row cols-2">
                 <div class="form-group">
@@ -276,11 +284,15 @@
 
             <div class="form-group">
                 <label for="saIdNumber">SA ID Number</label>
-                <input id="saIdNumber" name="idNumber" class="form-control" value="@idNumber" maxlength="13" inputmode="numeric" pattern="\d{13}" placeholder="13-digit SA ID number" />
+                <input id="saIdNumber" name="idNumber" class="form-control" value="@idNumber" maxlength="13" inputmode="numeric" pattern="\d{13}" placeholder="13-digit SA ID number" required />
                 @* <div class="pw-hint" id="idHint">Your date of birth is worked out automatically from the first 6 digits.</div> *@
                 <div class="pw-hint" id="idErrorHint" style="display:none;color:#a52a2a;">That doesn't look like a valid SA ID number — check the first 6 digits (YYMMDD).</div>
             </div>
-
+            <div class="form-group">
+                <label for="profileCurrentPassword">Current Password</label>
+                <input id="profileCurrentPassword" name="currentPassword" type="password" class="form-control" autocomplete="current-password" required />
+                <div class="pw-hint">Confirm your password to save profile changes.</div>
+            </div>
             <div class="form-group">
                 <label for="dateOfBirth">Date of Birth</label>
                 <input id="dateOfBirth" name="dateOfBirth" class="form-control" value="@dateOfBirth" readonly title="Calculated automatically from your ID number" />
@@ -354,6 +366,29 @@
 
 </div>
 
+<section class="card" style="max-width:760px;margin-top:20px;">
+    <h3>Patient Details</h3>
+    <p class="card-desc">Edit these fields, then use Save Changes above to save everything together.</p>
+    <div class="form-row cols-2">
+        <div class="form-group">
+            <label for="medicalAidProvider">Medical Aid Provider</label>
+            <input id="medicalAidProvider" name="medicalAidProvider" form="profileForm" class="form-control" value="@medicalAidProvider" maxlength="150" />
+        </div>
+        <div class="form-group">
+            <label for="medicalAidNumber">Medical Aid Number</label>
+            <input id="medicalAidNumber" name="medicalAidNumber" form="profileForm" class="form-control" value="@medicalAidNumber" maxlength="50" />
+        </div>
+        <div class="form-group">
+            <label for="emergencyContactName">Emergency Contact Name</label>
+            <input id="emergencyContactName" name="emergencyContactName" form="profileForm" class="form-control" value="@emergencyContactName" maxlength="150" required />
+        </div>
+        <div class="form-group">
+            <label for="emergencyContactPhone">Emergency Contact Phone</label>
+            <input id="emergencyContactPhone" name="emergencyContactPhone" form="profileForm" class="form-control" value="@emergencyContactPhone" maxlength="30" required />
+        </div>
+    </div>
+</section>
+
 <!-- PROFILE CONFIRM MODAL -->
 <div id="profileModal" class="custom-modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
 
@@ -421,7 +456,7 @@
 
             window.openProfileModal = function () {
                 var form = document.getElementById('profileForm');
-                if (!form.reportValidity()) return; // require native validation (incl. current password) first
+                if (!form.reportValidity()) return;
 
                 document.getElementById('summaryName').innerText = document.getElementById('nameInput').value;
                 document.getElementById('summarySurname').innerText = document.getElementById('surnameInput').value;
@@ -443,7 +478,7 @@
                 var btn = document.getElementById('confirmSaveBtn');
                 btn.disabled = true;
                 btn.textContent = 'Saving…';
-                document.getElementById('profileForm').submit();
+                document.getElementById('profileForm').requestSubmit();
             };
 
             modal.addEventListener('click', function (e) {
@@ -520,8 +555,7 @@
 
             if (idInput && dobInput) {
                 idInput.addEventListener('input', updateDobFromId);
-                // populate on page load in case the ID field already has a value
-                updateDobFromId();
+                // Keep the date of birth loaded from the database until the ID is edited.
             }
 
             // ---------- Password strength meter ----------

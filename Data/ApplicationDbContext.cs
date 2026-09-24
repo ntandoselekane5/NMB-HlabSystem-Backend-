@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using NMB_HlabSystem_Backend_.Models;
 using System.Security.Claims;
@@ -28,6 +28,9 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<MedicalCondition> MedicalConditions => Set<MedicalCondition>();
         public DbSet<Allergy> Allergies => Set<Allergy>();
         public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+        public DbSet<PatientCondition> PatientConditions => Set<PatientCondition>();
+        public DbSet<PatientAllergy> PatientAllergies => Set<PatientAllergy>();
+        public DbSet<PatientMedication> PatientMedications => Set<PatientMedication>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => SaveChangesAsync(true, cancellationToken);
@@ -156,6 +159,23 @@ namespace NMB_HlabSystem_Backend_.Data
             modelBuilder.Entity<Allergy>().HasOne(a => a.Category).WithMany()
                 .HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<AuditEntry>().HasIndex(a => a.OccurredAtUtc);
+            modelBuilder.Entity<PatientCondition>().HasKey(x => new { x.UserId, x.ConditionId });
+            modelBuilder.Entity<PatientCondition>().HasOne(x => x.PatientProfile).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatientCondition>().HasOne(x => x.Condition).WithMany()
+                .HasForeignKey(x => x.ConditionId).OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PatientAllergy>().HasKey(x => new { x.UserId, x.AllergyId });
+            modelBuilder.Entity<PatientAllergy>().HasOne(x => x.PatientProfile).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatientAllergy>().HasOne(x => x.Allergy).WithMany()
+                .HasForeignKey(x => x.AllergyId).OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PatientMedication>().HasKey(x => new { x.UserId, x.MedicationId });
+            modelBuilder.Entity<PatientMedication>().HasOne(x => x.PatientProfile).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatientMedication>().HasOne(x => x.Medication).WithMany()
+                .HasForeignKey(x => x.MedicationId).OnDelete(DeleteBehavior.Restrict);
         }
     }
 }
