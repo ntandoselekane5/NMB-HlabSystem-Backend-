@@ -12,8 +12,8 @@ using NMB_HlabSystem_Backend_.Data;
 namespace NMB_HlabSystem_Backend_.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20260924190200_init")]
-    partial class init
+    [Migration("20260924200819_MergeLabManagerAndPatientModels")]
+    partial class MergeLabManagerAndPatientModels
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -610,6 +610,71 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("PatientProfiles");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientTestResult", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("PatientProfileUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PatientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ResultDateUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientProfileUserId");
+
+                    b.ToTable("PatientTestResults");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ResultConsent", b =>
+                {
+                    b.Property<int>("PatientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DoctorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ResultId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("GrantedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PatientProfileUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PatientUserId", "DoctorUserId", "ResultId");
+
+                    b.HasIndex("DoctorUserId");
+
+                    b.HasIndex("PatientProfileUserId");
+
+                    b.HasIndex("ResultId");
+
+                    b.ToTable("ResultConsents");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.SampleType", b =>
                 {
                     b.Property<int>("Id")
@@ -1013,6 +1078,44 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.PatientTestResult", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("PatientProfileUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PatientProfile");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ResultConsent", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.DoctorProfile", "DoctorProfile")
+                        .WithMany()
+                        .HasForeignKey("DoctorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("PatientProfileUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientTestResult", "Result")
+                        .WithMany()
+                        .HasForeignKey("ResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DoctorProfile");
+
+                    b.Navigation("PatientProfile");
+
+                    b.Navigation("Result");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestType", b =>

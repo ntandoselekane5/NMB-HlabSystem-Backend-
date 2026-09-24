@@ -38,6 +38,8 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<Supplier> Suppliers => Set<Supplier>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+        public DbSet<PatientTestResult> PatientTestResults => Set<PatientTestResult>();
+        public DbSet<ResultConsent> ResultConsents => Set<ResultConsent>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => SaveChangesAsync(true, cancellationToken);
@@ -188,6 +190,15 @@ namespace NMB_HlabSystem_Backend_.Data
         .WithMany()
         .HasForeignKey(oi => oi.ConsumableId)
         .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ResultConsent>()
+        .HasKey(rc => new { rc.PatientUserId, rc.DoctorUserId, rc.ResultId });
+
+            // Prevent cascade delete cycles from the Doctor side
+            modelBuilder.Entity<ResultConsent>()
+                .HasOne(rc => rc.DoctorProfile)
+                .WithMany()
+                .HasForeignKey(rc => rc.DoctorUserId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             // 2. Fix the Decimal Precision Warnings for TestType
             modelBuilder.Entity<TestType>()
