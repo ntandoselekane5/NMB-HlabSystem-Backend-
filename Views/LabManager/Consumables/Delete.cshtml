@@ -1,0 +1,46 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.DeleteConsumableViewModel
+@{
+    ViewData["Title"] = "Delete Consumable";
+    Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
+}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+
+        <div class="card shadow-sm border-danger">
+            <div class="card-header bg-danger text-white">
+                <h5 class="mb-0">Confirm Deletion</h5>
+            </div>
+            <div class="card-body">
+                <p>Are you sure you want to delete the following consumable?</p>
+
+                <dl class="row">
+                    <dt class="col-sm-4">Consumable Name</dt>
+                    <dd class="col-sm-8">@Model.ConsumableName</dd>
+
+                    <dt class="col-sm-4">Supplier</dt>
+                    <dd class="col-sm-8">@Model.SupplierName</dd>
+
+                    <dt class="col-sm-4">Quantity</dt>
+                    <dd class="col-sm-8">@Model.QuantityOnHand</dd>
+                </dl>
+
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    This action cannot be undone.
+                </div>
+
+                <form asp-action="DeleteConsumable" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="SupplierID" value="@Model.Id" />
+
+                    <div class="d-flex justify-content-between">
+                        <a asp-controller="LabManager" asp-action="Consumables" class="btn btn-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-danger">Yes, Delete</button>
+                    </div>
+                </form>
+
+            </div>
+        </div>
+
+    </div>
+</div>

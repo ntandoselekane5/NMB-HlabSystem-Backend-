@@ -1,0 +1,50 @@
+﻿@using NMB_HlabSystem_Backend_.Models
+@model DoctorUser
+@{
+    ViewData["Title"] = "Delete Doctor";
+    Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
+}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+
+        <div class="card shadow-sm border-danger">
+            <div class="card-header bg-danger text-white">
+                <h5 class="mb-0">Confirm Deletion</h5>
+            </div>
+            <div class="card-body">
+                <p>Are you sure you want to delete the following doctor?</p>
+
+                <dl class="row">
+                    <dt class="col-sm-4">Doctor Name</dt>
+                    <dd class="col-sm-8">Dr. @Model.Name @Model.Surname</dd>
+
+                    <dt class="col-sm-4">Specialty</dt>
+                    <dd class="col-sm-8">@Model.Specialty</dd>
+
+                    <dt class="col-sm-4">Contact Number</dt>
+                    <dd class="col-sm-8">@Model.ContactNumber</dd>
+
+                    <dt class="col-sm-4">Email</dt>
+                    <dd class="col-sm-8">@Model.EmailAddress</dd>
+                </dl>
+
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    This action cannot be undone.
+                </div>
+
+                <form asp-action="DeleteDoctor" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="DoctorID" value="@Model.Id" />
+
+                    <div class="d-flex justify-content-between">
+                        <a asp-controller="LabManager" asp-action="Doctors" class="btn btn-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-danger">Yes, Delete</button>
+                    </div>
+                </form>
+
+            </div>
+        </div>
+
+    </div>
+</div>

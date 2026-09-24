@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
+using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Services;
 using System.Security.Claims;
 
@@ -23,6 +24,7 @@ namespace NMB_HlabSystem_Backend_
                 builder.Configuration.GetSection("Smtp"));
 
             builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+            builder.Services.AddScoped<ILabManagerService, LabManagerDbService>();
 
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(options =>

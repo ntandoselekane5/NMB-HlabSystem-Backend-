@@ -31,6 +31,13 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<PatientCondition> PatientConditions => Set<PatientCondition>();
         public DbSet<PatientAllergy> PatientAllergies => Set<PatientAllergy>();
         public DbSet<PatientMedication> PatientMedications => Set<PatientMedication>();
+        public DbSet<TestCategory> TestCategories => Set<TestCategory>();
+        public DbSet<TestType> TestTypes => Set<TestType>();
+        public DbSet<SampleType> SampleTypes => Set<SampleType>();
+        public DbSet<Consumable> Consumables => Set<Consumable>();
+        public DbSet<Supplier> Suppliers => Set<Supplier>();
+        public DbSet<Order> Orders => Set<Order>();
+        public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => SaveChangesAsync(true, cancellationToken);
@@ -176,6 +183,20 @@ namespace NMB_HlabSystem_Backend_.Data
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatientMedication>().HasOne(x => x.Medication).WithMany()
                 .HasForeignKey(x => x.MedicationId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OrderItem>()
+        .HasOne(oi => oi.Consumable)
+        .WithMany()
+        .HasForeignKey(oi => oi.ConsumableId)
+        .OnDelete(DeleteBehavior.Restrict);
+
+            // 2. Fix the Decimal Precision Warnings for TestType
+            modelBuilder.Entity<TestType>()
+                .Property(t => t.NormalRangeMin)
+                .HasPrecision(18, 2);
+
+            modelBuilder.Entity<TestType>()
+                .Property(t => t.NormalRangeMax)
+                .HasPrecision(18, 2);
         }
     }
 }

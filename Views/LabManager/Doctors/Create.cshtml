@@ -1,0 +1,106 @@
+﻿@using NMB_HlabSystem_Backend_.Models
+@{
+    ViewData["Title"] = "Create Doctor";
+    Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
+}
+<style>
+    .mgr-form-wrap {
+        max-width: 760px;
+        margin: 0 auto;
+    }
+
+    .mgr-form-card {
+        background: #fff;
+        border: 1px solid var(--mgr-border, #ddd9d2);
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    }
+
+    .mgr-form-title {
+        font-family: 'DM Serif Display', serif;
+        font-size: 20px;
+        color: var(--mgr-text-dark, #1e2420);
+        margin-bottom: 6px;
+    }
+
+    .mgr-form-subtitle {
+        font-size: 13px;
+        color: var(--mgr-text-mid, #4a5248);
+        margin-bottom: 20px;
+    }
+
+    .mgr-form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+
+    .mgr-btn-primary {
+        background: var(--mgr-accent, #7a3030);
+        border-color: var(--mgr-accent, #7a3030);
+        color: #fff;
+    }
+
+        .mgr-btn-primary:hover {
+            background: var(--mgr-accent-2, #9a4040);
+            border-color: var(--mgr-accent-2, #9a4040);
+            color: #fff;
+        }
+</style>
+
+<div class="mgr-form-wrap">
+    <div class="mgr-form-card">
+        <h5 class="mgr-form-title">Add New Doctor</h5>
+        <p class="mgr-form-subtitle">Register a new referring doctor in the system.</p>
+
+        <!-- Display error messages if creation fails -->
+        @if (TempData["StatusMessage"] != null)
+        {
+            <div class="alert alert-danger mb-3">
+                @TempData["StatusMessage"]
+            </div>
+        }
+
+        <form asp-controller="LabManager" asp-action="CreateDoctor" method="post">
+            @Html.AntiForgeryToken()
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Name</label>
+                    <input name="Name" class="form-control" placeholder="e.g. Akani" required />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Surname</label>
+                    <input name="Surname" class="form-control" placeholder="e.g. Ndlovu" required />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">HPCSA Number</label>
+                <input name="HpcsaNumber" class="form-control" placeholder="e.g. HPCSA-1003" required />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Specialty</label>
+                <input name="Specialty" class="form-control" placeholder="e.g. Cardiology" required />
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Email</label>
+                    <input name="EmailAddress" type="email" class="form-control" placeholder="e.g. doctor@hospital.co.za" required />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Contact Number</label>
+                    <input name="ContactNumber" class="form-control" placeholder="e.g. 082 123 4567" required />
+                </div>
+            </div>
+
+            <div class="mgr-form-actions mt-4">
+                <a asp-controller="LabManager" asp-action="Doctors" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" class="btn mgr-btn-primary">Add Doctor</button>
+            </div>
+        </form>
+    </div>
+</div>
