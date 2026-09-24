@@ -31,6 +31,8 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<PatientCondition> PatientConditions => Set<PatientCondition>();
         public DbSet<PatientAllergy> PatientAllergies => Set<PatientAllergy>();
         public DbSet<PatientMedication> PatientMedications => Set<PatientMedication>();
+        public DbSet<PatientTestResult> PatientTestResults => Set<PatientTestResult>();
+        public DbSet<ResultConsent> ResultConsents => Set<ResultConsent>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => SaveChangesAsync(true, cancellationToken);
@@ -176,6 +178,19 @@ namespace NMB_HlabSystem_Backend_.Data
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatientMedication>().HasOne(x => x.Medication).WithMany()
                 .HasForeignKey(x => x.MedicationId).OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PatientTestResult>().HasOne(x => x.PatientProfile).WithMany()
+                .HasForeignKey(x => x.PatientUserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatientTestResult>().HasAlternateKey(x => new { x.Id, x.PatientUserId });
+
+            modelBuilder.Entity<ResultConsent>().HasKey(x => new { x.PatientUserId, x.DoctorUserId, x.ResultId });
+            modelBuilder.Entity<ResultConsent>().HasOne(x => x.PatientProfile).WithMany()
+                .HasForeignKey(x => x.PatientUserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ResultConsent>().HasOne(x => x.DoctorProfile).WithMany()
+                .HasForeignKey(x => x.DoctorUserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ResultConsent>().HasOne(x => x.Result).WithMany()
+                .HasForeignKey(x => new { x.ResultId, x.PatientUserId })
+                .HasPrincipalKey(x => new { x.Id, x.PatientUserId }).OnDelete(DeleteBehavior.Restrict);
         }
     }
 }
