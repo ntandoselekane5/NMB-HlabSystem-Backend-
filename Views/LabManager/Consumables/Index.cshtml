@@ -105,7 +105,14 @@ else
                     <td>@(supplierNames.TryGetValue(consumable.SupplierId, out var supplierName) ? supplierName : "Unassigned")</td>
                     <td>@consumable.ReorderLevel</td>
                     <td>
-                        <span class="badge mgr-badge">@consumable.QuantityOnHand</span>
+                        @{
+                            var lowStock = consumable.QuantityOnHand <= consumable.ReorderLevel;
+                        }
+                        <span class="badge @(lowStock ? "bg-danger" : "mgr-badge")">@consumable.QuantityOnHand</span>
+                        @if (lowStock)
+                        {
+                            <span class="text-danger" style="font-size:11px;margin-left:4px;">Low stock</span>
+                        }
                     </td>
                     <td class="text-center">
                         <a asp-action="ConsumableDetails" asp-route-id="@consumable.Id"

@@ -56,6 +56,7 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<LabRequestTimelineEvent> LabRequestTimelineEvents => Set<LabRequestTimelineEvent>();
         public DbSet<LabTechnicianNotification> LabTechnicianNotifications => Set<LabTechnicianNotification>();
         public DbSet<LabResultDelivery> LabResultDeliveries => Set<LabResultDelivery>();
+        public DbSet<LabTechnicianTestAssignment> LabTechnicianTestAssignments => Set<LabTechnicianTestAssignment>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => SaveChangesAsync(true, cancellationToken);
@@ -244,7 +245,6 @@ namespace NMB_HlabSystem_Backend_.Data
             modelBuilder.Entity<DoctorProfile>()
                 .Property(d => d.PostalCode).HasMaxLength(20);
 
-            // 2. Fix the Decimal Precision Warnings for TestType
             modelBuilder.Entity<TestType>()
                 .Property(t => t.NormalRangeMin)
                 .HasPrecision(18, 2);
@@ -253,7 +253,6 @@ namespace NMB_HlabSystem_Backend_.Data
                 .Property(t => t.NormalRangeMax)
                 .HasPrecision(18, 2);
 
-            // ---------- Lab technician workflow ----------
             modelBuilder.Entity<RequestStatus>(e =>
             {
                 e.HasIndex(x => x.StatusName).IsUnique();
@@ -388,6 +387,19 @@ namespace NMB_HlabSystem_Backend_.Data
                 .WithMany(t => t.Technicians)
                 .HasForeignKey(p => p.TestTypeId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<LabTechnicianTestAssignment>(e =>
+            {
+                e.HasKey(x => new { x.LabTechnicianUserId, x.TestTypeId });
+                e.HasOne(x => x.Technician)
+                    .WithMany(p => p.Assignments)
+                    .HasForeignKey(x => x.LabTechnicianUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.TestType)
+                    .WithMany()
+                    .HasForeignKey(x => x.TestTypeId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
         }
     }
 }

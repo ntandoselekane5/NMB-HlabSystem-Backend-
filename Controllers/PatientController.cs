@@ -16,15 +16,73 @@ namespace NMB_HlabSystem_Backend_.Controllers
     public class PatientController : BaseProfileController
     {
         private readonly ApplicationDbContext _db;
+        private readonly IEmailService _email;
 
-        public PatientController(ApplicationDbContext db) : base(db)
+        public PatientController(ApplicationDbContext db, IEmailService email) : base(db)
         {
             _db = db;
+            _email = email;
         }
 
         protected override string LayoutPath => "~/Views/Shared/_PatientLayout.cshtml";
 
-        public IActionResult Dashboard() => View();
+        public async Task<IActionResult> Dashboard()
+        {
+            var items = await _db.LabRequestItems.AsNoTracking()
+                .Include(i => i.TestRequest)
+                .Include(i => i.TestType)
+                .Include(i => i.TestResults)
+                .Where(i => i.TestRequest.PatientUserId == CurrentUserId)
+                .OrderByDescending(i => i.TestRequest.RequestDate)
+                .Take(20)
+                .ToListAsync();
+
+            var published = await _db.PatientTestResults.AsNoTracking()
+                .Where(r => r.PatientUserId == CurrentUserId && r.IsPublished)
+                .ToListAsync();
+
+            var rows = items.Select(i =>
+            {
+                var released = i.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                    || i.TestRequest.ReleasedAt.HasValue;
+                var match = published.FirstOrDefault(p =>
+                    string.Equals(p.Name, i.TestType?.TestName, StringComparison.OrdinalIgnoreCase));
+                var status = released || match != null
+                    ? "Released"
+                    : (i.ProgressStatusId == StatusMapper.ProgressVerified
+                       || i.ProgressStatusId == StatusMapper.ProgressCompleted
+                       || i.TestResults.Any(r => r.ResultStatusId == StatusMapper.ResultVerified)
+                        ? "Awaiting release"
+                        : "Pending");
+                return new
+                {
+                    Date = i.TestRequest.RequestDate,
+                    TestName = i.TestType?.TestName ?? "Test",
+                    Status = status,
+                    RequestNumber = i.TestRequest.RequestNumber
+                };
+            }).ToList();
+
+            ViewBag.RecentRequests = rows;
+            ViewBag.TotalCount = rows.Count;
+            ViewBag.PendingCount = rows.Count(r => r.Status is "Pending" or "Awaiting release");
+            ViewBag.ReleasedCount = rows.Count(r => r.Status == "Released");
+
+            ViewBag.Conditions = await _db.PatientConditions.AsNoTracking()
+                .Where(c => c.UserId == CurrentUserId)
+                .Select(c => c.Condition.Name)
+                .ToListAsync();
+            ViewBag.Allergies = await _db.PatientAllergies.AsNoTracking()
+                .Where(a => a.UserId == CurrentUserId)
+                .Select(a => a.Allergy.Name)
+                .ToListAsync();
+            ViewBag.Medications = await _db.PatientMedications.AsNoTracking()
+                .Where(m => m.UserId == CurrentUserId)
+                .Select(m => m.Medication.Name)
+                .ToListAsync();
+
+            return View();
+        }
 
         [HttpGet("/Patient/Profile")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -264,9 +322,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.HasRealData = items.Count > 0;
             ViewBag.LabRequests = items.Select(i =>
             {
-                var verified = i.TestResults.FirstOrDefault(r => r.ResultStatusId == StatusMapper.ResultVerified);
+                var released = i.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                    || i.TestRequest.ReleasedAt.HasValue;
                 var match = published.FirstOrDefault(p =>
                     string.Equals(p.Name, i.TestType?.TestName, StringComparison.OrdinalIgnoreCase));
+                var visible = released || match != null;
+                var verified = i.TestResults.FirstOrDefault(r => r.ResultStatusId == StatusMapper.ResultVerified);
                 var completed = i.ProgressStatusId == StatusMapper.ProgressVerified
                     || i.ProgressStatusId == StatusMapper.ProgressCompleted;
                 return new
@@ -275,8 +336,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     Date = i.TestRequest.RequestDate,
                     TestName = i.TestType?.TestName ?? "Test",
                     Category = i.TestType?.Category?.CategoryName ?? "",
-                    Status = completed || verified != null ? "Completed" : "Pending",
-                    ResultId = match?.Id ?? verified?.TestResultId ?? 0,
+                    Status = visible
+                        ? "Released"
+                        : (completed || verified != null ? "Awaiting release" : "Pending"),
+                    // Only link a result the patient is allowed to open.
+                    ResultId = visible ? (match?.Id ?? (released ? verified?.TestResultId ?? 0 : 0)) : 0,
                     RequestNumber = i.TestRequest.RequestNumber
                 };
             }).ToList();
@@ -297,30 +361,64 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 ViewBag.ResultName = patientResult.Name;
                 ViewBag.ResultCategory = patientResult.Category;
                 ViewBag.ResultDate = patientResult.ResultDateUtc.ToLocalTime();
+                ViewBag.ResultValue = "";
+                ViewBag.ResultNotes = "";
+                await PopulateResultIdentityAsync();
                 return View();
             }
 
+            // Verified lab results are only visible once the doctor has released the request.
             var labResult = await Db.LabTestResults.AsNoTracking()
                 .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.Category)
-                .Include(r => r.RequestItem).ThenInclude(i => i.TestRequest)
+                .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.SampleType)
+                .Include(r => r.RequestItem).ThenInclude(i => i.TestRequest).ThenInclude(tr => tr.DoctorUser)
+                .Include(r => r.RequestItem).ThenInclude(i => i.Sample)
                 .FirstOrDefaultAsync(r =>
                     r.TestResultId == id
                     && r.RequestItem.TestRequest.PatientUserId == CurrentUserId
-                    && r.ResultStatusId == StatusMapper.ResultVerified);
+                    && r.ResultStatusId == StatusMapper.ResultVerified
+                    && (r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                        || r.RequestItem.TestRequest.ReleasedAt != null));
 
             if (labResult != null)
             {
+                var tt = labResult.RequestItem.TestType;
                 ViewBag.HasRealResult = true;
-                ViewBag.ResultName = labResult.RequestItem.TestType?.TestName ?? "Lab result";
-                ViewBag.ResultCategory = labResult.RequestItem.TestType?.Category?.CategoryName ?? "";
+                ViewBag.ResultName = tt?.TestName ?? "Lab result";
+                ViewBag.ResultCategory = tt?.Category?.CategoryName ?? "";
                 ViewBag.ResultDate = labResult.VerifiedAt ?? labResult.CapturedAt;
                 ViewBag.ResultValue = labResult.ResultData;
                 ViewBag.ResultNotes = labResult.Notes;
+                ViewBag.ResultUnit = tt?.UnitOfMeasurement ?? "";
+                ViewBag.ResultLow = tt?.NormalRangeMin;
+                ViewBag.ResultHigh = tt?.NormalRangeMax;
+                ViewBag.SampleType = labResult.RequestItem.Sample?.SampleTypeName
+                    ?? tt?.SampleType?.Name ?? "";
+                ViewBag.DoctorName = labResult.RequestItem.TestRequest.DoctorUser == null
+                    ? ""
+                    : $"Dr {labResult.RequestItem.TestRequest.DoctorUser.FirstName} {labResult.RequestItem.TestRequest.DoctorUser.Surname}".Trim();
+                ViewBag.RequestNumber = labResult.RequestItem.TestRequest.RequestNumber;
+                ViewBag.VerifiedBy = labResult.VerifiedBy ?? "Lab verification";
+                await PopulateResultIdentityAsync();
                 return View();
             }
 
             ViewBag.HasRealResult = false;
             return View();
+        }
+
+        private async Task PopulateResultIdentityAsync()
+        {
+            var user = await Db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == CurrentUserId);
+            if (user == null) return;
+            ViewBag.PatientName = $"{user.FirstName} {user.Surname}".Trim();
+            ViewBag.PatientIdNumber = user.SAIdNumber;
+            ViewBag.PatientDob = user.DateOfBirth;
+            ViewBag.PatientAge = DateTime.Today.Year - user.DateOfBirth.Year
+                - (user.DateOfBirth.Date > DateTime.Today.AddYears(-(DateTime.Today.Year - user.DateOfBirth.Year)) ? 1 : 0);
+            ViewBag.PatientGender = user.SAIdNumber.Length >= 7 && char.IsDigit(user.SAIdNumber[6])
+                ? (user.SAIdNumber[6] >= '5' ? "Male" : "Female")
+                : "";
         }
 
         [HttpGet("/Patient/Consent")]
@@ -413,6 +511,19 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 });
             }
             await _db.SaveChangesAsync();
+            if (ids.Count > 0)
+            {
+                var doctor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.DoctorUserId);
+                var patient = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == patientId);
+                if (doctor != null && patient != null)
+                {
+                    await _email.SendAsync(
+                        doctor.Email,
+                        "Patient shared previous test results with you",
+                        $"<p>Hello Dr. {doctor.Surname},</p>" +
+                        $"<p>{patient.FirstName} {patient.Surname} has granted you access to {ids.Count} previous test result(s).</p>");
+                }
+            }
             TempData["ConsentSuccess"] = "Access settings saved.";
             return RedirectToAction(nameof(Consent));
         }
@@ -480,6 +591,21 @@ namespace NMB_HlabSystem_Backend_.Controllers
             });
 
             await _db.SaveChangesAsync();
+
+            if (grant)
+            {
+                var doctor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == pending.DoctorUserId);
+                var patient = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == patientId);
+                if (doctor != null && patient != null)
+                {
+                    await _email.SendAsync(
+                        doctor.Email,
+                        "Patient granted access to previous test results",
+                        $"<p>Hello Dr. {doctor.Surname},</p>" +
+                        $"<p>{patient.FirstName} {patient.Surname} approved your request to view previous test results.</p>");
+                }
+            }
+
             return RedirectToAction(nameof(Consent));
         }
 
@@ -506,6 +632,50 @@ namespace NMB_HlabSystem_Backend_.Controllers
             TempData["ConsentSuccess"] = "Access revoked.";
             return RedirectToAction(nameof(Consent));
         }
-        public IActionResult Reports() => View();
+        public async Task<IActionResult> Reports()
+        {
+            var published = await _db.PatientTestResults.AsNoTracking()
+                .Where(r => r.PatientUserId == CurrentUserId && r.IsPublished)
+                .OrderByDescending(r => r.ResultDateUtc)
+                .Select(r => new
+                {
+                    r.Id,
+                    r.Name,
+                    r.Category,
+                    Date = r.ResultDateUtc
+                })
+                .ToListAsync();
+
+            var releasedLab = await _db.LabTestResults.AsNoTracking()
+                .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.Category)
+                .Include(r => r.RequestItem).ThenInclude(i => i.TestRequest)
+                .Where(r =>
+                    r.RequestItem.TestRequest.PatientUserId == CurrentUserId
+                    && r.ResultStatusId == StatusMapper.ResultVerified
+                    && (r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                        || r.RequestItem.TestRequest.ReleasedAt != null))
+                .OrderByDescending(r => r.VerifiedAt ?? r.CapturedAt)
+                .Select(r => new
+                {
+                    Id = r.TestResultId,
+                    Name = r.RequestItem.TestType!.TestName,
+                    Category = r.RequestItem.TestType.Category!.CategoryName,
+                    Date = r.VerifiedAt ?? r.CapturedAt
+                })
+                .ToListAsync();
+
+            ViewBag.Reports = published
+                .Select(p => new { p.Id, p.Name, p.Category, p.Date, Source = "portal" })
+                .Concat(releasedLab.Select(l => new { l.Id, l.Name, l.Category, Date = l.Date, Source = "lab" }))
+                .GroupBy(x => x.Name + "|" + x.Date.Date.ToString("o"))
+                .Select(g => g.First())
+                .OrderByDescending(x => x.Date)
+                .ToList();
+
+            return View();
+        }
+
+        [HttpGet("/Patient/TrackResults")]
+        public IActionResult TrackResults() => Redirect("/Patient/Reports");
     }
 }

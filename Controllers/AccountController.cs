@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -25,8 +25,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             _passwordHasher = new PasswordHasher<User>();
         }
 
-        // ---------- Patient self-registration ----------
-
         [HttpGet]
         public IActionResult Register() => View();
 
@@ -34,16 +32,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Register(PatientRegisterViewModel model)
         {
+            model.Username = (model.Email ?? "").Trim();
+            ModelState.Remove(nameof(model.Username));
+
             if (!ModelState.IsValid) return View(model);
 
-            bool usernameTaken = await _db.Users.AnyAsync(u => u.Username.ToLower() == model.Username.ToLower());
-            if (usernameTaken)
-            {
-                ModelState.AddModelError(nameof(model.Username), "This username is already taken.");
-                return View(model);
-            }
-
-            bool emailTaken = await _db.Users.AnyAsync(u => u.Email.ToLower() == model.Email.ToLower());
+            bool emailTaken = await _db.Users.AnyAsync(u =>
+                u.Email.ToLower() == model.Email.ToLower()
+                || u.Username.ToLower() == model.Email.ToLower());
             if (emailTaken)
             {
                 ModelState.AddModelError(nameof(model.Email), "An account with this email already exists.");
@@ -59,7 +55,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var user = new User
             {
-                Username = model.Username.Trim(),
+                Username = model.Email.Trim(),
                 FirstName = model.FirstName.Trim(),
                 Surname = model.Surname.Trim(),
                 SAIdNumber = model.SouthAfricanIdNumber.Trim(),
@@ -87,16 +83,19 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return RedirectToAction(nameof(Login));
         }
 
-        // ---------- Login / Logout ----------
-
         [HttpGet]
         public IActionResult Login() => View();
+
+        [HttpGet]
+        public IActionResult AccessDenied() => View();
 
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Login(string email, string password)
         {
-            var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email.ToLower());
+            var login = (email ?? string.Empty).Trim().ToLower();
+            var user = await _db.Users.FirstOrDefaultAsync(u =>
+                u.Email.ToLower() == login || u.Username.ToLower() == login);
 
             if (user == null || !user.IsActive ||
                 _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed)
@@ -162,8 +161,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return RedirectToAction(nameof(Login));
         }
-
-        // ---------- Forgot / Reset password ----------
 
         [HttpGet]
         public IActionResult ForgotPassword() => View();
@@ -234,8 +231,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             TempData["LoginMessage"] = "Your password has been reset. You can now log in.";
             return RedirectToAction(nameof(Login));
         }
-
-        // ---------- Shared ----------
 
         private async Task SignInUserAsync(User user)
         {

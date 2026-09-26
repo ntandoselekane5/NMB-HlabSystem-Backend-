@@ -1,4 +1,4 @@
-ï»¿@model NMB_HlabSystem_Backend_.ViewModels.ReceiveSampleDetailViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.ReceiveSampleDetailViewModel
 @{
     ViewData["Title"] = $"Receive {Model.RequestNumber}";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -8,7 +8,7 @@
 
 <div class="tech-page-header">
     <div>
-        <h2 class="tech-page-title">Receiving sheet â€” @Model.RequestNumber</h2>
+        <h2 class="tech-page-title">Receiving sheet — @Model.RequestNumber</h2>
         <p class="tech-page-subtitle">
             Collect the containers listed below from storage, check each barcode against the tube in your hand,
             correct it if the label differs, then confirm receipt.
@@ -43,7 +43,7 @@
         <div class="tech-stat">
             <div class="tech-stat-label">Due</div>
             <div class="tech-stat-value fs-5 @(overdue ? "text-danger" : "")" style="font-size:18px!important">
-                @(Model.EarliestDue?.ToString("ddd dd MMM HH:mm") ?? "â€”")
+                @(Model.EarliestDue?.ToString("ddd dd MMM HH:mm") ?? "—")
             </div>
         </div>
     </div>
@@ -188,7 +188,7 @@
                                 <td>@test.Category</td>
                                 <td class="text-center">@test.TurnaroundDisplay</td>
                                 <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
-                                    @(test.DueDate?.ToString("ddd HH:mm") ?? "â€”")
+                                    @(test.DueDate?.ToString("dd MMM HH:mm") ?? "—")
                                 </td>
                                 <td>
                                     @if (test.ConsumablesAvailable)

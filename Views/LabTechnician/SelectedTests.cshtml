@@ -1,4 +1,4 @@
-ï»¿@using NMB_HlabSystem_Backend_.Data
+@using NMB_HlabSystem_Backend_.Data
 @model IEnumerable<StubTestRequest>
 @{
     ViewData["Title"] = "My Workload";
@@ -75,7 +75,7 @@ else
                             </div>
                             <div style="min-width:190px">
                                 <span class="tech-meta-label">Patient</span>
-                                <span class="tech-meta-value">@first.PatientName Â· @first.PatientAge yrs Â· @first.PatientGender</span>
+                                <span class="tech-meta-value">@first.PatientName · @first.PatientAge yrs · @first.PatientGender</span>
                             </div>
                             <div style="min-width:110px">
                                 <span class="tech-meta-label">Tests</span>
@@ -99,7 +99,7 @@ else
                             <div style="min-width:190px">
                                 <span class="tech-meta-label">Due</span>
                                 <span class="tech-meta-value @(isOverdue ? "text-danger fw-bold" : "")">
-                                    @(earliestDue?.ToString("ddd dd MMM HH:mm") ?? "â€”")
+                                    @(earliestDue?.ToString("ddd dd MMM HH:mm") ?? "—")
                                     @if (isOverdue)
                                     {
                                         <span class="badge bg-danger ms-1">Overdue</span>
@@ -118,7 +118,7 @@ else
                     <div class="accordion-body">
                         <div class="row g-3 mb-3">
                             <div class="col-md-3">
-                                <span class="tech-meta-label">Patient no.</span>
+                                <span class="tech-meta-label">SA ID</span>
                                 <span class="tech-meta-value">@first.PatientNumber</span>
                             </div>
                             <div class="col-md-3">
@@ -175,7 +175,7 @@ else
                                                 }
                                             </td>
                                             <td class="@(t.IsOverdue ? "text-danger fw-bold" : "")">
-                                                @(t.DueDate?.ToString("ddd dd MMM HH:mm") ?? "â€”")
+                                                @(t.DueDate?.ToString("ddd dd MMM HH:mm") ?? "—")
                                                 @if (t.IsOverdue)
                                                 {
                                                     <div><span class="badge bg-danger">Overdue</span></div>
@@ -232,7 +232,7 @@ else
                 }
 
                 progress.textContent = ready
-                    ? 'All items confirmed â€” you can start the test.'
+                    ? 'All items confirmed — you can start the test.'
                     : `${done} of ${boxes.length} items confirmed`;
             }
 

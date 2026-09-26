@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.ViewModels.SelectTestConfirmViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.SelectTestConfirmViewModel
 @{
     ViewData["Title"] = "Confirm Test Selection";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -119,12 +119,12 @@ else if (!Model.SampleReceived)
                     </div>
                     <div class="col-md-4">
                         <span class="tech-meta-label">Would finish around</span>
-                        <span class="tech-meta-value fw-semibold">@Model.EstimatedCompletion.ToString("ddd HH:mm")</span>
+                        <span class="tech-meta-value fw-semibold">@Model.EstimatedCompletion.ToString("dd MMM HH:mm")</span>
                     </div>
                     <div class="col-md-4">
                         <span class="tech-meta-label">Due</span>
                         <span class="tech-meta-value fw-semibold @(Model.IsOverdue ? "text-danger" : "")">
-                            @(Model.DueDate?.ToString("ddd HH:mm") ?? "No deadline")
+                            @(Model.DueDate?.ToString("dd MMM HH:mm") ?? "No deadline")
                         </span>
                     </div>
                 </div>
@@ -134,7 +134,7 @@ else if (!Model.SampleReceived)
                     {
                         <div class="alert alert-danger py-2 mb-0">
                             <i class="bi bi-clock-history me-1"></i>
-                            This test is already past its turnaround deadline — it needs attention now.
+                            This test is already past its turnaround deadline � it needs attention now.
                         </div>
                     }
                     else if (!Model.FinishesBeforeDue)

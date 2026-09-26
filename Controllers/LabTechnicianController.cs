@@ -1,21 +1,14 @@
-﻿// ======================================================
-//  LabTechnicianController.cs  -  NMB_HLabSys (VIEWS)
-//  Lab technician UI — backed by ILabTechnicianWorkflowService (EF Core).
-// ======================================================
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Models;
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using System.Security.Claims;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.DTOs;
 using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.ViewModels;
+using System.Globalization;
+using System.Security.Claims;
 
 namespace NMB_HlabSystem_Backend_.Controllers
 {
@@ -23,10 +16,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
     public class LabTechnicianController : BaseProfileController
     {
         private readonly ILabTechnicianWorkflowService _lab;
+        private readonly IEmailService _email;
 
-        public LabTechnicianController(ApplicationDbContext db, ILabTechnicianWorkflowService lab) : base(db)
+        public LabTechnicianController(
+            ApplicationDbContext db,
+            ILabTechnicianWorkflowService lab,
+            IEmailService email) : base(db)
         {
             _lab = lab;
+            _email = email;
         }
 
         protected override string LayoutPath => "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -53,7 +51,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 SelectedByTechnician = all.Count(r => r.AssignedTechnicianUserId == UserId
                                                    && r.TestProgressStatusLookupId == inProgressId),
-                WaitingToBeSelected = all.Count(IsAwaitingSelection) + all.Count(r => !r.SampleReceivedAt.HasValue),
+                WaitingToBeSelected = all.Count(IsAwaitingSelection),
                 AwaitingSampleReceipt = all.Count(r => !r.SampleReceivedAt.HasValue),
                 AwaitingSelection = all.Count(IsAwaitingSelection),
                 BlockedByStock = all.Count(r => IsAwaitingSelection(r) && !_lab.HasSufficientConsumables(r.TestTypeId)),
@@ -63,7 +61,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     .ToList(),
                 WaitingToBeVerified = results.Count(r => r.ResultStatusLookupId == capturedId),
                 WaitingToBeReviewed = results.Count(r => r.ResultStatusLookupId == reviewId && r.CapturedBy == UserName),
-                UrgentTests = all.Count(r => r.Urgency == "STAT" || r.Urgency == "Urgent"),
+                UrgentTests = all.Count(r =>
+                    (r.Urgency == "STAT" || r.Urgency == "Urgent")
+                    && r.RequestStatusLookupId != completedId
+                    && r.RequestStatusLookupId != StatusMapper.RequestReleased
+                    && r.RequestStatusLookupId != StatusMapper.RequestCancelled),
                 OverdueTests = all.Count(r => r.DueDate < DateTime.Now && r.RequestStatusLookupId != completedId),
                 NearingLimit = all.Count(r => IsNearingLimit(r) && r.RequestStatusLookupId != completedId),
 
@@ -133,11 +135,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewData["ActivePage"] = "Dashboard";
             return View(vm);
         }
-
-        // ======================================================
-        //  QUEUES - sample receipt and test selection are kept apart
-        // ======================================================
-        /// <summary>Legacy combined queue - now split into two dedicated pages.</summary>
         public IActionResult PendingTests() => RedirectToAction(nameof(ReceiveSamples));
 
         /// <summary>Requests whose samples have not been booked in yet.</summary>
@@ -257,7 +254,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult UrgentTests()
         {
             var list = _lab.RequestsForTechnician(UserId)
-                               .Where(r => r.Urgency == "STAT" || r.Urgency == "Urgent")
+                               .Where(r =>
+                                   (r.Urgency == "STAT" || r.Urgency == "Urgent")
+                                   && r.RequestStatusLookupId != StatusMapper.RequestCompleted
+                                   && r.RequestStatusLookupId != StatusMapper.RequestReleased
+                                   && r.RequestStatusLookupId != StatusMapper.RequestCancelled)
                                .ToList();
             ViewData["ActivePage"] = "UrgentTests";
             return View(list);
@@ -576,10 +577,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewData["ActivePage"] = "TestResults";
             return View(logs);
         }
-
-        // ======================================================
-        //  REPORTS
-        // ======================================================
         [HttpGet]
         public IActionResult Reports(DateTime? fromDate, DateTime? toDate)
         {
@@ -696,10 +693,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             return pdf.Build();
         }
-
-        // ======================================================
-        //  DOCTOR RESULT DELIVERY
-        // ======================================================
         private StubResultDelivery NotifyRequestingDoctor(string requestNumber)
         {
             var lines = _lab.LinesForRequest(requestNumber);
@@ -707,17 +700,27 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var pdf = BuildPatientResultPdf(requestNumber, lines);
             var attachmentName = $"{requestNumber}-results.pdf";
+            var recipient = string.IsNullOrWhiteSpace(first.RequestingDoctorEmail)
+                ? "doctor@nmbhdl.co.za"
+                : first.RequestingDoctorEmail;
+            var subject = $"Verified laboratory results - {first.PatientName} ({requestNumber})";
+            var body = $"All {lines.Count} test(s) on request {requestNumber} for {first.PatientName} " +
+                       $"have been captured and independently verified. The full report is attached as a PDF.";
+
+            _ = _email.SendAsync(
+                recipient,
+                subject,
+                $"<p>{body}</p>",
+                attachmentName,
+                pdf);
 
             return _lab.RecordDelivery(new DeliveryDto
             {
                 RequestNumber = requestNumber,
                 PatientName = first.PatientName,
-                Recipient = string.IsNullOrWhiteSpace(first.RequestingDoctorEmail)
-                    ? "doctor@nmbhdl.co.za"
-                    : first.RequestingDoctorEmail,
-                Subject = $"Verified laboratory results - {first.PatientName} ({requestNumber})",
-                Body = $"All {lines.Count} test(s) on request {requestNumber} for {first.PatientName} " +
-                       $"have been captured and independently verified. The full report is attached as a PDF.",
+                Recipient = recipient,
+                Subject = subject,
+                Body = body,
                 AttachmentName = attachmentName,
                 Attachment = pdf,
                 SentAt = DateTime.Now,
@@ -798,10 +801,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewData["ActivePage"] = "SentResults";
             return View(_lab.GetDeliveries());
         }
-
-        // ======================================================
-        //  QUEUE BUILDING HELPERS
-        // ======================================================
         private TechnicianQueueViewModel BuildQueue(string queueKey, string title, string description,
                                                     Func<StubTestRequest, bool> predicate, QueueFilterViewModel filter)
         {
@@ -1180,6 +1179,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             user.Surname = surname.Trim();
             user.Phone = (phone ?? "").Trim();
             user.Email = email.Trim();
+            if (emailChanged)
+                user.Username = user.Email;
             await Db.SaveChangesAsync();
             await RefreshUserClaimsAsync(user);
 
@@ -1201,10 +1202,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             string.IsNullOrWhiteSpace(value)
                 ? new List<string>()
                 : value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-        // ======================================================
-        //  NOTIFICATIONS
-        // ======================================================
         public IActionResult Notifications()
         {
             _lab.GenerateNotificationsForTechnician(UserId);
@@ -1243,10 +1240,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var count = _lab.UnreadNotificationsForTechnician(UserId).Count;
             return Json(new { unreadCount = count });
         }
-
-        // ======================================================
-        //  CONSUMABLES
-        // ======================================================
         public IActionResult ConsumableInventory()
         {
             var consumables = _lab.ConsumablesForTechnician(UserId);
@@ -1295,10 +1288,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewData["ActivePage"] = "Tasks";
             return View(vm);
         }
-
-        // ======================================================
-        //  RECAPTURE & REJECTION FILTERING
-        // ======================================================
         public IActionResult RejectedForRecapture()
         {
             var reviewId = _lab.ResultStatusId(StatusNames.ResultToBeReviewed);
@@ -1444,10 +1433,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             return RedirectToAction(nameof(RejectedForRecapture));
         }
-
-        // ======================================================
-        //  TABLE FILTERING
-        // ======================================================
         [HttpGet]
         public IActionResult FilteredTests(string? searchTerm = null, string? urgencyFilter = null,
                                            string? statusFilter = null, string? categoryFilter = null,

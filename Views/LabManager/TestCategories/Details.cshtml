@@ -60,7 +60,7 @@
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Category Name</span><strong>@Model.CategoryName</strong></li>
         <li class="mgr-detail-item"><span>Description</span><strong>@Model.Description</strong></li>
-        <li class="mgr-detail-item"><span>Linked Test Types</span><strong>@Model.TestTypeIds.Count test(s)</strong></li>
+        <li class="mgr-detail-item"><span>Linked Test Types</span><strong>@Model.TestTypes.Count(t => t.IsActive) test(s)</strong></li>
     </ul>
 
     <div class="mgr-actions">

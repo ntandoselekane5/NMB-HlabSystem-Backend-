@@ -1,6 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Utilities;
 
 
 namespace NMB_HlabSystem_Backend_.Services
@@ -8,19 +10,24 @@ namespace NMB_HlabSystem_Backend_.Services
     public class LabManagerDbService : ILabManagerService
     {
         private readonly ApplicationDbContext _db;
+        private readonly IEmailService _email;
+        private readonly PasswordHasher<User> _hasher = new();
 
-        public LabManagerDbService(ApplicationDbContext db)
+        public LabManagerDbService(ApplicationDbContext db, IEmailService email)
         {
             _db = db;
+            _email = email;
         }
 
-        // --------------------------------------------------------
-        // CATEGORIES
-        // --------------------------------------------------------
         public IEnumerable<TestCategory> GetCategories() =>
-            _db.TestCategories.Where(c => c.IsActive).OrderBy(c => c.CategoryName).ToList();
+            _db.TestCategories
+                .Include(c => c.TestTypes)
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.CategoryName)
+                .ToList();
 
-        public TestCategory? GetCategory(int id) => _db.TestCategories.FirstOrDefault(c => c.Id == id);
+        public TestCategory? GetCategory(int id) =>
+            _db.TestCategories.Include(c => c.TestTypes).FirstOrDefault(c => c.Id == id);
 
         public TestCategory CreateCategory(string categoryName, string description)
         {
@@ -57,10 +64,6 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-
-        // --------------------------------------------------------
-        // SAMPLE TYPES
-        // --------------------------------------------------------
         public IEnumerable<SampleType> GetSampleTypes() =>
             _db.SampleTypes.Where(s => s.IsActive).OrderBy(s => s.Name).ToList();
 
@@ -108,10 +111,6 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-
-        // --------------------------------------------------------
-        // TEST TYPES (With Many-To-Many Handling)
-        // --------------------------------------------------------
         public IEnumerable<TestType> GetTestTypes()
         {
             return _db.TestTypes
@@ -131,7 +130,11 @@ namespace NMB_HlabSystem_Backend_.Services
                     IsActive = t.IsActive,
                     SampleTypeName = t.SampleType.Name,
                     ConsumableIds = t.Consumables.Select(c => c.Id).ToList(),
-                    TechnicianIds = t.Technicians.Select(tech => tech.UserId).ToList()
+                    TechnicianIds = _db.LabTechnicianTestAssignments
+                        .Where(a => a.TestTypeId == t.Id)
+                        .Select(a => a.LabTechnicianUserId)
+                        .Distinct()
+                        .ToList()
                 })
                 .OrderBy(t => t.TestName)
                 .ToList();
@@ -150,7 +153,13 @@ namespace NMB_HlabSystem_Backend_.Services
 
             t.SampleTypeName = t.SampleType?.Name ?? string.Empty;
             t.ConsumableIds = t.Consumables.Select(c => c.Id).ToList();
-            t.TechnicianIds = t.Technicians.Select(tech => tech.UserId).ToList();
+            var fromAssignments = _db.LabTechnicianTestAssignments
+                .Where(a => a.TestTypeId == t.Id)
+                .Select(a => a.LabTechnicianUserId)
+                .ToList();
+            t.TechnicianIds = fromAssignments.Count > 0
+                ? fromAssignments.Distinct().ToList()
+                : t.Technicians.Select(tech => tech.UserId).ToList();
 
             return t;
         }
@@ -182,6 +191,8 @@ namespace NMB_HlabSystem_Backend_.Services
 
             _db.TestTypes.Add(testType);
             _db.SaveChanges();
+
+            SyncTestTypeAssignments(testType.Id, techs.Select(t => t.UserId));
 
             return testType;
         }
@@ -217,7 +228,37 @@ namespace NMB_HlabSystem_Backend_.Services
             foreach (var t in techs) testType.Technicians.Add(t);
 
             _db.SaveChanges();
+            SyncTestTypeAssignments(testType.Id, techs.Select(t => t.UserId));
             return testType;
+        }
+
+        private void SyncTestTypeAssignments(int testTypeId, IEnumerable<int> technicianUserIds)
+        {
+            var desired = technicianUserIds.Distinct().ToHashSet();
+            var existing = _db.LabTechnicianTestAssignments
+                .Where(a => a.TestTypeId == testTypeId)
+                .ToList();
+
+            _db.LabTechnicianTestAssignments.RemoveRange(existing.Where(a => !desired.Contains(a.LabTechnicianUserId)));
+
+            var have = existing.Select(a => a.LabTechnicianUserId).ToHashSet();
+            foreach (var userId in desired.Except(have))
+            {
+                _db.LabTechnicianTestAssignments.Add(new LabTechnicianTestAssignment
+                {
+                    LabTechnicianUserId = userId,
+                    TestTypeId = testTypeId
+                });
+            }
+
+            foreach (var userId in desired)
+            {
+                var profile = _db.LabTechnicianProfiles.FirstOrDefault(p => p.UserId == userId);
+                if (profile != null && profile.TestTypeId == null)
+                    profile.TestTypeId = testTypeId;
+            }
+
+            _db.SaveChanges();
         }
 
         public bool DeleteTestType(int id)
@@ -229,10 +270,6 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-
-        // --------------------------------------------------------
-        // CONSUMABLES
-        // --------------------------------------------------------
         public IEnumerable<Consumable> GetConsumables()
         {
             return _db.Consumables
@@ -314,8 +351,6 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-
-        // Based on the ONP400 Spec: "Identify consumables near or below reorder level (within 10% of re-order level)"
         public IEnumerable<Consumable> GetReorderAlerts()
         {
             return _db.Consumables
@@ -324,10 +359,6 @@ namespace NMB_HlabSystem_Backend_.Services
                 .OrderBy(c => c.QuantityOnHand)
                 .ToList();
         }
-
-        // --------------------------------------------------------
-        // SUPPLIERS
-        // --------------------------------------------------------
         public IEnumerable<Supplier> GetSuppliers() =>
             _db.Suppliers.Where(s => s.IsActive).OrderBy(s => s.SupplierName).ToList();
 
@@ -376,10 +407,6 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-
-        // --------------------------------------------------------
-        // ORDERS
-        // --------------------------------------------------------
         public IEnumerable<Order> GetOrders() =>
             _db.Orders.Include(o => o.Items).Where(o => o.IsActive).OrderByDescending(o => o.OrderDate).ToList();
 
@@ -387,19 +414,35 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public Order CreateOrder(int supplierId, IEnumerable<(int ConsumableId, int Quantity)> items, string? orderNumber = null)
         {
-            if (!_db.Suppliers.Any(s => s.IsActive && s.Id == supplierId))
-                throw new InvalidOperationException("The selected supplier does not exist.");
+            var supplier = _db.Suppliers.FirstOrDefault(s => s.IsActive && s.Id == supplierId)
+                ?? throw new InvalidOperationException("The selected supplier does not exist.");
+
+            var itemList = items.Where(i => i.Quantity > 0).ToList();
+            if (itemList.Count == 0)
+                throw new InvalidOperationException("An order must contain at least one consumable item.");
+
+            // Prefer caller-supplied number when unique; otherwise allocate with retry.
+            string number;
+            if (!string.IsNullOrWhiteSpace(orderNumber)
+                && !_db.Orders.Any(o => o.OrderNumber == orderNumber.Trim()))
+            {
+                number = orderNumber.Trim();
+            }
+            else
+            {
+                number = NextUniqueOrderNumber();
+            }
 
             var order = new Order
             {
                 SupplierId = supplierId,
-                OrderNumber = string.IsNullOrWhiteSpace(orderNumber) ? $"ORD-{DateTime.Today:yyyyMMdd}-{new Random().Next(1000, 9999)}" : orderNumber,
+                OrderNumber = number,
                 OrderDate = DateTime.Today,
                 Status = "Ordered",
                 IsActive = true
             };
 
-            foreach (var item in items)
+            foreach (var item in itemList)
             {
                 order.Items.Add(new OrderItem
                 {
@@ -411,7 +454,33 @@ namespace NMB_HlabSystem_Backend_.Services
 
             _db.Orders.Add(order);
             _db.SaveChanges();
+
+            var lines = string.Join("", order.Items.Select(i =>
+            {
+                var name = _db.Consumables.Where(c => c.Id == i.ConsumableId).Select(c => c.ConsumableName).FirstOrDefault() ?? $"#{i.ConsumableId}";
+                return $"<li>{name} &mdash; qty {i.QuantityOrdered}</li>";
+            }));
+
+            _ = _email.SendAsync(
+                supplier.EmailAddress,
+                $"Stock order {order.OrderNumber}",
+                $"<p>Dear {supplier.ContactPerson},</p>" +
+                $"<p>Please supply the following items for order <b>{order.OrderNumber}</b> dated {order.OrderDate:dd MMM yyyy}:</p>" +
+                $"<ul>{lines}</ul>" +
+                "<p>Thank you,<br/>NMB Haematology Laboratory</p>");
+
             return order;
+        }
+
+        private string NextUniqueOrderNumber()
+        {
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                var candidate = $"ORD-{DateTime.Today:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+                if (!_db.Orders.Any(o => o.OrderNumber == candidate))
+                    return candidate;
+            }
+            return $"ORD-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4]}";
         }
 
         public bool DeleteOrder(int id)
@@ -436,37 +505,84 @@ namespace NMB_HlabSystem_Backend_.Services
         public bool ReceiveOrder(int orderId)
         {
             var order = _db.Orders.Include(o => o.Items).FirstOrDefault(o => o.Id == orderId);
-            if (order == null || order.Status == "Received") return false;
+            if (order == null) return false;
+            if (order.Status is "Complete" or "Cancelled") return false;
 
-            order.Status = "Received";
-            order.DateCompleted = DateTime.Today;
-
-            foreach (var item in order.Items)
+            foreach (var item in order.Items.Where(i => i.Status == "Ordered"))
             {
-                item.Status = "Received";
-                item.DateReceived = DateTime.Today;
-
-                var consumable = _db.Consumables.FirstOrDefault(c => c.Id == item.ConsumableId);
-                if (consumable != null)
-                {
-                    consumable.QuantityOnHand += item.QuantityOrdered;
-                }
+                ApplyItemReceived(item);
             }
 
+            RecalcOrderStatus(order);
             _db.SaveChanges();
             return true;
         }
 
-        public bool CancelOrder(int orderId, string reason)
+        public bool ReceiveOrderItem(int orderId, int orderItemId)
         {
             var order = _db.Orders.Include(o => o.Items).FirstOrDefault(o => o.Id == orderId);
-            if (order == null || order.Status != "Ordered") return false;
+            if (order == null || order.Status == "Cancelled") return false;
+
+            var item = order.Items.FirstOrDefault(i => i.Id == orderItemId);
+            if (item == null || item.Status != "Ordered") return false;
+
+            ApplyItemReceived(item);
+            RecalcOrderStatus(order);
+            _db.SaveChanges();
+            return true;
+        }
+
+        private void ApplyItemReceived(OrderItem item)
+        {
+            item.Status = "Received";
+            item.DateReceived = DateTime.Today;
+            var consumable = _db.Consumables.FirstOrDefault(c => c.Id == item.ConsumableId);
+            if (consumable != null)
+                consumable.QuantityOnHand += item.QuantityOrdered;
+        }
+
+        private static void RecalcOrderStatus(Order order)
+        {
+            var active = order.Items.Where(i => i.Status != "Cancelled").ToList();
+            if (active.Count == 0)
+            {
+                order.Status = "Cancelled";
+                order.DateCancelled ??= DateTime.Today;
+                return;
+            }
+
+            var received = active.Count(i => i.Status == "Received");
+            if (received == 0)
+            {
+                order.Status = "Ordered";
+                order.DateCompleted = null;
+            }
+            else if (received == active.Count)
+            {
+                order.Status = "Complete";
+                order.DateCompleted = DateTime.Today;
+            }
+            else
+            {
+                order.Status = "Partially complete";
+                order.DateCompleted = null;
+            }
+        }
+
+        public bool CancelOrder(int orderId, string reason)
+        {
+            var order = _db.Orders
+                .Include(o => o.Items)
+                .Include(o => o.Supplier)
+                .FirstOrDefault(o => o.Id == orderId);
+            if (order == null) return false;
+            if (order.Status is not ("Ordered" or "Partially complete")) return false;
 
             order.Status = "Cancelled";
             order.CancellationReason = reason;
             order.DateCancelled = DateTime.Today;
 
-            foreach (var item in order.Items)
+            foreach (var item in order.Items.Where(i => i.Status == "Ordered"))
             {
                 item.Status = "Cancelled";
                 item.CancellationReason = reason;
@@ -474,16 +590,19 @@ namespace NMB_HlabSystem_Backend_.Services
             }
 
             _db.SaveChanges();
+
+            if (order.Supplier != null)
+            {
+                _ = _email.SendAsync(
+                    order.Supplier.EmailAddress,
+                    $"Order {order.OrderNumber} cancelled",
+                    $"<p>Dear {order.Supplier.ContactPerson},</p>" +
+                    $"<p>Order <b>{order.OrderNumber}</b> has been cancelled.</p>" +
+                    $"<p>Reason: {System.Net.WebUtility.HtmlEncode(reason)}</p>");
+            }
+
             return true;
         }
-
-        // --------------------------------------------------------
-        // DOCTORS & TECHNICIANS (Mapped to System Users)
-        // --------------------------------------------------------
-
-        // Note: The ONP400 Spec mandates that users are emailed an auto-generated password that they must change on first login. 
-        // In your real deployment, you must hash this password before saving to the DB.
-        private static string GenerateTempPassword() => "Temp@" + Guid.NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant();
 
         public IEnumerable<DoctorUser> GetDoctors()
         {
@@ -493,10 +612,10 @@ namespace NMB_HlabSystem_Backend_.Services
         .Select(u => new DoctorUser
         {
             Id = u.Id,
-            Name = u.FirstName,                 // Fixed mapping
-            Surname = u.Surname,           // Fixed mapping
+            Name = u.FirstName,
+            Surname = u.Surname,
             EmailAddress = u.Email,
-            ContactNumber = u.Phone, // Fixed mapping
+            ContactNumber = u.Phone,
             HpcsaNumber = u.DoctorProfile!.HPCSANumber
         }).ToList();
         }
@@ -524,41 +643,59 @@ namespace NMB_HlabSystem_Backend_.Services
             if (_db.DoctorProfiles.Any(p => p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
 
-            if (_db.Users.Any(u => u.Email == emailAddress))
+            emailAddress = emailAddress.Trim();
+            if (_db.Users.Any(u => u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower()))
                 throw new InvalidOperationException("A user with that email address already exists.");
 
+            var tempPassword = SecureTokenGenerator.GenerateTemporaryPassword();
             var user = new User
             {
                 Username = emailAddress,
                 Email = emailAddress,
-                FirstName = name,
-                Surname = surname,
-                Phone = contactNumber,
+                FirstName = name.Trim(),
+                Surname = surname.Trim(),
+                Phone = contactNumber.Trim(),
+                SAIdNumber = UniquePlaceholderSaId("90"),
+                DateOfBirth = new DateTime(1985, 1, 1),
+                Address = "NMB Clinic",
                 Role = UserRole.Doctor,
                 IsActive = true,
-                PasswordHash = "TEMP_HASHED_PASSWORD"
+                MustChangePassword = true
             };
+            user.PasswordHash = _hasher.HashPassword(user, tempPassword);
 
-            var profile = new DoctorProfile
+            var specialty = string.IsNullOrWhiteSpace(specialization) ? "General" : specialization.Trim();
+            user.DoctorProfile = new DoctorProfile
             {
-                HPCSANumber = hpcsaNumber,
-                Specialization = specialization // <-- Fixed: Now mapping the specialty correctly!
+                HPCSANumber = hpcsaNumber.Trim(),
+                Specialization = specialty,
+                Qualification = specialty,
+                Department = specialty
             };
 
-            user.DoctorProfile = profile;
             _db.Users.Add(user);
             _db.SaveChanges();
+
+            _ = _email.SendAsync(
+                user.Email,
+                "Your doctor account has been created",
+                $"<p>Hello Dr. {user.Surname},</p>" +
+                $"<p>An account has been created for you on the NMB Haematology Lab System.</p>" +
+                $"<p>Username (email): <b>{user.Email}</b></p>" +
+                $"<p>Temporary password: <b>{tempPassword}</b></p>" +
+                "<p>You must change this password when you first log in.</p>");
 
             return new DoctorUser
             {
                 Id = user.Id,
-                Name = name,
-                Surname = surname,
+                Name = user.FirstName,
+                Surname = user.Surname,
                 EmailAddress = user.Email,
                 HpcsaNumber = hpcsaNumber,
-                Specialty = specialization,
+                Specialty = specialty,
                 ContactNumber = contactNumber,
-                Password = GenerateTempPassword()
+                Password = tempPassword,
+                MustChangePassword = true
             };
         }
 
@@ -567,11 +704,14 @@ namespace NMB_HlabSystem_Backend_.Services
             var user = _db.Users.Include(u => u.DoctorProfile).FirstOrDefault(u => u.Id == id);
             if (user == null || user.DoctorProfile == null) return null;
 
+            emailAddress = emailAddress.Trim();
+            user.FirstName = name.Trim();
+            user.Surname = surname.Trim();
             user.Email = emailAddress;
             user.Username = emailAddress;
-            user.DoctorProfile.HPCSANumber = hpcsaNumber;
-            user.DoctorProfile.Specialization = specialization;
-            user.Phone = contactNumber;
+            user.Phone = contactNumber.Trim();
+            user.DoctorProfile.HPCSANumber = hpcsaNumber.Trim();
+            user.DoctorProfile.Specialization = string.IsNullOrWhiteSpace(specialization) ? user.DoctorProfile.Specialization : specialization.Trim();
 
             _db.SaveChanges();
             return GetDoctor(id);
@@ -588,78 +728,176 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public IEnumerable<LabTechnicianUser> GetLabTechnicians()
         {
-            return _db.Users
-        .Include(u => u.LabTechnicianProfile)
-        .Where(u => u.IsActive && u.LabTechnicianProfile != null)
-        .Select(u => new LabTechnicianUser
-        {
-            Id = u.Id,
-            Name = u.FirstName,                 // Fixed mapping
-            Surname = u.Surname,           // Fixed mapping
-            EmailAddress = u.Email,
-            ContactNumber = u.Phone, // Fixed mapping
-            SouthAfricanIdNumber = u.SAIdNumber,
-            EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber
-        }).ToList();
+            var techs = _db.Users
+                .Include(u => u.LabTechnicianProfile)!
+                .ThenInclude(p => p!.Assignments)
+                .Where(u => u.IsActive && u.LabTechnicianProfile != null)
+                .ToList();
+
+            return techs.Select(u => new LabTechnicianUser
+            {
+                Id = u.Id,
+                Name = u.FirstName,
+                Surname = u.Surname,
+                EmailAddress = u.Email,
+                ContactNumber = u.Phone,
+                SouthAfricanIdNumber = u.SAIdNumber,
+                EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber,
+                LabDepartment = u.LabTechnicianProfile.LabDepartment,
+                Shift = u.LabTechnicianProfile.Shift.ToString(),
+                AssignedTestTypeIds = AssignedIdsFor(u.LabTechnicianProfile!)
+            }).ToList();
         }
 
         public LabTechnicianUser? GetLabTechnician(int id)
         {
-            return _db.Users
-                .Include(u => u.LabTechnicianProfile)
-                .Where(u => u.Id == id && u.LabTechnicianProfile != null)
-                .Select(u => new LabTechnicianUser
-                {
-                    Id = u.Id,
-                    Name = u.FirstName,
-                    Surname = u.Surname,
-                    EmailAddress = u.Email,
-                    ContactNumber = u.Phone,
-                    SouthAfricanIdNumber = u.SAIdNumber,
-                    EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber
-                })
-                .FirstOrDefault();
+            var u = _db.Users
+                .Include(x => x.LabTechnicianProfile)!
+                .ThenInclude(p => p!.Assignments)
+                .FirstOrDefault(x => x.Id == id && x.LabTechnicianProfile != null);
+            if (u == null) return null;
+
+            return new LabTechnicianUser
+            {
+                Id = u.Id,
+                Name = u.FirstName,
+                Surname = u.Surname,
+                EmailAddress = u.Email,
+                ContactNumber = u.Phone,
+                SouthAfricanIdNumber = u.SAIdNumber,
+                EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber,
+                LabDepartment = u.LabTechnicianProfile.LabDepartment,
+                Shift = u.LabTechnicianProfile.Shift.ToString(),
+                AssignedTestTypeIds = AssignedIdsFor(u.LabTechnicianProfile)
+            };
+        }
+
+        private static List<int> AssignedIdsFor(LabTechnicianProfile profile)
+        {
+            var fromAssignments = profile.Assignments.Select(a => a.TestTypeId).Distinct().ToList();
+            if (fromAssignments.Count > 0) return fromAssignments;
+            if (profile.TestTypeId.HasValue) return new List<int> { profile.TestTypeId.Value };
+            return new List<int>();
         }
 
         public LabTechnicianUser CreateLabTechnician(string name, string surname, string southAfricanIdNumber, string employeeNumber, string emailAddress, string contactNumber, IEnumerable<int> assignedTestTypeIds)
         {
+            var typeIds = assignedTestTypeIds.Distinct().ToList();
+            if (typeIds.Count == 0)
+                throw new InvalidOperationException("At least one test type must be assigned to each technician.");
+
             if (_db.LabTechnicianProfiles.Any(p => p.EmployeeNumber == employeeNumber))
                 throw new InvalidOperationException("A technician with that employee number already exists.");
 
+            emailAddress = emailAddress.Trim();
+            if (_db.Users.Any(u => u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower()))
+                throw new InvalidOperationException("A user with that email address already exists.");
+
+            if (_db.Users.Any(u => u.SAIdNumber == southAfricanIdNumber))
+                throw new InvalidOperationException("A user with that South African ID number already exists.");
+
+            var validTypeIds = _db.TestTypes.Where(t => t.IsActive && typeIds.Contains(t.Id)).Select(t => t.Id).ToList();
+            if (validTypeIds.Count == 0)
+                throw new InvalidOperationException("None of the selected test types are valid.");
+
+            var tempPassword = SecureTokenGenerator.GenerateTemporaryPassword();
             var user = new User
             {
                 Username = emailAddress,
                 Email = emailAddress,
-                FirstName = name,                     // Fixed mapping
-                Surname = surname,               // Fixed mapping
-                Phone = contactNumber,   // Fixed mapping
-                SAIdNumber = southAfricanIdNumber,
-                Role = UserRole.LabTechnician,   // CRITICAL: Must assign the role enum
+                FirstName = name.Trim(),
+                Surname = surname.Trim(),
+                Phone = contactNumber.Trim(),
+                SAIdNumber = southAfricanIdNumber.Trim(),
+                DateOfBirth = new DateTime(1990, 1, 1),
+                Address = "NMB Laboratory",
+                Role = UserRole.LabTechnician,
                 IsActive = true,
-                PasswordHash = "TEMP_HASHED_PASSWORD" // Avoids DB null constraint on passwords
+                MustChangePassword = true
             };
+            user.PasswordHash = _hasher.HashPassword(user, tempPassword);
 
-            var profile = new LabTechnicianProfile
+            user.LabTechnicianProfile = new LabTechnicianProfile
             {
-                EmployeeNumber = employeeNumber
+                EmployeeNumber = employeeNumber.Trim(),
+                LabDepartment = "Haematology",
+                Shift = Shift.Morning,
+                TestTypeId = validTypeIds[0]
             };
 
-            user.LabTechnicianProfile = profile;
             _db.Users.Add(user);
-            _db.SaveChanges(); // Will now succeed
+            _db.SaveChanges();
 
-            return new LabTechnicianUser { Id = user.Id, EmployeeNumber = employeeNumber, Password = GenerateTempPassword() };
+            foreach (var ttId in validTypeIds)
+            {
+                _db.LabTechnicianTestAssignments.Add(new LabTechnicianTestAssignment
+                {
+                    LabTechnicianUserId = user.Id,
+                    TestTypeId = ttId
+                });
+            }
+            _db.SaveChanges();
+
+            _ = _email.SendAsync(
+                user.Email,
+                "Your lab technician account has been created",
+                $"<p>Hello {user.FirstName},</p>" +
+                $"<p>An account has been created for you as a Lab Technician.</p>" +
+                $"<p>Username (email): <b>{user.Email}</b></p>" +
+                $"<p>Temporary password: <b>{tempPassword}</b></p>" +
+                "<p>You must change this password when you first log in.</p>");
+
+            return new LabTechnicianUser
+            {
+                Id = user.Id,
+                Name = user.FirstName,
+                Surname = user.Surname,
+                EmployeeNumber = employeeNumber,
+                EmailAddress = user.Email,
+                ContactNumber = contactNumber,
+                SouthAfricanIdNumber = southAfricanIdNumber,
+                Password = tempPassword,
+                MustChangePassword = true,
+                AssignedTestTypeIds = validTypeIds
+            };
         }
 
         public LabTechnicianUser? UpdateLabTechnician(int id, string name, string surname, string southAfricanIdNumber, string employeeNumber, string emailAddress, string contactNumber, IEnumerable<int> assignedTestTypeIds)
         {
-            var user = _db.Users.Include(u => u.LabTechnicianProfile).FirstOrDefault(u => u.Id == id);
+            var user = _db.Users
+                .Include(u => u.LabTechnicianProfile)!
+                .ThenInclude(p => p!.Assignments)
+                .FirstOrDefault(u => u.Id == id);
             if (user == null || user.LabTechnicianProfile == null) return null;
 
+            var typeIds = assignedTestTypeIds.Distinct().ToList();
+            if (typeIds.Count == 0)
+                throw new InvalidOperationException("At least one test type must be assigned to each technician.");
+
+            var validTypeIds = _db.TestTypes.Where(t => t.IsActive && typeIds.Contains(t.Id)).Select(t => t.Id).ToList();
+            if (validTypeIds.Count == 0)
+                throw new InvalidOperationException("None of the selected test types are valid.");
+
+            emailAddress = emailAddress.Trim();
+            user.FirstName = name.Trim();
+            user.Surname = surname.Trim();
             user.Email = emailAddress;
             user.Username = emailAddress;
-            user.SAIdNumber = southAfricanIdNumber;
-            user.LabTechnicianProfile.EmployeeNumber = employeeNumber;
+            user.SAIdNumber = southAfricanIdNumber.Trim();
+            user.Phone = contactNumber.Trim();
+            user.LabTechnicianProfile.EmployeeNumber = employeeNumber.Trim();
+            user.LabTechnicianProfile.TestTypeId = validTypeIds[0];
+
+            var existing = user.LabTechnicianProfile.Assignments.ToList();
+            _db.LabTechnicianTestAssignments.RemoveRange(existing);
+            foreach (var ttId in validTypeIds)
+            {
+                _db.LabTechnicianTestAssignments.Add(new LabTechnicianTestAssignment
+                {
+                    LabTechnicianUserId = user.Id,
+                    TestTypeId = ttId
+                });
+            }
 
             _db.SaveChanges();
             return GetLabTechnician(id);
@@ -674,30 +912,58 @@ namespace NMB_HlabSystem_Backend_.Services
             return true;
         }
 
-        // --------------------------------------------------------
-        // REPORTS
-        // --------------------------------------------------------
+        private string UniquePlaceholderSaId(string prefix2)
+        {
+            for (var i = 0; i < 500; i++)
+            {
+                var candidate = $"{prefix2}0101{i:D4}008";
+                if (candidate.Length > 13) candidate = candidate[..13];
+                while (candidate.Length < 13) candidate += "0";
+                if (!_db.Users.Any(u => u.SAIdNumber == candidate))
+                    return candidate;
+            }
+            return Guid.NewGuid().ToString("N")[..13];
+        }
         public IEnumerable<ReportRow> GetReports(DateTime startDate, DateTime endDate)
         {
-            // You will need a TestPerformanceRecord DbSet eventually to query historical data correctly. 
-            // For now, returning an empty list to satisfy the interface until you build the Technician Subsystem tracking.
-            return new List<ReportRow>();
+            var end = endDate.Date.AddDays(1);
+            return _db.LabRequestItems
+                .AsNoTracking()
+                .Include(i => i.TestType)!
+                .ThenInclude(t => t!.Category)
+                .Where(i => i.CompletedAt != null
+                    && i.CompletedAt >= startDate.Date
+                    && i.CompletedAt < end)
+                .AsEnumerable()
+                .GroupBy(i => i.TestType?.Category?.CategoryName ?? "Uncategorised")
+                .Select(g => new ReportRow
+                {
+                    CategoryName = g.Key,
+                    TotalTestsPerformed = g.Count()
+                })
+                .OrderBy(r => r.CategoryName)
+                .ToList();
         }
 
-        public string GenerateReportPdf(DateTime startDate, DateTime endDate)
+        public byte[] GenerateReportPdf(DateTime startDate, DateTime endDate)
         {
-            // To fulfill the ONP400 requirement of PDF generation, you will likely implement a library like iText7 or DinkToPdf here later.
-            // Returning the stub PDF string for now so the controller compiles.
-            var lines = new List<string>
-            {
-                "%PDF-1.4",
-                "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-                "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-                "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj",
-                "4 0 obj << /Length 0 >> stream\nendstream endobj",
-                "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj"
-            };
-            return string.Join(Environment.NewLine, lines);
+            var rows = GetReports(startDate, endDate).ToList();
+            var pdf = new PdfBuilder(
+                "Tests performed by category",
+                $"NMB Haematology Lab  |  {startDate:dd MMM yyyy} ? {endDate:dd MMM yyyy}");
+
+            pdf.Text($"Total completed tests: {rows.Sum(r => r.TotalTestsPerformed)}");
+
+            float[] widths = { 360, 140 };
+            pdf.Heading("By category");
+            pdf.TableHeader(new[] { "Category", "Total tests" }, widths);
+            foreach (var row in rows)
+                pdf.Row(new[] { row.CategoryName, row.TotalTestsPerformed.ToString() }, widths);
+
+            if (rows.Count == 0)
+                pdf.Text("No completed tests in this date range.");
+
+            return pdf.Build();
         }
     }
 }

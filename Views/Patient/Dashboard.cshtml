@@ -445,12 +445,18 @@
 </div>
 
 <!-- STATS -->
+@{
+    var totalCount = (int)(ViewBag.TotalCount ?? 0);
+    var pendingCount = (int)(ViewBag.PendingCount ?? 0);
+    var releasedCount = (int)(ViewBag.ReleasedCount ?? 0);
+    var recentRequests = ViewBag.RecentRequests as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+}
 <div class="stat-grid" id="statGrid" role="group" aria-label="Test request filters">
 
     <button type="button" class="stat-card" data-filter="all" aria-pressed="true" title="Show all requests">
         <div class="stat-icon red" aria-hidden="true"><i class="bi bi-file-medical"></i></div>
         <div>
-            <div class="stat-value" data-count="4">0</div>
+            <div class="stat-value" data-count="@totalCount">0</div>
             <div class="stat-label">Total Requests</div>
         </div>
     </button>
@@ -458,16 +464,16 @@
     <button type="button" class="stat-card" data-filter="pending" aria-pressed="false" title="Show pending requests only">
         <div class="stat-icon gold" aria-hidden="true"><i class="bi bi-hourglass-split"></i></div>
         <div>
-            <div class="stat-value" data-count="2">0</div>
+            <div class="stat-value" data-count="@pendingCount">0</div>
             <div class="stat-label">Pending</div>
         </div>
     </button>
 
-    <button type="button" class="stat-card" data-filter="completed" aria-pressed="false" title="Show completed requests only">
+    <button type="button" class="stat-card" data-filter="completed" aria-pressed="false" title="Show released results only">
         <div class="stat-icon green" aria-hidden="true"><i class="bi bi-check-circle"></i></div>
         <div>
-            <div class="stat-value" data-count="2">0</div>
-            <div class="stat-label">Completed</div>
+            <div class="stat-value" data-count="@releasedCount">0</div>
+            <div class="stat-label">Released</div>
         </div>
     </button>
 
@@ -493,9 +499,9 @@
                 <label class="sr-only" for="statusFilter">Filter by status</label>
                 <select id="statusFilter">
                     <option value="">All statuses</option>
-                    <option value="completed">Completed</option>
+                    <option value="released">Released</option>
                     <option value="pending">Pending</option>
-                    <option value="processing">Processing</option>
+                    <option value="awaiting release">Awaiting release</option>
                 </select>
             </div>
 
@@ -505,6 +511,7 @@
                         <th class="sortable" data-sort="date" scope="col">
                             Date <i class="bi bi-arrow-down-up"></i>
                         </th>
+                        <th scope="col">Test</th>
                         <th class="sortable" data-sort="status" scope="col">
                             Status <i class="bi bi-arrow-down-up"></i>
                         </th>
@@ -513,35 +520,26 @@
                 </thead>
 
                 <tbody>
-
-                    <tr class="test-row" data-status="completed" data-date="2026-05-10">
-                        <td>10 May 2026</td>
-                        <td><span class="status-badge status-completed">Completed</span></td>
-                        <td>
-                            <a href="~/Patient/TestRequests" class="action-btn">
-                                Go to Results <i class="bi bi-arrow-right"></i>
-                            </a>
-                        </td>
-                    </tr>
-
-                    <tr class="test-row" data-status="pending" data-date="2026-05-15">
-                        <td>15 May 2026</td>
-                        <td><span class="status-badge status-pending">Pending</span></td>
-                        <td><span style="font-size:12px;color:var(--text-light);">Waiting</span></td>
-                    </tr>
-
-                    <tr class="test-row" data-status="processing" data-date="2026-05-18">
-                        <td>18 May 2026</td>
-                        <td><span class="status-badge status-processing">Processing</span></td>
-                        <td><span style="font-size:12px;color:var(--text-light);">Est. 2-3 days</span></td>
-                    </tr>
-
+                    @foreach (var row in recentRequests)
+                    {
+                        var statusKey = ((string)row.Status).ToLowerInvariant();
+                        <tr class="test-row" data-status="@statusKey" data-date="@row.Date.ToString("yyyy-MM-dd")">
+                            <td>@row.Date.ToString("dd MMM yyyy")</td>
+                            <td>@row.TestName</td>
+                            <td><span class="status-badge status-@statusKey.Replace(' ', '-')">@row.Status</span></td>
+                            <td>
+                                <a href="~/Patient/TestRequests" class="action-btn">
+                                    Open requests <i class="bi bi-arrow-right"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
 
             </table>
 
-            <div class="empty" id="noResultsMsg" style="display:none;">
-                No test requests match your search or filter.
+            <div class="empty" id="noResultsMsg" style="@(recentRequests.Any() ? "display:none;" : "")">
+                @(recentRequests.Any() ? "No test requests match your search or filter." : "No test requests yet.")
             </div>
 
         </div>
@@ -561,20 +559,61 @@
         </div>
 
         <div class="panel" id="medicalSummaryPanel">
+            @{
+                var conditions = ViewBag.Conditions as IEnumerable<string> ?? Enumerable.Empty<string>();
+                var allergies = ViewBag.Allergies as IEnumerable<string> ?? Enumerable.Empty<string>();
+                var medications = ViewBag.Medications as IEnumerable<string> ?? Enumerable.Empty<string>();
+            }
 
             <div class="summary-block" data-category="conditions">
                 <strong style="font-size:12px;">Conditions</strong><br />
-                <span id="summary-conditions"></span>
+                <span id="summary-conditions">
+                    @if (conditions.Any())
+                    {
+                        foreach (var c in conditions)
+                        {
+                            <span class="tag">@c</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="summary-empty">No conditions recorded yet.</span>
+                    }
+                </span>
             </div>
 
             <div class="summary-block" data-category="allergies">
                 <strong style="font-size:12px;">Allergies</strong><br />
-                <span id="summary-allergies"></span>
+                <span id="summary-allergies">
+                    @if (allergies.Any())
+                    {
+                        foreach (var a in allergies)
+                        {
+                            <span class="tag tag-allergies">@a</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="summary-empty">No allergies recorded yet.</span>
+                    }
+                </span>
             </div>
 
             <div class="summary-block" data-category="meds">
                 <strong style="font-size:12px;">Medications</strong><br />
-                <span id="summary-meds"></span>
+                <span id="summary-meds">
+                    @if (medications.Any())
+                    {
+                        foreach (var m in medications)
+                        {
+                            <span class="tag tag-meds">@m</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="summary-empty">No medications recorded yet.</span>
+                    }
+                </span>
             </div>
 
         </div>
@@ -753,95 +792,7 @@
                 });
             });
 
-            // ---------- Medical Summary (synced from the Medical History page) ----------
-            // Falls back to sample data on a first-ever visit, before anything
-            // has been saved on the Medical History page yet.
-            var MEDICAL_HISTORY_STORAGE_KEY = 'medicalHistoryData';
-
-            var DEFAULT_SUMMARY = {
-                conditions: [
-                    { name: 'Diabetes', detail: 'Type 2 Diabetes — diagnosed Mar 2022. Managed by Dr. Naidoo.' },
-                    { name: 'Hypertension', detail: 'Hypertension — diagnosed Aug 2023. Managed by Dr. Naidoo.' }
-                ],
-                allergies: [
-                    { name: 'Penicillin', detail: 'Penicillin — severe reaction (rash, swelling). Recorded May 2019.' },
-                    { name: 'Latex', detail: 'Latex — mild reaction (contact dermatitis). Recorded May 2019.' }
-                ],
-                meds: [
-                    { name: 'Metformin', detail: 'Metformin 500mg — twice daily, prescribed by Dr. Naidoo.' },
-                    { name: 'Aspirin', detail: 'Aspirin 75mg — once daily, prescribed by Dr. Naidoo.' }
-                ]
-            };
-
-            var CATEGORY_TAG_CLASS = { conditions: '', allergies: 'tag-allergies', meds: 'tag-meds' };
-
-            function formatSavedDate(iso) {
-                var d = new Date(iso);
-                if (isNaN(d.getTime())) return '';
-                return d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
-            }
-
-            function detailFor(item) {
-                if (item.detail) return item.detail;
-                var when = item.addedAt ? formatSavedDate(item.addedAt) : null;
-                return item.type + (when ? (' · Added ' + when) : '');
-            }
-
-            function renderSummaryCategory(category, items) {
-                var container = document.getElementById('summary-' + category);
-                var tagClass = CATEGORY_TAG_CLASS[category];
-
-                if (!items || !items.length) {
-                    container.innerHTML = '<div class="summary-empty">No ' + category + ' recorded yet.</div>';
-                    return;
-                }
-
-                var buttonsHtml = items.map(function(item, i) {
-                    var id = 'detail-' + category + '-' + i;
-                    return '<button type="button" class="tag ' + tagClass + '" data-detail="' + id + '" aria-expanded="false">' +
-                        item.name + '</button>';
-                }).join('');
-
-                var detailsHtml = items.map(function(item, i) {
-                    var id = 'detail-' + category + '-' + i;
-                    return '<div class="tag-detail" id="' + id + '">' + detailFor(item) + '</div>';
-                }).join('');
-
-                container.innerHTML = buttonsHtml + detailsHtml;
-            }
-
-            function loadMedicalSummary() {
-                var raw = null;
-                try {
-                    raw = JSON.parse(localStorage.getItem(MEDICAL_HISTORY_STORAGE_KEY));
-                } catch (err) {
-                    raw = null;
-                }
-
-                var data = raw || DEFAULT_SUMMARY;
-
-                renderSummaryCategory('conditions', data.conditions);
-                renderSummaryCategory('allergies', data.allergies);
-                renderSummaryCategory('meds', data.meds);
-            }
-
-            loadMedicalSummary();
-
-            // Expandable medical tags (event delegation, since tags are
-            // rendered dynamically).
-            document.getElementById('medicalSummaryPanel').addEventListener('click', function(e) {
-                var tag = e.target.closest('.tag[data-detail]');
-                if (!tag) return;
-                var detail = document.getElementById(tag.getAttribute('data-detail'));
-                var isOpen = detail.classList.toggle('open');
-                tag.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-            });
-
-            // If the user saves Medical History in another tab, pick that up
-            // here too without needing a manual refresh.
-            window.addEventListener('storage', function(e) {
-                if (e.key === MEDICAL_HISTORY_STORAGE_KEY) loadMedicalSummary();
-            });
+            // Medical summary is rendered from the database (PatientConditions / Allergies / Medications).
         })();
     </script>
 }

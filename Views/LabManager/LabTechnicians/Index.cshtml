@@ -89,8 +89,11 @@ else
     <table class="table table-hover mgr-table">
         <thead>
             <tr>
-                <th>Lab Technician Name</th>
-                <th>Employee Number</th>
+                <th>Lab Technician</th>
+                <th>Employee No.</th>
+                <th>Department</th>
+                <th>Shift</th>
+                <th>Assigned tests</th>
                 <th>Email</th>
                 <th class="text-center">Actions</th>
             </tr>
@@ -101,6 +104,9 @@ else
                 <tr>
                     <td>@technician.Name @technician.Surname</td>
                     <td>@technician.EmployeeNumber</td>
+                    <td>@(string.IsNullOrWhiteSpace(technician.LabDepartment) ? "—" : technician.LabDepartment)</td>
+                    <td>@(string.IsNullOrWhiteSpace(technician.Shift) ? "—" : technician.Shift)</td>
+                    <td><span class="badge mgr-badge">@technician.AssignedTestTypeIds.Count</span></td>
                     <td>@technician.EmailAddress</td>
                     <td class="text-center">
                         <a asp-controller="LabManager" asp-action="LabTechnicianDetails" asp-route-id="@technician.Id"

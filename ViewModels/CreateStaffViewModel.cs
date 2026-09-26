@@ -1,5 +1,4 @@
-﻿using NMB_HlabSystem_Backend_.Models;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using NMB_HlabSystem_Backend_.Models;
 
 namespace NMB_HlabSystem_Backend_.ViewModels
@@ -19,9 +18,6 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public string Email { get; set; } = string.Empty;
 
         [Required]
-        public UserRole Role { get; set; } // Doctor / LabTechnician / LabManager / Admin
-
-        // No password field - a temp password is generated and emailed;
-        // the account is flagged MustChangePassword = true
+        public UserRole Role { get; set; }
     }
 }

@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.ViewModels.LabDashboardViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.LabDashboardViewModel
 @{
     ViewData["Title"] = "Dashboard";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -18,7 +18,7 @@
     </a>
 </div>
 
-@* ── Queues ─────────────────────────────────────────────── *@
+@* -- Queues ----------------------------------------------- *@
 <h6 class="text-uppercase text-muted small fw-semibold mb-2">Work queues</h6>
 <div class="row g-3 mb-4">
     <div class="col-lg-3 col-md-6">
@@ -59,7 +59,7 @@
     </div>
 </div>
 
-@* ── Results ────────────────────────────────────────────── *@
+@* -- Results ---------------------------------------------- *@
 <h6 class="text-uppercase text-muted small fw-semibold mb-2">Results</h6>
 <div class="row g-3 mb-4">
     <div class="col-lg-6 col-md-6">
@@ -72,13 +72,13 @@
     <div class="col-lg-6 col-md-6">
         <div class="tech-stat d-flex flex-column">
             <div class="tech-stat-value">@Model.WaitingToBeReviewed</div>
-            <div class="tech-stat-label">Rejected — re-capture</div>
+            <div class="tech-stat-label">Rejected � re-capture</div>
             <a class="btn btn-sm btn-warning mt-3 align-self-start" href="~/LabTechnician/RejectedForRecapture">Review</a>
         </div>
     </div>
 </div>
 
-@* ── Turnaround pressure ────────────────────────────────── *@
+@* -- Turnaround pressure ---------------------------------- *@
 <h6 class="text-uppercase text-muted small fw-semibold mb-2">Turnaround pressure</h6>
 <div class="row g-3 mb-4">
     @* h-100 keeps the three cards level even though only one carries helper text. *@
@@ -112,7 +112,7 @@
     </div>
 </div>
 
-@* ── Charts ─────────────────────────────────────────────── *@
+@* -- Charts ----------------------------------------------- *@
 <h6 class="text-uppercase text-muted small fw-semibold mb-2">Analytics</h6>
 <div class="row g-3 mb-4">
     <div class="col-xl-5">
@@ -165,7 +165,7 @@
     </div>
 </div>
 
-@* ── Alerts ─────────────────────────────────────────────── *@
+@* -- Alerts ----------------------------------------------- *@
 @if (Model.UnreadNotificationCount > 0 && Model.RecentNotifications.Any())
 {
     <div class="tech-card mb-4">
@@ -210,7 +210,7 @@
     </div>
 }
 
-@* ── Low stock ──────────────────────────────────────────── *@
+@* -- Low stock -------------------------------------------- *@
 @if (Model.CriticalConsumables.Any())
 {
     <div class="tech-card">
@@ -302,7 +302,7 @@
                 };
             }
 
-            // ── Pipeline doughnut ──────────────────────────────
+            // -- Pipeline doughnut ------------------------------
             new Chart(document.getElementById('pipelineChart'), {
                 type: 'doughnut',
                 data: {
@@ -334,7 +334,7 @@
                 }
             });
 
-            // ── Open requests by test type ─────────────────────
+            // -- Open requests by test type ---------------------
             new Chart(document.getElementById('testTypeChart'), {
                 type: 'bar',
                 data: {
@@ -358,7 +358,7 @@
                 }
             });
 
-            // ── Weekly throughput ──────────────────────────────
+            // -- Weekly throughput ------------------------------
             const throughputCanvas = document.getElementById('throughputChart');
             new Chart(throughputCanvas, {
                 type: 'line',
@@ -395,7 +395,7 @@
                 }
             });
 
-            // ── Priority mix ───────────────────────────────────
+            // -- Priority mix -----------------------------------
             new Chart(document.getElementById('urgencyChart'), {
                 type: 'polarArea',
                 data: {

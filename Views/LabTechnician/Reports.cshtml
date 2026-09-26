@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.ViewModels.ProductivityReportViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.ProductivityReportViewModel
 @{
     ViewData["Title"] = "My Reports";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -21,7 +21,7 @@
     </a>
 </div>
 
-@* ── Date range ─────────────────────────────────────────── *@
+@* -- Date range ------------------------------------------- *@
 <div class="tech-card mb-3">
     <div class="tech-card-header"><i class="bi bi-calendar-range me-2"></i>Report period</div>
     <div class="card-body">
@@ -44,7 +44,7 @@
     </div>
 </div>
 
-@* ── Summary ────────────────────────────────────────────── *@
+@* -- Summary ---------------------------------------------- *@
 <div class="row g-3 mb-4">
     <div class="col-lg-3 col-md-6">
         <div class="tech-stat">
@@ -72,7 +72,7 @@
     </div>
 </div>
 
-@* ── Results by category ────────────────────────────────── *@
+@* -- Results by category ---------------------------------- *@
 @if (!Model.Categories.Any())
 {
     <div class="tech-card">

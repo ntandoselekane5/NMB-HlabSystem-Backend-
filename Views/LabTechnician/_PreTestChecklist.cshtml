@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Data
+@using NMB_HlabSystem_Backend_.Data
 @using NMB_HlabSystem_Backend_.Services
 @using NMB_HlabSystem_Backend_.ViewModels
 @inject ILabTechnicianWorkflowService Lab
@@ -18,9 +18,9 @@
         <div class="modal-content" data-checklist>
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title">Pre-test checklist — @Model.TestType?.TestName</h5>
+                    <h5 class="modal-title">Pre-test checklist � @Model.TestType?.TestName</h5>
                     <div class="small text-muted">
-                        @Model.RequestNumber · @Model.PatientName · @Model.PatientAge yrs · @Model.PatientGender
+                        @Model.RequestNumber � @Model.PatientName � @Model.PatientAge yrs � @Model.PatientGender
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -29,10 +29,10 @@
             <div class="modal-body">
                 <p class="text-muted small">
                     Work through the bench setup below. Every item must be ticked before you can start
-                    capturing this result — this is what prevents a run being wasted halfway through.
+                    capturing this result � this is what prevents a run being wasted halfway through.
                 </p>
 
-                @* ── Sample identity ───────────────────────────── *@
+                @* -- Sample identity ----------------------------- *@
                 <div class="tech-card mb-3">
                     <div class="tech-card-header"><i class="bi bi-upc-scan me-2"></i>1. Confirm the sample</div>
                     <div class="card-body">
@@ -56,7 +56,7 @@
                     </div>
                 </div>
 
-                @* ── Consumables ───────────────────────────────── *@
+                @* -- Consumables --------------------------------- *@
                 <div class="tech-card mb-3">
                     <div class="tech-card-header"><i class="bi bi-box-seam me-2"></i>2. Consumables at the bench</div>
                     <div class="card-body">
@@ -75,7 +75,7 @@
                                     <input class="form-check-input mt-1" type="checkbox" data-check id="@cid">
                                     <label class="form-check-label flex-grow-1" for="@cid">
                                         <span class="fw-semibold">@req.Consumable?.ConsumableName</span>
-                                        <span class="text-muted">— @req.QuantityRequired @req.Consumable?.Unit required</span>
+                                        <span class="text-muted">� @req.QuantityRequired @req.Consumable?.Unit required</span>
                                         @if (enough)
                                         {
                                             <span class="badge bg-success bg-opacity-10 text-success border border-success ms-1">
@@ -93,7 +93,7 @@
                     </div>
                 </div>
 
-                @* ── Equipment and reagents ────────────────────── *@
+                @* -- Equipment and reagents ---------------------- *@
                 <div class="tech-card mb-3">
                     <div class="tech-card-header"><i class="bi bi-eyedropper me-2"></i>3. Equipment and reagents</div>
                     <div class="card-body">
@@ -107,14 +107,14 @@
                                 <input class="form-check-input mt-1" type="checkbox" data-check id="@eid">
                                 <label class="form-check-label flex-grow-1" for="@eid">
                                     <span class="fw-semibold">@item.Name</span>
-                                    <span class="text-muted">— @item.Purpose</span>
+                                    <span class="text-muted">� @item.Purpose</span>
                                 </label>
                             </div>
                         }
                     </div>
                 </div>
 
-                @* ── Safety ────────────────────────────────────── *@
+                @* -- Safety -------------------------------------- *@
                 <div class="tech-card">
                     <div class="tech-card-header"><i class="bi bi-shield-check me-2"></i>4. Safety</div>
                     <div class="card-body">

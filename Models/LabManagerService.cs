@@ -40,6 +40,7 @@ namespace NMB_HlabSystem_Backend_.Models
         Order CreateOrder(int supplierId, IEnumerable<(int ConsumableId, int Quantity)> items, string? orderNumber = null);
         bool DeleteOrder(int id);
         bool ReceiveOrder(int orderId);
+        bool ReceiveOrderItem(int orderId, int orderItemId);
         bool CancelOrder(int orderId, string reason);
 
         IEnumerable<DoctorUser> GetDoctors();
@@ -55,6 +56,6 @@ namespace NMB_HlabSystem_Backend_.Models
         bool DeleteLabTechnician(int id);
 
         IEnumerable<ReportRow> GetReports(DateTime startDate, DateTime endDate);
-        string GenerateReportPdf(DateTime startDate, DateTime endDate);
+        byte[] GenerateReportPdf(DateTime startDate, DateTime endDate);
     }
 }

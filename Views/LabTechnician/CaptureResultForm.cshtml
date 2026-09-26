@@ -1,4 +1,4 @@
-ï»¿@model NMB_HlabSystem_Backend_.ViewModels.ResultCaptureViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.ResultCaptureViewModel
 @{
     ViewData["Title"] = "Capture Result";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -7,8 +7,8 @@
 
 <div class="tech-page-header">
     <div>
-        <h2 class="tech-page-title">Capture result â€” @Model.RequestNumber</h2>
-        <p class="tech-page-subtitle">@Model.TestName Â· @Model.PatientName</p>
+        <h2 class="tech-page-title">Capture result — @Model.RequestNumber</h2>
+        <p class="tech-page-subtitle">@Model.TestName · @Model.PatientName</p>
     </div>
     <a href="~/LabTechnician/SelectedTests" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-1"></i> Back to my workload
@@ -19,7 +19,7 @@
 {
     <div class="alert alert-danger">
         <i class="bi bi-exclamation-triangle-fill me-2"></i>
-        <strong>Turnaround time exceeded</strong> for this request â€” complete and submit it as a priority.
+        <strong>Turnaround time exceeded</strong> for this request — complete and submit it as a priority.
     </div>
 }
 
@@ -67,7 +67,7 @@
                     </div>
                     <div class="col-md-3">
                         <span class="tech-meta-label">Normal range</span>
-                        <span class="tech-meta-value">@Model.MinNormalDisplay â€“ @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
+                        <span class="tech-meta-value">@Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
                     </div>
                     <div class="col-md-3">
                         <span class="tech-meta-label">Bench time</span>
@@ -76,7 +76,7 @@
                     <div class="col-md-3">
                         <span class="tech-meta-label">Due</span>
                         <span class="tech-meta-value @(Model.IsOverdue ? "text-danger fw-bold" : "")">
-                            @(Model.DueDate?.ToString("ddd HH:mm") ?? "â€”")
+                            @(Model.DueDate?.ToString("dd MMM HH:mm") ?? "—")
                         </span>
                     </div>
                 </div>
@@ -107,9 +107,9 @@
                                data-min="@Model.MinNormalDisplay"
                                data-max="@Model.MaxNormalDisplay" />
                         <div id="rangeAlert" class="alert alert-danger mt-2 d-none">
-                            <strong>Out of range</strong> â€” this value falls outside the clinical limits.
+                            <strong>Out of range</strong> — this value falls outside the clinical limits.
                         </div>
-                        <div class="form-text">Normal range: @Model.MinNormalDisplay â€“ @Model.MaxNormalDisplay @Model.UnitOfMeasurement</div>
+                        <div class="form-text">Normal range: @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</div>
                         <span asp-validation-for="ResultData" class="text-danger"></span>
                     </div>
 
@@ -147,7 +147,7 @@
     const min = parseFloat(input.dataset.min);
     const max = parseFloat(input.dataset.max);
     function check() {
-        // Technicians on a comma-decimal keyboard layout type "14,2" â€” read that as 14.2
+        // Technicians on a comma-decimal keyboard layout type "14,2" — read that as 14.2
         // rather than stripping the comma and getting 142.
         const val = parseFloat((input.value || '').replace(',', '.').replace(/[^\d.]/g, ''));
         const bad = !isNaN(val) && (val < min || val > max);

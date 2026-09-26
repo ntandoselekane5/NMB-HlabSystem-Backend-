@@ -1,11 +1,8 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
-using NMB_HlabSystem_Backend_.Data;
-using NMB_HlabSystem_Backend_.Models;
-using NMB_HlabSystem_Backend_.Services;
-using NMB_HlabSystem_Backend_.ViewModels;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Services;
@@ -29,7 +26,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         [HttpGet]
-        public IActionResult Create() => View(new CreateStaffViewModel());
+        public IActionResult Create()
+        {
+            ViewBag.Roles = Enum.GetValues<UserRole>()
+                .Where(r => r is not UserRole.Patient and not UserRole.Admin)
+                .Select(r => new SelectListItem(r.ToString(), r.ToString()))
+                .ToList();
+            return View(new CreateStaffViewModel());
+        }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -54,12 +58,16 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var user = new User
             {
+                Username = model.Email.Trim(),
                 FirstName = model.FirstName.Trim(),
                 Surname = model.Surname.Trim(),
                 Phone = model.Phone.Trim(),
                 Email = model.Email.Trim(),
                 Role = model.Role,
-                MustChangePassword = true
+                MustChangePassword = true,
+                SAIdNumber = Guid.NewGuid().ToString("N")[..13],
+                DateOfBirth = new DateTime(1985, 1, 1),
+                Address = "NMB"
             };
             user.PasswordHash = _passwordHasher.HashPassword(user, tempPassword);
 

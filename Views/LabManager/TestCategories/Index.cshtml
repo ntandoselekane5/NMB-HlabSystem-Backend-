@@ -102,7 +102,7 @@ else
                     <td>@category.CategoryName</td>
                     <td>@category.Description</td>
                     <td>
-                        <span class="badge mgr-badge">@category.TestTypeIds.Count test(s)</span>
+                        <span class="badge mgr-badge">@category.TestTypes.Count(t => t.IsActive) test(s)</span>
                     </td>
                     <td class="text-center">
                         <a asp-controller="LabManager" asp-action="TestCategoryDetails" asp-route-id="@category.Id"

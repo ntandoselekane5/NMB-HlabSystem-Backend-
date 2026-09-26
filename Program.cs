@@ -12,12 +12,6 @@ namespace NMB_HlabSystem_Backend_
     {
         public static async Task Main(string[] args)
         {
-            if (args.Any(a => string.Equals(a, "--smoke-doctor-lab", StringComparison.OrdinalIgnoreCase)))
-            {
-                Environment.Exit(await Smoke.DoctorLabFlowSmoke.RunAsync());
-                return;
-            }
-
             if (args.Any(a => string.Equals(a, "--seed-only", StringComparison.OrdinalIgnoreCase)))
             {
                 var seedBuilder = WebApplication.CreateBuilder(args);

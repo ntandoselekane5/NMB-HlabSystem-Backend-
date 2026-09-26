@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.ViewModels.FilteredTestListViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.FilteredTestListViewModel
 @{
     ViewData["Title"] = "Advanced Search";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -186,7 +186,7 @@ else
                         </td>
                         <td class="small">@test.RequestDate.ToString("dd MMM HH:mm")</td>
                         <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
-                            @(test.DueDate?.ToString("ddd HH:mm") ?? "—")
+                            @(test.DueDate?.ToString("dd MMM HH:mm") ?? "�")
                         </td>
                         <td class="text-end pe-3">
                             <a href="~/LabTechnician/CaptureResultForm?requestId=@test.TestRequestId"

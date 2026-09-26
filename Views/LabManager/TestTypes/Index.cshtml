@@ -90,7 +90,8 @@ else
                 <th>Test Type</th>
                 <th>Category</th>
                 <th>Sample Type</th>
-                <th>Turnaround Time</th>
+                <th>Unit / Range</th>
+                <th>Turnaround</th>
                 <th class="text-center">Actions</th>
             </tr>
         </thead>
@@ -101,6 +102,12 @@ else
                     <td>@testType.TestName</td>
                     <td>@testType.CategoryName</td>
                     <td>@testType.SampleTypeName</td>
+                    <td>
+                        <span class="badge mgr-badge">@testType.UnitOfMeasurement</span>
+                        <span class="text-muted" style="font-size:12px;margin-left:6px;">
+                            @testType.NormalRangeMin.ToString("0.##") – @testType.NormalRangeMax.ToString("0.##")
+                        </span>
+                    </td>
                     <td>
                         <span class="badge mgr-badge">@testType.TurnaroundTimeMinutes min</span>
                     </td>

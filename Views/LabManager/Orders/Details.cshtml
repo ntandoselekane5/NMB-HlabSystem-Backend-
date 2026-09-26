@@ -4,7 +4,8 @@
     ViewData["Title"] = "Order Details";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
     var consumableDict = ViewBag.ConsumableDict as Dictionary<int, string> ?? new Dictionary<int, string>();
-    var supplier = (ViewContext.HttpContext.RequestServices.GetService(typeof(ILabManagerService)) as ILabManagerService)?.GetSupplier(Model.SupplierId);
+    var canCancel = Model.Status == "Ordered" || Model.Status == "Partially complete";
+    var canReceiveRemaining = Model.Status == "Ordered" || Model.Status == "Partially complete";
 }
 <style>
     .mgr-detail-card {
@@ -14,19 +15,6 @@
         padding: 24px;
         max-width: 900px;
         margin: 0 auto;
-    }
-
-    .mgr-detail-title {
-        font-family: 'DM Serif Display', serif;
-        font-size: 22px;
-        color: var(--mgr-text-dark, #1e2420);
-        margin-bottom: 6px;
-    }
-
-    .mgr-detail-subtitle {
-        font-size: 13px;
-        color: var(--mgr-text-mid, #4a5248);
-        margin-bottom: 20px;
     }
 
     .mgr-detail-list {
@@ -46,46 +34,6 @@
         font-size: 13px;
         color: var(--mgr-text-mid, #4a5248);
     }
-
-    .mgr-chip {
-        background: var(--mgr-accent-pale, #f0e8e8);
-        color: var(--mgr-accent, #7a3030);
-        font-weight: 600;
-        font-size: 11px;
-        padding: 4px 10px;
-        border-radius: 999px;
-    }
-
-    .mgr-section-title {
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--mgr-text-dark, #1e2420);
-        margin-bottom: 8px;
-    }
-
-    .mgr-chip-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-
-    .mgr-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 10px;
-    }
-
-    .mgr-btn-primary {
-        background: var(--mgr-accent, #7a3030);
-        border-color: var(--mgr-accent, #7a3030);
-        color: #fff;
-    }
-
-        .mgr-btn-primary:hover {
-            background: var(--mgr-accent-2, #9a4040);
-            border-color: var(--mgr-accent-2, #9a4040);
-            color: #fff;
-        }
 </style>
 <div class="mgr-detail-card">
     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -94,9 +42,17 @@
         {
             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2 py-1">Ordered</span>
         }
-        else if (Model.Status == "Received")
+        else if (Model.Status == "Partially complete")
         {
-            <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1">Received</span>
+            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning px-2 py-1">Partially complete</span>
+        }
+        else if (Model.Status == "Complete" || Model.Status == "Received")
+        {
+            <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1">Complete</span>
+        }
+        else if (Model.Status == "Cancelled")
+        {
+            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger px-2 py-1">Cancelled</span>
         }
         else
         {
@@ -105,6 +61,11 @@
     </div>
 
     <p class="mgr-form-subtitle mb-4">Review purchase order details and fulfillment status.</p>
+
+    @if (TempData["StatusMessage"] != null)
+    {
+        <div class="alert alert-success">@TempData["StatusMessage"]</div>
+    }
 
     <h6 class="fw-bold mb-3 text-dark">Order Information</h6>
     <ul class="mgr-detail-list mb-4">
@@ -144,7 +105,19 @@
                         <td class="text-end pe-3">
                             @if (item.Status == "Received")
                             {
-                                <i class="bi bi-check-circle-fill text-success me-1">Received</i>    
+                                <span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Received</span>
+                            }
+                            else if (item.Status == "Ordered" && canReceiveRemaining)
+                            {
+                                <form asp-action="ReceiveOrderItem" method="post" class="d-inline m-0 p-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@Model.Id" />
+                                    <input type="hidden" name="itemId" value="@item.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-success"
+                                            onclick="return confirm('Receive this item and update stock?');">
+                                        Receive
+                                    </button>
+                                </form>
                             }
                             else
                             {
@@ -158,31 +131,29 @@
     </div>
 
     <div class="mgr-form-actions d-flex w-100">
-        <!-- Cancel button pushed to the left -->
-        @if (Model.Status == "Ordered")
+        @if (canCancel)
         {
             <button type="button" class="btn btn-outline-danger me-auto" data-bs-toggle="modal" data-bs-target="#cancelOrderModal">
                 <i class="bi bi-x-circle me-1"></i> Cancel Order
             </button>
         }
 
-        <!-- Standard buttons on the right -->
         <a asp-action="Orders" class="btn btn-outline-secondary ms-auto">Back</a>
 
-        @if (Model.Status == "Ordered")
+        @if (canReceiveRemaining && Model.Items.Any(i => i.Status == "Ordered"))
         {
             <form asp-action="ReceiveOrder" method="post" class="m-0 p-0 ms-2">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@Model.Id" />
                 <button type="submit" class="btn btn-success"
-                        onclick="return confirm('Mark this order as received? This will automatically update your inventory.');">
-                    <i class="bi bi-box-arrow-in-down me-1"></i> Receive Order
+                        onclick="return confirm('Mark all remaining items as received? This will update inventory.');">
+                    <i class="bi bi-box-arrow-in-down me-1"></i> Receive Remaining
                 </button>
             </form>
         }
     </div>
-</div> <!-- End of mgr-detail-card -->
-<!-- Cancel Order Modal -->
+</div>
+
 <div class="modal fade" id="cancelOrderModal" tabindex="-1" aria-labelledby="cancelOrderModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">

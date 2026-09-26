@@ -1,4 +1,4 @@
-ï»¿@using NMB_HlabSystem_Backend_.Data
+@using NMB_HlabSystem_Backend_.Data
 @model IEnumerable<StubTestRequest>
 @{
     var rows = Model.ToList();
@@ -48,7 +48,7 @@ else
                         <td data-label="Patient">
                             <div>
                                 <div>@r.PatientName</div>
-                                <div class="small text-muted">@r.PatientNumber Â· @r.PatientAge yrs Â· @r.PatientGender</div>
+                                <div class="small text-muted">@(string.IsNullOrWhiteSpace(r.PatientGender) ? $"{r.PatientNumber} · {r.PatientAge} yrs" : $"{r.PatientNumber} · {r.PatientAge} yrs · {r.PatientGender}")</div>
                             </div>
                         </td>
                         <td data-label="Test">
@@ -81,7 +81,7 @@ else
                         <td class="text-center" data-label="Bench time"><span>@Duration(r.TurnaroundMinutes)</span></td>
                         <td class="@(r.IsOverdue ? "text-danger fw-bold" : "")" data-label="Due">
                             <div>
-                                <div>@(r.DueDate?.ToString("ddd HH:mm") ?? "â€”")</div>
+                                <div>@(r.DueDate?.ToString("dd MMM HH:mm") ?? "—")</div>
                                 <div class="small">@TimeLeft(r.DueDate)</div>
                             </div>
                         </td>

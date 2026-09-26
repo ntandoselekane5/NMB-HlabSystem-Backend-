@@ -161,17 +161,3 @@
         <p class="field-help" style="margin:0">You have not ordered any tests for this patient yet.</p>
     }
 </section>
-
-<div class="dc-panel__foot">
-    <button type="button" class="btn btn-ghost"
-            data-dc-modal="@Url.Action("PatientForm", "Doctor", new { id = Model.PatientId })"
-            data-dc-title="Edit @Model.FullName"
-            data-dc-eyebrow="Patient record">
-        Edit record
-    </button>
-    <span class="spacer"></span>
-    <a class="btn" href="@Url.Action("CreateRequest", "Doctor", new { patientId = Model.PatientId })">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
-        Order tests
-    </a>
-</div>

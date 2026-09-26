@@ -23,6 +23,10 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [EmailAddress]
         public string Email { get; set; } = string.Empty;
 
+        [Required(ErrorMessage = "Username is required")]
+        [MaxLength(50)]
+        public string Username { get; set; } = string.Empty;
+
         [Required(ErrorMessage = "Current password is required to save changes")]
         public string CurrentPassword { get; set; } = string.Empty;
     }

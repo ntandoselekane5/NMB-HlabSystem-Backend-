@@ -1,4 +1,4 @@
-﻿@model List<NMB_HlabSystem_Backend_.ViewModels.ConsumableRequirementViewModel>
+@model List<NMB_HlabSystem_Backend_.ViewModels.ConsumableRequirementViewModel>
 @{
     var short_ = Model.Where(c => !c.IsSufficientStock).ToList();
 }

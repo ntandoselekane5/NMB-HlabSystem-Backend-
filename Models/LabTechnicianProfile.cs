@@ -17,8 +17,11 @@ namespace NMB_HlabSystem_Backend_.Models
         [Required]
         public Shift Shift { get; set; }
 
-        /// <summary>Optional assigned test type (Backend catalogue uses a 1:N FK today).</summary>
+        /// <summary>Primary assigned test type (kept for compatibility; prefer Assignments).</summary>
         public int? TestTypeId { get; set; }
         public TestType? TestType { get; set; }
+
+        /// <summary>All test types this technician is qualified to perform.</summary>
+        public ICollection<LabTechnicianTestAssignment> Assignments { get; set; } = new List<LabTechnicianTestAssignment>();
     }
 }

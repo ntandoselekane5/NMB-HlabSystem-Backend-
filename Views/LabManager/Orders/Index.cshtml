@@ -153,9 +153,17 @@
                             {
                                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">Ordered</span>
                             }
-                            else if (order.Status == "Received")
+                            else if (order.Status == "Partially complete")
                             {
-                                <span class="badge bg-success bg-opacity-10 text-success border border-success">Received</span>
+                                <span class="badge bg-warning bg-opacity-10 text-warning border border-warning">Partially complete</span>
+                            }
+                            else if (order.Status == "Complete" || order.Status == "Received")
+                            {
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success">Complete</span>
+                            }
+                            else if (order.Status == "Cancelled")
+                            {
+                                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger">Cancelled</span>
                             }
                             else
                             {
@@ -171,13 +179,13 @@
                                 </a>
 
                                 <!-- One-Click Receive Button -->
-                                @if (order.Status == "Ordered")
+                                @if (order.Status == "Ordered" || order.Status == "Partially complete")
                                 {
                                     <form asp-action="ReceiveOrder" method="post" class="m-0 p-0">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@order.Id" />
                                         <button type="submit" class="btn btn-sm btn-success mgr-action-btn"
-                                                onclick="return confirm('Mark this order as received? This will automatically update your consumable inventory.');">
+                                                onclick="return confirm('Mark remaining items as complete? This will update consumable inventory.');">
                                             <i class="bi bi-box-arrow-in-down me-1"></i> Receive
                                         </button>
                                     </form>

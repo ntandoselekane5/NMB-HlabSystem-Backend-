@@ -92,7 +92,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             try
             {
-                // Safely extract all values matching the exact 'name' attributes in our Razor view
                 var id = int.TryParse(form["ConsumableId"], out var parsedId) ? parsedId : 0;
                 var name = form["ConsumableName"].ToString();
                 var supplierId = int.TryParse(form["SupplierId"], out var parsedSupplier) ? parsedSupplier : 0;
@@ -279,8 +278,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var minRange = decimal.TryParse(form["NormalRangeMin"], out var parsedMin) ? parsedMin : 0m;
                 var maxRange = decimal.TryParse(form["NormalRangeMax"], out var parsedMax) ? parsedMax : 0m;
                 var turnaroundTime = int.TryParse(form["TurnaroundTimeMinutes"], out var parsedTime) ? parsedTime : 0;
-
-                // Bulletproof Checkbox Parsing for Consumables
                 var consumableIds = new List<int>();
                 if (!string.IsNullOrWhiteSpace(form["ConsumableIds"]))
                 {
@@ -289,8 +286,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                         if (int.TryParse(val, out var parsedCons)) consumableIds.Add(parsedCons);
                     }
                 }
-
-                // Bulletproof Checkbox Parsing for Technicians
                 var technicianIds = new List<int>();
                 if (!string.IsNullOrWhiteSpace(form["TechnicianIds"]))
                 {
@@ -373,8 +368,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var minRange = decimal.TryParse(form["NormalRangeMin"], out var parsedMin) ? parsedMin : 0m;
                 var maxRange = decimal.TryParse(form["NormalRangeMax"], out var parsedMax) ? parsedMax : 0m;
                 var turnaroundTime = int.TryParse(form["TurnaroundTimeMinutes"], out var parsedTime) ? parsedTime : 0;
-
-                // Bulletproof Checkbox Parsing
                 var consumableIds = new List<int>();
                 if (!string.IsNullOrWhiteSpace(form["ConsumableIds"]))
                 {
@@ -506,13 +499,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult EditTestCategory(int id, TestCategory category)
         {
-            // Security check: Ensure the ID in the URL matches the hidden ID in the form
             if (id != category.Id)
             {
                 return NotFound();
             }
-
-            // ModelState.IsValid automatically checks any [Required] or [StringLength] attributes on your Model
             if (ModelState.IsValid)
             {
                 try
@@ -662,7 +652,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     form["ContactNumber"].ToString()
                 );
 
-                TempData["StatusMessage"] = "Doctor successfully registered.";
+                TempData["StatusMessage"] = "Doctor registered. Temporary password emailed — they must change it on first login.";
                 return RedirectToAction(nameof(Doctors));
             }
             catch (Exception)
@@ -772,11 +762,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var contactNumber = GetValue(form, "ContactNumber");
                 var assignedTestTypeIds = GetIntList(form, "AssignedTestTypeIds", "TestTypes");
                 _labManagerService.CreateLabTechnician(name, surname, southAfricanIdNumber, employeeNumber, emailAddress, contactNumber, assignedTestTypeIds);
+                TempData["StatusMessage"] = "Technician registered. Temporary password emailed — they must change it on first login.";
                 return RedirectToAction(nameof(LabTechnicians));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to create technician.";
+                TempData["StatusMessage"] = $"Unable to create technician: {ex.Message}";
                 return RedirectToAction(nameof(LabTechnicians));
             }
         }
@@ -927,15 +918,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [HttpGet]
         public IActionResult Orders()
         {
-            // 1. Get all orders, sorted with the newest at the top
             var orders = _labManagerService.GetOrders().OrderByDescending(o => o.OrderDate).ToList();
-
-            // 2. Data for our Smart Alerts
-            var consumables = _labManagerService.GetConsumables();
             var suppliers = _labManagerService.GetSuppliers();
 
-            // Check for low stock (Quantity <= Reorder Level)
-            ViewBag.LowStockItems = consumables.Where(c => c.QuantityOnHand <= c.ReorderLevel).ToList();
+            // Same 10% rule as GetReorderAlerts
+            ViewBag.LowStockItems = _labManagerService.GetReorderAlerts().ToList();
 
             // Pass suppliers as a dictionary for easy name lookups
             ViewBag.SupplierDict = suppliers.ToDictionary(s => s.Id, s => s.SupplierName);
@@ -1034,10 +1021,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             try
             {
-                // This triggers the automation we wrote in Step 1
                 _labManagerService.ReceiveOrder(id);
-
-                TempData["StatusMessage"] = "Order marked as received. Inventory quantities have been updated automatically!";
+                TempData["StatusMessage"] = "Order marked complete. Inventory quantities have been updated automatically.";
                 return RedirectToAction(nameof(Orders));
             }
             catch (Exception ex)
@@ -1046,6 +1031,26 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return RedirectToAction(nameof(Orders));
             }
         }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult ReceiveOrderItem(int id, int itemId)
+        {
+            try
+            {
+                if (_labManagerService.ReceiveOrderItem(id, itemId))
+                    TempData["StatusMessage"] = "Item marked received and stock updated.";
+                else
+                    TempData["StatusMessage"] = "Could not receive that item.";
+                return RedirectToAction(nameof(OrderDetails), new { id });
+            }
+            catch (Exception ex)
+            {
+                TempData["StatusMessage"] = $"Failed to receive item: {ex.Message}";
+                return RedirectToAction(nameof(OrderDetails), new { id });
+            }
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult CancelOrder(int id, string cancellationReason)
@@ -1106,7 +1111,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult ExportReportPdf(DateTime startDate, DateTime endDate)
         {
             var pdf = _labManagerService.GenerateReportPdf(startDate, endDate);
-            return File(System.Text.Encoding.UTF8.GetBytes(pdf), "application/pdf", $"lab-manager-report-{startDate:yyyyMMdd}-{endDate:yyyyMMdd}.pdf");
+            return File(pdf, "application/pdf", $"lab-manager-report-{startDate:yyyyMMdd}-{endDate:yyyyMMdd}.pdf");
         }
 
         public IActionResult Profile()

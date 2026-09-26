@@ -1,6 +1,4 @@
-﻿using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Options;
-using NMB_HlabSystem_Backend_.Services;
+﻿using Microsoft.Extensions.Options;
 using System.Net;
 using System.Net.Mail;
 
@@ -26,8 +24,22 @@ namespace NMB_HlabSystem_Backend_.Services
             _settings = settings.Value;
         }
 
-        public async Task SendAsync(string toEmail, string subject, string htmlBody)
+        public Task SendAsync(string toEmail, string subject, string htmlBody)
+            => SendAsync(toEmail, subject, htmlBody, null, null);
+
+        public async Task SendAsync(
+            string toEmail,
+            string subject,
+            string htmlBody,
+            string? attachmentName,
+            byte[]? attachmentBytes)
         {
+            if (string.IsNullOrWhiteSpace(_settings.Host) || string.IsNullOrWhiteSpace(_settings.FromEmail))
+            {
+                // Dev / misconfigured SMTP: do not crash the request path.
+                return;
+            }
+
             using var client = new SmtpClient(_settings.Host, _settings.Port)
             {
                 Credentials = new NetworkCredential(_settings.Username, _settings.Password),
@@ -42,6 +54,13 @@ namespace NMB_HlabSystem_Backend_.Services
                 IsBodyHtml = true
             };
             message.To.Add(toEmail);
+
+            if (attachmentBytes is { Length: > 0 } && !string.IsNullOrWhiteSpace(attachmentName))
+            {
+                message.Attachments.Add(new Attachment(
+                    new MemoryStream(attachmentBytes),
+                    attachmentName));
+            }
 
             await client.SendMailAsync(message);
         }

@@ -11,8 +11,6 @@ using NMB_HlabSystem_Backend_.ViewModels;
 
 namespace NMB_HlabSystem_Backend_.Controllers
 {
-    // Every role controller (Admin/Doctor/LabTechnician/LabManager/Patient)
-    // inherits this instead of re-implementing Profile/UpdateProfile/UpdatePassword.
     [Authorize]
     public abstract class BaseProfileController : Controller
     {
@@ -25,8 +23,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             PasswordHasher = new PasswordHasher<User>();
         }
 
-
-        // Each derived controller points this at its own layout
         protected abstract string LayoutPath { get; }
 
 
@@ -50,12 +46,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.Surname = user.Surname;
             ViewBag.Phone = user.Phone;
             ViewBag.Email = user.Email;
+            ViewBag.Username = user.Username;
             ViewBag.Role = user.Role.ToString();
 
 
             return View("~/Views/Shared/Profile.cshtml");
         }
-
 
 
 
@@ -97,10 +93,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
 
 
+            var newEmail = model.Email.Trim();
+            var newUsername = string.IsNullOrWhiteSpace(model.Username)
+                ? newEmail
+                : model.Username.Trim();
+
             bool emailChanged =
                 !string.Equals(
                     user.Email,
-                    model.Email,
+                    newEmail,
+                    StringComparison.OrdinalIgnoreCase);
+
+            // Email = username policy: changing email also updates username.
+            if (emailChanged)
+                newUsername = newEmail;
+
+            bool usernameChanged =
+                !string.Equals(
+                    user.Username,
+                    newUsername,
                     StringComparison.OrdinalIgnoreCase);
 
 
@@ -109,7 +120,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 bool emailTaken = await Db.Users.AnyAsync(u =>
                     u.Id != user.Id &&
-                    u.Email.ToLower() == model.Email.ToLower());
+                    (u.Email.ToLower() == newEmail.ToLower()
+                     || u.Username.ToLower() == newEmail.ToLower()));
 
 
                 if (emailTaken)
@@ -121,13 +133,30 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 }
             }
 
+            if (usernameChanged)
+            {
+                bool usernameTaken = await Db.Users.AnyAsync(u =>
+                    u.Id != user.Id &&
+                    (u.Username.ToLower() == newUsername.ToLower()
+                     || u.Email.ToLower() == newUsername.ToLower()));
+
+                if (usernameTaken)
+                {
+                    TempData["ProfileError"] =
+                        "That username is already in use by another account.";
+
+                    return RedirectToAction(nameof(Profile));
+                }
+            }
+
 
 
 
             user.FirstName = model.FirstName.Trim();
             user.Surname = model.Surname.Trim();
             user.Phone = model.Phone.Trim();
-            user.Email = model.Email.Trim();
+            user.Email = newEmail;
+            user.Username = newUsername;
 
 
 
@@ -265,7 +294,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     RedirectToAction(nameof(Profile))
             };
         }
-
 
 
 

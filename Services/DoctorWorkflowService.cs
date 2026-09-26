@@ -145,7 +145,11 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             if (parts.Length >= 2) _doctorUser!.Surname = parts[1];
             else if (parts.Length == 1) _doctorUser!.Surname = _doctorUser.Surname;
         }
-        if (!string.IsNullOrWhiteSpace(email)) _doctorUser!.Email = email.Trim();
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            _doctorUser!.Email = email.Trim();
+            _doctorUser.Username = _doctorUser.Email;
+        }
         if (phone != null) _doctorUser!.Phone = phone.Trim();
         if (practice != null) _doctorProfile!.Department = practice.Trim();
         if (city != null) _doctorProfile!.City = city.Trim();
@@ -272,13 +276,15 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         if (patientIds.Count == 0)
             return Enumerable.Empty<DocPatient>();
 
-        return _db.Users.AsNoTracking()
+        var users = _db.Users.AsNoTracking()
             .Include(u => u.PatientProfile)
             .Where(u => patientIds.Contains(u.Id) && u.Role == UserRole.Patient && u.IsActive)
             .OrderBy(u => u.Surname)
             .ThenBy(u => u.FirstName)
-            .AsEnumerable()
-            .Select(u => MapPatient(u)!)
+            .ToList();
+
+        return users
+            .Select(MapPatient)
             .Where(p => p != null)!;
     }
 
@@ -288,7 +294,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         if (q.Length == 0) return Enumerable.Empty<DocPatient>();
 
         var lower = q.ToLowerInvariant();
-        return _db.Users.AsNoTracking()
+        var users = _db.Users.AsNoTracking()
             .Include(u => u.PatientProfile)
             .Where(u => u.Role == UserRole.Patient && u.IsActive &&
                         (u.SAIdNumber.StartsWith(q) ||
@@ -298,8 +304,10 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .OrderBy(u => u.Surname)
             .ThenBy(u => u.FirstName)
             .Take(take)
-            .AsEnumerable()
-            .Select(u => MapPatient(u)!)
+            .ToList();
+
+        return users
+            .Select(MapPatient)
             .Where(p => p != null)!;
     }
 
@@ -351,7 +359,9 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
             entity = new User
             {
-                Username = DeriveUsername(patient.Email, patient.Name, patient.Surname),
+                Username = string.IsNullOrWhiteSpace(patient.Email)
+                    ? DeriveUsername(patient.Email, patient.Name, patient.Surname)
+                    : patient.Email.Trim(),
                 FirstName = patient.Name?.Trim() ?? "",
                 Surname = patient.Surname?.Trim() ?? "",
                 SAIdNumber = patient.SaIdNumber?.Trim() ?? "",
@@ -365,8 +375,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                 CreatedAt = DateTime.UtcNow,
                 PatientProfile = new PatientProfile
                 {
-                    EmergencyContactName = "Pending",
-                    EmergencyContactPhone = patient.Cellphone?.Trim() ?? "0000000000"
+                    EmergencyContactName = "",
+                    EmergencyContactPhone = patient.Cellphone?.Trim() ?? ""
                 }
             };
             entity.PasswordHash = _hasher.HashPassword(entity, tempPassword);
@@ -386,7 +396,17 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             entity.SAIdNumber = patient.SaIdNumber?.Trim() ?? "";
             entity.DateOfBirth = patient.DateOfBirth;
             entity.Phone = patient.Cellphone?.Trim() ?? "";
-            entity.Email = patient.Email?.Trim() ?? "";
+            var newEmail = patient.Email?.Trim() ?? "";
+            if (!string.IsNullOrWhiteSpace(newEmail)
+                && !string.Equals(entity.Email, newEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                entity.Email = newEmail;
+                entity.Username = newEmail;
+            }
+            else if (!string.IsNullOrWhiteSpace(newEmail))
+            {
+                entity.Email = newEmail;
+            }
         }
 
         _db.SaveChanges();
@@ -821,6 +841,18 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         EnsureCareAssignment(entity.DoctorUserId, entity.PatientUserId);
 
+        var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == entity.PatientUserId);
+        if (patient != null && _email != null)
+        {
+            _ = _email.SendAsync(
+                patient.Email,
+                $"Test request {entity.RequestNumber} submitted",
+                $"<p>Hello {patient.FirstName},</p>" +
+                $"<p>Dr. {_doctorUser?.Surname} has submitted laboratory test request " +
+                $"<b>{entity.RequestNumber}</b> on {entity.RequestDate:dd MMM yyyy}.</p>" +
+                "<p>You can track its status in the patient portal.</p>");
+        }
+
         var saved = LoadRequestQuery().First(x => x.TestRequestId == entity.TestRequestId);
         return MapRequest(saved);
     }
@@ -920,6 +952,11 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         if (!DocRequestStatus.CanRelease(currentStatus))
             return RequestOfForDoctor(entity.TestRequestId);
 
+        // Do not release to the patient until every line has been peer-verified.
+        if (entity.RequestItems.Count == 0
+            || entity.RequestItems.Any(i => i.ProgressStatusId != StatusMapper.ProgressVerified))
+            return RequestOfForDoctor(entity.TestRequestId);
+
         var now = DateTime.Now;
         var mode = dto.ReleaseMode == "appointment" ? "appointment" : "results";
         var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
@@ -930,15 +967,15 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         entity.ReleaseNote = note;
         entity.UpdatedAt = now;
 
-        // Ensure PatientTestResult rows are published (Lab Tech may already have done this on verify).
+        // Publish PatientTestResult rows for this request's patient + test names.
         foreach (var item in entity.RequestItems)
         {
             var testName = item.TestType?.TestName ?? "Lab result";
             var category = item.TestType?.Category?.CategoryName ?? "General";
-            var published = _db.PatientTestResults.FirstOrDefault(p =>
-                p.PatientUserId == entity.PatientUserId
-                && p.Name == testName
-                && p.ResultDateUtc.Date == DateTime.UtcNow.Date);
+            var published = _db.PatientTestResults
+                .Where(p => p.PatientUserId == entity.PatientUserId && p.Name == testName)
+                .OrderByDescending(p => p.ResultDateUtc)
+                .FirstOrDefault();
 
             if (published == null)
             {
@@ -973,6 +1010,24 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         });
 
         _db.SaveChanges();
+
+        var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == entity.PatientUserId);
+        if (patient != null && _email != null)
+        {
+            var body = mode == "appointment"
+                ? $"<p>Hello {patient.FirstName},</p><p>Your doctor has asked you to book an appointment to discuss your laboratory results for request <b>{entity.RequestNumber}</b>.</p>"
+                  + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note: {System.Net.WebUtility.HtmlEncode(note)}</p>")
+                : $"<p>Hello {patient.FirstName},</p><p>Your laboratory results for request <b>{entity.RequestNumber}</b> are now available in the patient portal.</p>"
+                  + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note from your doctor: {System.Net.WebUtility.HtmlEncode(note)}</p>");
+
+            _ = _email.SendAsync(
+                patient.Email,
+                mode == "appointment"
+                    ? $"Appointment requested — {entity.RequestNumber}"
+                    : $"Results available — {entity.RequestNumber}",
+                body);
+        }
+
         return RequestOfForDoctor(entity.TestRequestId);
     }
 

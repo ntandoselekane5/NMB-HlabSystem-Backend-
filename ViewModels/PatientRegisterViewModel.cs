@@ -1,6 +1,5 @@
 ﻿using NMB_HlabSystem_Backend_.Validation;
 using System.ComponentModel.DataAnnotations;
-using NMB_HlabSystem_Backend_.Validation;
 
 namespace NMB_HlabSystem_Backend_.ViewModels
 {
@@ -33,7 +32,8 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [PasswordComplexity]
         public string Password { get; set; } = string.Empty;
 
-        [Required, MaxLength(50)]
+        // Set from Email in AccountController.Register (email = username policy).
+        [MaxLength(50)]
         public string Username { get; set; } = string.Empty;
 
         [Required, MaxLength(150)]

@@ -8,6 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="NMB.HlabSystem.Tests\**" />
+    <Content Remove="NMB.HlabSystem.Tests\**" />
+    <EmbeddedResource Remove="NMB.HlabSystem.Tests\**" />
+    <None Remove="NMB.HlabSystem.Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
       <PrivateAssets>all</PrivateAssets>

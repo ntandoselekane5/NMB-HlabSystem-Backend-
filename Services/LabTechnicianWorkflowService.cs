@@ -10,11 +10,7 @@ using NMB_HlabSystem_Backend_.Models.LabWorkflow;
 
 namespace NMB_HlabSystem_Backend_.Services;
 
-/// <summary>
-/// EF-backed lab technician workflow. Maps <see cref="LabRequestItem"/> rows onto
-/// <see cref="StubTestRequest"/> / <see cref="StubTestResult"/> so existing views can stay on Stub* shapes.
-/// Request-level status lives only on <see cref="LabTestRequest.RequestStatusId"/>.
-/// </summary>
+/// <summary>Lab technician workflow over shared lab request tables.</summary>
 public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 {
     private readonly ApplicationDbContext _db;
@@ -35,6 +31,14 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
     public List<int> AssignedTestTypeIds(string? userExternalKey = null)
     {
         if (!int.TryParse(userExternalKey, out var id)) return new List<int>();
+
+        var fromAssignments = _db.LabTechnicianTestAssignments
+            .Where(a => a.LabTechnicianUserId == id && a.TestType.IsActive)
+            .Select(a => a.TestTypeId)
+            .Distinct()
+            .ToList();
+
+        if (fromAssignments.Count > 0) return fromAssignments;
 
         var fromNav = _db.TestTypes
             .Where(t => t.IsActive && t.Technicians.Any(tech => tech.UserId == id))
@@ -468,12 +472,12 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 Name = testName,
                 Category = category,
                 ResultDateUtc = DateTime.UtcNow,
-                IsPublished = true
+                IsPublished = false
             });
         }
         else
         {
-            published.IsPublished = true;
+            published.IsPublished = false;
             published.Category = category;
             published.ResultDateUtc = DateTime.UtcNow;
         }
@@ -1012,7 +1016,14 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
     {
         var req = item.TestRequest;
         var patientUser = req.PatientUser;
-        var sample = item.Sample;
+        var sample = item.Sample
+            ?? (item.SampleId.HasValue
+                ? req.Samples?.FirstOrDefault(s => s.SampleId == item.SampleId.Value)
+                : null)
+            ?? req.Samples?.FirstOrDefault(s =>
+                item.TestType?.SampleType == null ||
+                string.Equals(s.SampleTypeName, item.TestType.SampleType.Name, StringComparison.OrdinalIgnoreCase))
+            ?? req.Samples?.FirstOrDefault();
         var testType = item.TestType;
         var medical = GetPatientMedicalSnapshots(req.PatientUserId);
 
@@ -1032,7 +1043,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             PatientMedicationsSnapshot = medical.medications,
             PatientNumber = patientUser?.SAIdNumber ?? "",
             PatientAge = patientUser == null ? 0 : AgeFromDob(patientUser.DateOfBirth),
-            PatientGender = "",
+            PatientGender = GenderFromSaId(patientUser?.SAIdNumber),
             SampleBarcode = sample?.Barcode ?? "",
             SampleTypeName = sample?.SampleTypeName ?? testType?.SampleType?.Name ?? "",
             StorageLocation = sample?.StorageLocation ?? "",
@@ -1102,6 +1113,20 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             }
         }
 
+        // Prefer an orphaned sample already on the request (e.g. from demo seed).
+        var claimedIds = request.RequestItems
+            .Where(i => i.SampleId.HasValue && i.RequestItemId != item.RequestItemId)
+            .Select(i => i.SampleId!.Value)
+            .ToHashSet();
+        var orphan = request.Samples.FirstOrDefault(s => !claimedIds.Contains(s.SampleId));
+        if (orphan != null)
+        {
+            item.SampleId = orphan.SampleId;
+            item.Sample = orphan;
+            _db.SaveChanges();
+            return orphan;
+        }
+
         var testType = item.TestType ?? _db.TestTypes
             .Include(t => t.SampleType)
             .FirstOrDefault(t => t.Id == item.TestTypeId);
@@ -1109,7 +1134,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         var created = new LabSample
         {
             TestRequestId = request.TestRequestId,
-            SampleTypeName = testType?.SampleType?.Name ?? "Whole Blood"
+            SampleTypeName = testType?.SampleType?.Name ?? "Whole Blood",
+            TubeColour = testType?.SampleType?.TubeColour
         };
 
         _db.LabSamples.Add(created);
@@ -1118,6 +1144,14 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         item.Sample = created;
         request.Samples.Add(created);
         return created;
+    }
+
+    private static string GenderFromSaId(string? saId)
+    {
+        if (string.IsNullOrWhiteSpace(saId) || saId.Length < 7 || !char.IsDigit(saId[6]))
+            return "";
+        // SA ID digits 7–10 (1-based): sequence; 5000+ = male.
+        return saId[6] >= '5' ? "Male" : "Female";
     }
 
     private List<StubNotification> ListStubNotifications(string? userExternalKey, bool unreadOnly)

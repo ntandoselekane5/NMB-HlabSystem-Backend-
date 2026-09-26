@@ -1,4 +1,4 @@
-ï»¿@model NMB_HlabSystem_Backend_.ViewModels.TechnicianQueueViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.TechnicianQueueViewModel
 @{
     var isReceiveQueue = Model.QueueKey == "Receive";
 }
@@ -40,7 +40,7 @@ else
                             </div>
                             <div style="min-width:190px">
                                 <span class="tech-meta-label">Patient</span>
-                                <span class="tech-meta-value">@group.PatientName Â· @group.PatientAge yrs Â· @group.PatientGender</span>
+                                <span class="tech-meta-value">@group.PatientName · @group.PatientAge yrs · @group.PatientGender</span>
                             </div>
                             <div style="min-width:110px">
                                 <span class="tech-meta-label">Tests</span>
@@ -64,7 +64,7 @@ else
                             <div style="min-width:170px">
                                 <span class="tech-meta-label">Due</span>
                                 <span class="tech-meta-value @(group.IsOverdue ? "text-danger fw-bold" : "")">
-                                    @(group.EarliestDue?.ToString("ddd HH:mm") ?? "â€”") Â· @group.TimeRemainingDisplay
+                                    @(group.EarliestDue?.ToString("dd MMM HH:mm") ?? "—") · @group.TimeRemainingDisplay
                                 </span>
                             </div>
                             <div style="min-width:120px">
@@ -85,7 +85,7 @@ else
                     <div class="accordion-body">
                         <div class="row g-3 mb-3">
                             <div class="col-md-3">
-                                <span class="tech-meta-label">Patient no.</span>
+                                <span class="tech-meta-label">SA ID</span>
                                 <span class="tech-meta-value">@group.PatientNumber</span>
                             </div>
                             <div class="col-md-3">
@@ -150,7 +150,7 @@ else
                                             <td class="text-center" data-label="Bench time"><span>@test.TurnaroundDisplay</span></td>
                                             <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")" data-label="Due">
                                                 <div>
-                                                    <div>@(test.DueDate?.ToString("ddd HH:mm") ?? "â€”")</div>
+                                                    <div>@(test.DueDate?.ToString("dd MMM HH:mm") ?? "—")</div>
                                                     <div class="small">@test.TimeRemainingDisplay</div>
                                                 </div>
                                             </td>

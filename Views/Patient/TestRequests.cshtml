@@ -3,50 +3,9 @@
     ViewData["ActivePage"] = "TestRequests";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
 
-    // Prefer shared lab workflow / PatientTestResult data when present.
-    dynamic[] testRequests;
-    if (ViewBag.HasRealData == true && ViewBag.LabRequests != null)
-    {
-        testRequests = ((IEnumerable<dynamic>)ViewBag.LabRequests).ToArray();
-    }
-    else
-    {
-        testRequests = new dynamic[]
-        {
-            new {
-                Id = 1,
-                Date = new DateTime(2026, 1, 10),
-                TestName = "Full Blood Count",
-                Category = "Haematology",
-                Status = "Completed",
-                ResultId = 101
-            },
-            new {
-                Id = 2,
-                Date = new DateTime(2026, 2, 15),
-                TestName = "Glucose Test",
-                Category = "Chemical Pathology",
-                Status = "Completed",
-                ResultId = 102
-            },
-            new {
-                Id = 3,
-                Date = new DateTime(2026, 3, 2),
-                TestName = "Lipid Profile",
-                Category = "Biochemistry",
-                Status = "Pending",
-                ResultId = 0
-            },
-            new {
-                Id = 4,
-                Date = new DateTime(2026, 4, 5),
-                TestName = "Vitamin D Test",
-                Category = "Endocrinology",
-                Status = "Pending",
-                ResultId = 0
-            }
-        };
-    }
+    var testRequests = ViewBag.HasRealData == true && ViewBag.LabRequests != null
+        ? ((IEnumerable<dynamic>)ViewBag.LabRequests).ToArray()
+        : Array.Empty<dynamic>();
 
     var distinctTestNames = testRequests.Select(r => (string)r.TestName).Distinct().OrderBy(n => n).ToList();
 }
@@ -198,7 +157,8 @@
             <label for="statusFilter">Status</label>
             <select id="statusFilter">
                 <option value="">All statuses</option>
-                <option value="Completed">Completed</option>
+                <option value="Released">Released</option>
+                <option value="Awaiting release">Awaiting release</option>
                 <option value="Pending">Pending</option>
             </select>
         </div>
@@ -232,78 +192,50 @@
         </thead>
 
         <tbody>
-            @{
-                int i = 1;
-            }
-
-            @foreach (var r in testRequests)
+            @if (testRequests.Length == 0)
             {
-                bool isCompleted = r.Status == "Completed";
-                var statusClass = isCompleted ? "status-complete" : "status-pending";
-
-                <tr class="request-row"
-                    data-test="@r.TestName"
-                    data-category="@r.Category"
-                    data-status="@r.Status"
-                    data-date="@r.Date.ToString("yyyy-MM-dd")">
-
-                    <!-- NUMBER -->
-                    <td style="font-size:12px;color:var(--text-light);">
-                        @i
+                <tr>
+                    <td colspan="6">
+                        <div class="empty-state">No test requests yet. When your doctor orders lab work, it will appear here.</div>
                     </td>
-
-                    <!-- DATE -->
-                    <td style="font-size:13px;">
-                        @r.Date.ToString("dd MMM yyyy")
-                    </td>
-
-                    <!-- TEST -->
-                    <td style="font-size:13px;font-weight:500;">
-                        @r.TestName
-                    </td>
-
-                    <!-- CATEGORY -->
-                    <td style="font-size:13px;color:var(--text-mid);">
-                        @r.Category
-                    </td>
-
-                    <!-- STATUS -->
-                    <td>
-                        <span class="status-badge @statusClass">
-                            @r.Status
-                        </span>
-                    </td>
-
-                    <!-- ACTION -->
-                    <td>
-                        @if (isCompleted)
-                        {
-                            <a href="~/Patient/ViewResult/@r.ResultId"
-                               class="result-btn">
-
-                                <i class="bi bi-eye"></i>
-                                View Result
-
-                            </a>
-                        }
-                        else
-                        {
-                            <button type="button"
-                                    class="result-btn disabled"
-                                    disabled
-                                    aria-disabled="true"
-                                    title="Result not available yet">
-
-                                <i class="bi bi-eye-slash"></i>
-                                View Result
-
-                            </button>
-                        }
-                    </td>
-
                 </tr>
+            }
+            else
+            {
+                int i = 1;
+                foreach (var r in testRequests)
+                {
+                    bool canView = r.Status == "Released" && r.ResultId > 0;
+                    var statusClass = canView ? "status-complete" : "status-pending";
 
-                i++;
+                    <tr class="request-row"
+                        data-test="@r.TestName"
+                        data-category="@r.Category"
+                        data-status="@r.Status"
+                        data-date="@r.Date.ToString("yyyy-MM-dd")">
+                        <td style="font-size:12px;color:var(--text-light);">@i</td>
+                        <td style="font-size:13px;">@r.Date.ToString("dd MMM yyyy")</td>
+                        <td style="font-size:13px;font-weight:500;">@r.TestName</td>
+                        <td style="font-size:13px;color:var(--text-mid);">@r.Category</td>
+                        <td><span class="status-badge @statusClass">@r.Status</span></td>
+                        <td>
+                            @if (canView)
+                            {
+                                <a href="~/Patient/ViewResult/@r.ResultId" class="result-btn">
+                                    <i class="bi bi-eye"></i> View Result
+                                </a>
+                            }
+                            else
+                            {
+                                <button type="button" class="result-btn disabled" disabled aria-disabled="true"
+                                        title="Result not available yet">
+                                    <i class="bi bi-eye-slash"></i> View Result
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                    i++;
+                }
             }
         </tbody>
     </table>

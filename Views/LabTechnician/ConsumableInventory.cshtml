@@ -1,4 +1,4 @@
-﻿@model List<NMB_HlabSystem_Backend_.ViewModels.ConsumableInventoryViewModel>
+@model List<NMB_HlabSystem_Backend_.ViewModels.ConsumableInventoryViewModel>
 @{
     ViewData["Title"] = "Consumables";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -88,7 +88,7 @@ else if (low.Any())
                     <td>
                         @if (c.QuantityInStock == 0)
                         {
-                            <span class="badge bg-danger">Out of stock — tests blocked</span>
+                            <span class="badge bg-danger">Out of stock � tests blocked</span>
                         }
                         else if (c.IsLow)
                         {

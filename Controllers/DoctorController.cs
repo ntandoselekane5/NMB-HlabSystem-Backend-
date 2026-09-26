@@ -1,14 +1,3 @@
-// ============================================================
-//  DoctorController.cs  —  NMB_HLabSys (VIEWS)
-//  ------------------------------------------------------------
-//  Two kinds of endpoint live here:
-//    • Page actions      — full screens the doctor can bookmark.
-//    • Fragment actions  — partials + JSON envelopes consumed by
-//      doctor-ui.js so that ordinary actions happen in a modal
-//      without a page change.
-//  Every fragment action has a working full-page fallback, so the
-//  portal still functions with JavaScript disabled.
-// ============================================================
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using NMB_HlabSystem_Backend_.Doctor;
@@ -124,11 +113,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .ThenByDescending(r => r.UpdatedAt)
                 .ToList();
 
-            // The old ViewBag.CriticalAlerts calculation has intentionally
-            // been removed. The dashboard no longer renders the duplicate
-            // "Recent abnormal results" panel. The actual Alerts page still
-            // gets its data through Alerts() and AlertCards() below.
-
             var recent = mine
                 .OrderByDescending(r => r.UpdatedAt)
                 .Take(6)
@@ -171,21 +155,16 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return all.ToList();
         }
 
-        /// <summary>Add / edit patient form, rendered inside a modal.</summary>
+        /// <summary>Add-patient form only (doctors cannot edit an existing patient record).</summary>
         public IActionResult PatientForm(int? id)
         {
-            var patient = id.HasValue
-                ? _doctor.PatientOf(id.Value)
-                : null;
+            if (id.HasValue && id.Value > 0)
+            {
+                return BadRequest("Doctors cannot edit an existing patient's personal details. Open a new registration instead.");
+            }
 
-            if (patient != null && patient.PatientId <= 0)
-                patient = null;
-
-            ViewBag.IsNew = patient == null;
-
-            return PartialView(
-                "_PatientForm",
-                patient ?? new DocPatient());
+            ViewBag.IsNew = true;
+            return PartialView("_PatientForm", new DocPatient());
         }
 
         /// <summary>Read-only clinical summary + this patient's request history.</summary>
@@ -231,6 +210,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
             string[]? allergies,
             string[]? medications)
         {
+            // Doctors may register a new patient; they cannot change identity or clinical
+            // background on an existing record (patients update that from their portal).
+            if (patientId > 0)
+            {
+                return Envelope(
+                    false,
+                    "Doctors cannot change a patient's personal details after registration. The patient can update their own profile from the portal.");
+            }
+
             var errors = new Dictionary<string, string>();
 
             name = name?.Trim();
@@ -266,7 +254,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 errors["saIdNumber"] = "That SA ID number fails the official checksum check.";
             }
-            else if (_doctor.PatientSaIdInUse(saIdNumber!, patientId > 0 ? patientId : null))
+            else if (_doctor.PatientSaIdInUse(saIdNumber!, null))
             {
                 errors["saIdNumber"] =
                     "Another patient is already registered with this ID number.";
@@ -297,26 +285,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 errors["email"] = "Enter a valid e-mail address.";
             }
-            else if (_doctor.PatientEmailInUse(email!, patientId > 0 ? patientId : null))
+            else if (_doctor.PatientEmailInUse(email!, null))
             {
                 errors["email"] = "That e-mail address is already in use.";
-            }
-
-            var existing = patientId > 0
-                ? (_doctor.PatientOf(patientId) is { PatientId: > 0 } p ? p : null)
-                : null;
-
-            if (patientId > 0 && existing == null)
-            {
-                return Envelope(
-                    false,
-                    "That patient was not found.");
             }
 
             var conditionList = ParseCatalogueSelection(
                 conditions,
                 _doctor.ConditionNames,
-                existing?.Conditions,
+                null,
                 "conditions",
                 "Select at least one known medical condition, or None.",
                 errors);
@@ -324,7 +301,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var allergyList = ParseCatalogueSelection(
                 allergies,
                 _doctor.AllergyNames,
-                existing?.Allergies,
+                null,
                 "allergies",
                 "Select at least one allergy, or None.",
                 errors);
@@ -332,7 +309,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var medicationList = ParseCatalogueSelection(
                 medications,
                 _doctor.MedicationNames,
-                existing?.Medications,
+                null,
                 "medications",
                 "Select at least one current medication, or None.",
                 errors);
@@ -348,56 +325,33 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 });
             }
 
-            var isNew = patientId == 0;
-
-            var patient = isNew
-                ? new DocPatient { PatientId = 0 }
-                : existing!;
-
-            if (!isNew && !patient.CanOpenRecord)
+            var patient = new DocPatient
             {
-                return Envelope(
-                    false,
-                    $"{patient.FullName}'s file is {AccessStatus.Label(patient.ConsentStatus).ToLowerInvariant()}. You cannot update the record until access is active.");
-            }
-
-            patient.Name = name!;
-            patient.Surname = surname!;
-            patient.SaIdNumber = saIdNumber!;
-            patient.DateOfBirth = dateOfBirth!.Value;
-            patient.Cellphone = cellphone;
-            patient.Email = email!;
-            patient.Conditions = conditionList!;
-            patient.Allergies = allergyList!;
-            patient.Medications = medicationList!;
-
-            if (isNew)
-            {
-                // Registering a patient into this practice creates an active
-                // treating relationship so tests can be ordered immediately.
-                // Consent status still gates viewing past results for locked files.
-                patient.AssignedDoctorId = _doctor.CurrentDoctorId;
-                patient.TempPassword = GenerateTempPassword();
-                patient.MustChangePassword = true;
-                patient.ConsentStatus = AccessStatus.Active;
-            }
+                PatientId = 0,
+                Name = name!,
+                Surname = surname!,
+                SaIdNumber = saIdNumber!,
+                DateOfBirth = dateOfBirth!.Value,
+                Cellphone = cellphone,
+                Email = email!,
+                Conditions = conditionList!,
+                Allergies = allergyList!,
+                Medications = medicationList!,
+                AssignedDoctorId = _doctor.CurrentDoctorId,
+                TempPassword = GenerateTempPassword(),
+                MustChangePassword = true,
+                ConsentStatus = AccessStatus.Active
+            };
 
             patient = _doctor.SavePatient(patient);
 
-            var message = isNew
-                ? $"{patient.FullName} was added. Temporary password {patient.TempPassword} was e-mailed to {patient.Email} (their username). They must change it at first sign-in."
-                : $"{patient.FullName}'s record was updated.";
-
-            var onRecordPage = (Request.Headers["Referer"].ToString() ?? "")
-                .Contains("PatientDetail", StringComparison.OrdinalIgnoreCase);
-
             return Envelope(
                 true,
-                message,
+                $"{patient.FullName} was added. Temporary password {patient.TempPassword} was e-mailed to {patient.Email} (their username). They must change it at first sign-in.",
                 new
                 {
                     close = true,
-                    reload = onRecordPage,
+                    reload = false,
                     refresh = new[]
                     {
                         new
@@ -601,6 +555,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             return View();
         }
+
+        [HttpGet]
+        public IActionResult NewRequest(int? patientId) => RedirectToAction(nameof(CreateRequest), new { patientId });
 
         /// <summary>
         /// The request builder partial. Kept so existing modal URLs still resolve.

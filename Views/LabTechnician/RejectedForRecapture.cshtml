@@ -1,4 +1,4 @@
-ï»¿@model List<NMB_HlabSystem_Backend_.ViewModels.RejectionHistoryViewModel>
+@model List<NMB_HlabSystem_Backend_.ViewModels.RejectionHistoryViewModel>
 @{
     ViewData["Title"] = "Re-capture Queue";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -9,7 +9,7 @@
     <div>
         <h2 class="tech-page-title">Re-capture Queue</h2>
         <p class="tech-page-subtitle">
-            Results a peer sent back during verification. Expand a request to review the full history â€”
+            Results a peer sent back during verification. Expand a request to review the full history —
             the patient details and medication as they stood at capture, the original result, and the verifier's reasoning.
         </p>
     </div>
@@ -68,7 +68,7 @@ else
                             <div style="min-width:160px">
                                 <span class="tech-meta-label">Patient</span>
                                 <span class="tech-meta-value">@item.PatientName</span>
-                                <span class="tech-meta-sub">@item.Patient.Age yrs Â· @item.Patient.Gender</span>
+                                <span class="tech-meta-sub">@item.Patient.Age yrs · @item.Patient.Gender</span>
                             </div>
                             <div style="min-width:120px">
                                 <span class="tech-meta-label">Test</span>
@@ -97,7 +97,7 @@ else
                             <div style="min-width:120px">
                                 <span class="tech-meta-label">Due</span>
                                 <span class="tech-meta-value @(item.IsOverdue ? "text-danger fw-bold" : "")">
-                                    @(item.DueDate?.ToString("dd MMM HH:mm") ?? "â€”")
+                                    @(item.DueDate?.ToString("dd MMM HH:mm") ?? "—")
                                 </span>
                                 @if (item.IsOverdue)
                                 {

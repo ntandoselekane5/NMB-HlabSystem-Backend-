@@ -2,10 +2,7 @@
 
 namespace NMB_HlabSystem_Backend_.Services;
 
-/// <summary>
-/// Well-known lookup IDs matching Database/02_SeedData.sql, plus name↔id helpers
-/// that mirror <see cref="StubData"/> status helpers.
-/// </summary>
+/// <summary>Maps request/progress/result status names to the seeded lookup IDs.</summary>
 public static class StatusMapper
 {
     public const int RequestPending = 1;

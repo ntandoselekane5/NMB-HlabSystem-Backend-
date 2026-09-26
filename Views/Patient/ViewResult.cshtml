@@ -3,69 +3,36 @@
     ViewData["ActivePage"] = "TestRequests";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
 
-    // Prefer verified lab / published PatientTestResult when controller supplied it.
-    var realName = ViewBag.ResultName as string;
-    var realCategory = ViewBag.ResultCategory as string;
-    var realDate = ViewBag.ResultDate as DateTime?;
-    var realValue = ViewBag.ResultValue as string;
+    var hasReal = ViewBag.HasRealResult == true;
+    var testName = ViewBag.ResultName as string ?? "Lab result";
+    var category = ViewBag.ResultCategory as string ?? "";
+    var reported = ViewBag.ResultDate as DateTime? ?? DateTime.Now;
+    var value = ViewBag.ResultValue as string;
+    var notes = ViewBag.ResultNotes as string;
+    var unit = ViewBag.ResultUnit as string ?? "";
+    var low = ViewBag.ResultLow as decimal?;
+    var high = ViewBag.ResultHigh as decimal?;
+    var patientName = ViewBag.PatientName as string ?? User.Identity?.Name ?? "";
+    var patientId = ViewBag.PatientIdNumber as string ?? "";
+    var gender = ViewBag.PatientGender as string ?? "";
+    var age = ViewBag.PatientAge as int? ?? 0;
+    var dob = ViewBag.PatientDob as DateTime?;
+    var doctor = ViewBag.DoctorName as string ?? "";
+    var sampleType = ViewBag.SampleType as string ?? "";
+    var requestNumber = ViewBag.RequestNumber as string ?? "";
+    var verifiedBy = ViewBag.VerifiedBy as string ?? "Lab verification";
 
-    // =========================
-    // STATIC DUMMY DATA (fallback)
-    // =========================
-    var report = new
+    string? flag = null;
+    if (low.HasValue && high.HasValue && double.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var numeric))
     {
-        ReportNo = "LAB-2026-000124",
-        LabName = "NMB Laboratory Services",
-        LabSubtitle = "Nelson Mandela Bay Municipality",
-
-        PatientName = "Yash M. Patel",
-        PatientId = "P000555",
-        Gender = "Male",
-        Age = 21,
-        DateOfBirth = new DateTime(2005, 3, 12),
-        Doctor = "Dr. Hiren Shah",
-        Ward = "Internal Medicine",
-
-        SampleType = "Whole Blood",
-        Collected = new DateTime(2026, 4, 5, 9, 15, 0),
-        Received = new DateTime(2026, 4, 5, 9, 45, 0),
-        Reported = realDate ?? new DateTime(2026, 4, 5, 14, 30, 0),
-        LabSection = realCategory ?? "Haematology",
-
-        TestName = realName ?? "Full Blood Count",
-        Category = realCategory ?? "Haematology",
-        RequestId = ViewBag.ResultId ?? 12,
-
-        Verified = true,
-        VerifiedBy = "Lab verification",
-        VerifiedTitle = "Verified result",
-
-        GeneratedOn = realDate ?? new DateTime(2026, 4, 5, 14, 31, 0)
-    };
-
-    // Each result: Name, Result, Unit, RangeLow, RangeHigh, RangeText (for text ranges)
-    var results = new[]
-{
-    new { Name = "Haemoglobin (Hb)", Result = 13.8, Unit = "g/dL", Low = 12.0, High = 16.0 },
-    new { Name = "RBC Count", Result = 4.95, Unit = "x10¹²/L", Low = 4.2, High = 5.4 },
-    new { Name = "WBC Count", Result = 7.4, Unit = "x10⁹/L", Low = 4.0, High = 11.0 },
-    new { Name = "Platelet Count", Result = 255.0, Unit = "x10⁹/L", Low = 150.0, High = 450.0 },
-    new { Name = "Haematocrit (PCV)", Result = 42.1, Unit = "%", Low = 37.0, High = 47.0 },
-    new { Name = "MCV", Result = 88.0, Unit = "fL", Low = 80.0, High = 96.0 },
-    new { Name = "MCH", Result = 30.0, Unit = "pg", Low = 27.0, High = 33.0 },
-    new { Name = "MCHC", Result = 34.0, Unit = "g/dL", Low = 32.0, High = 36.0 },
-    new { Name = "RDW", Result = 13.4, Unit = "%", Low = 11.5, High = 14.5 }
-};
-
-    // Helper flags for each result row
-    Func<double, double, double, string> getStatus = (val, low, high) =>
-        val < low ? "LOW" : (val > high ? "HIGH" : "NORMAL");
-
-    var anyAbnormal = results.Any(r => getStatus(r.Result, r.Low, r.High) != "NORMAL");
+        if ((decimal)numeric < low) flag = "LOW";
+        else if ((decimal)numeric > high) flag = "HIGH";
+        else flag = "NORMAL";
+    }
 }
 
 <style>
-
     .report-container {
         background: #fff;
         border: 1px solid #e6e6e6;
@@ -74,8 +41,6 @@
         max-width: 950px;
         margin: auto;
     }
-
-    /* ===== TOP ACTION BAR ===== */
     .action-bar {
         display: flex;
         justify-content: flex-end;
@@ -83,7 +48,6 @@
         max-width: 950px;
         margin: 0 auto 12px auto;
     }
-
     .action-btn {
         border: 1px solid #d8dce0;
         background: #fff;
@@ -93,445 +57,171 @@
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
-        display: flex;
+        text-decoration: none;
+        display: inline-flex;
         align-items: center;
         gap: 6px;
     }
-
-        .action-btn:hover {
-            background: #f4f6f8;
-        }
-
-        .action-btn.primary {
-            background: #155724;
-            color: #fff;
-            border-color: #155724;
-        }
-
-            .action-btn.primary:hover {
-                background: #0f421b;
-            }
-
-    /* ===== HEADER ===== */
     .report-header {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
-        border-bottom: 2px solid #eee;
-        padding-bottom: 15px;
+        gap: 16px;
+        border-bottom: 2px solid #7a3030;
+        padding-bottom: 16px;
         margin-bottom: 20px;
     }
-
-    .hospital-title {
-        font-size: 19px;
-        font-weight: 700;
-        letter-spacing: 0.3px;
-    }
-
-    .hospital-subtitle {
-        font-size: 12px;
-        color: #666;
-        margin-top: 2px;
-    }
-
-    .report-type {
-        font-size: 13px;
-        color: #444;
-        font-weight: 600;
-        margin-top: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
-
-    .header-right {
-        text-align: right;
-    }
-
-    .report-id {
-        font-size: 12px;
-        color: #555;
-        margin-bottom: 6px;
-    }
-
-        .report-id b {
-            color: #222;
-        }
-
-    .badge-status {
-        padding: 6px 12px;
-        border-radius: 20px;
-        font-size: 12px;
-        font-weight: 600;
-        display: inline-block;
-    }
-
-    .verified {
-        background: #d4edda;
-        color: #155724;
-    }
-
-    .pending {
-        background: #fff3cd;
-        color: #856404;
-    }
-
-    /* ===== INFO SECTIONS ===== */
+    .lab-name { font-family: 'DM Serif Display', serif; font-size: 22px; color: #7a3030; margin: 0; }
+    .lab-sub { font-size: 12px; color: #777; margin-top: 4px; }
     .section-title {
-        margin-top: 20px;
-        margin-bottom: 10px;
+        font-size: 13px;
         font-weight: 700;
-        font-size: 14px;
-        color: #222;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+        color: #7a3030;
+        margin: 22px 0 10px;
     }
-
     .info-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 12px;
-        margin-bottom: 10px;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
     }
-
     .box {
-        background: #f8f9fa;
-        padding: 12px;
-        border-radius: 10px;
-    }
-
-    .label {
-        font-size: 11px;
-        color: #777;
-    }
-
-    .value {
-        font-weight: 600;
-        font-size: 13px;
-        color: #222;
-    }
-
-    /* ===== RESULTS TABLE ===== */
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 10px;
-    }
-
-    th, td {
-        border-bottom: 1px solid #eee;
-        padding: 12px;
-        font-size: 13px;
-        text-align: left;
-    }
-
-    th {
-        background: #fafafa;
-    }
-
-    .normal {
-        color: green;
-        font-weight: 600;
-    }
-
-    .abnormal {
-        color: #c0392b;
-        font-weight: 700;
-    }
-
-    .flag-normal {
-        color: green;
-        font-weight: 600;
-    }
-
-    .flag-abnormal {
-        color: #c0392b;
-        font-weight: 700;
-    }
-
-    /* ===== INTERPRETATION ===== */
-    .interpretation-box {
-        margin-top: 10px;
-        padding: 14px 16px;
-        border-radius: 10px;
+        background: #faf8f6;
         border: 1px solid #eee;
-        background: #fafafa;
+        border-radius: 10px;
+        padding: 12px;
+    }
+    .box .label { font-size: 11px; color: #888; margin-bottom: 4px; }
+    .box .value { font-size: 14px; font-weight: 600; color: #222; }
+    table.report-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    table.report-table th, table.report-table td {
+        border-bottom: 1px solid #eee;
+        padding: 10px 8px;
+        text-align: left;
         font-size: 13px;
-        line-height: 1.7;
     }
-
-        .interpretation-box ul {
-            margin: 0 0 8px 18px;
-            padding: 0;
-        }
-
-    .interpretation-summary {
-        font-weight: 600;
-        margin-top: 6px;
+    table.report-table th { color: #7a3030; font-size: 12px; }
+    .flag-normal { color: #2e7d32; font-weight: 600; }
+    .flag-abnormal { color: #b71c1c; font-weight: 700; }
+    .abnormal { color: #b71c1c; font-weight: 700; }
+    .denied {
+        max-width: 640px;
+        margin: 40px auto;
+        text-align: center;
+        padding: 32px;
+        border: 1px solid #eee;
+        border-radius: 14px;
+        background: #fff;
     }
-
-    /* ===== FOOTER / SIGN-OFF ===== */
+    .denied h2 { font-family: 'DM Serif Display', serif; color: #7a3030; }
+    .notes { font-size: 13px; color: #555; margin-top: 8px; }
     .report-footer {
-        margin-top: 30px;
-        padding-top: 18px;
-        border-top: 1px solid #eee;
         display: flex;
         justify-content: space-between;
-        align-items: flex-end;
-    }
-
-    .signoff .name {
-        font-weight: 700;
-        font-size: 14px;
-        margin-bottom: 2px;
-    }
-
-    .signoff .title {
+        margin-top: 28px;
+        padding-top: 16px;
+        border-top: 1px solid #eee;
         font-size: 12px;
-        color: #666;
+        color: #777;
     }
-
-    .signoff .verified-note {
-        font-size: 11px;
-        color: #155724;
-        margin-top: 4px;
-    }
-
-    .footer-meta {
-        text-align: right;
-        font-size: 11px;
-        color: #888;
-    }
-
-    @@media print {
-        .action-bar {
-            display: none !important;
-        }
-
-        body {
-            background: #fff !important;
-        }
-
-        .report-container {
-            border: none;
-            padding: 0;
-        }
-    }
-
 </style>
 
-<!-- BACK BUTTON -->
-<a href="~/Patient/TestRequests"
-   class="btn btn-light"
-   style="margin-bottom:15px;">
-
-    <i class="bi bi-arrow-left"></i>
-    Back to Results
-
-</a>
-
-<!-- ACTION BUTTONS -->
-<div class="action-bar">
-    <button class="action-btn" onclick="window.print()">
-        <i class="bi bi-printer"></i> Print Report
-    </button>
-    <button class="action-btn primary" onclick="window.print()">
-        <i class="bi bi-download"></i> Download PDF
-    </button>
-    <button class="action-btn" onclick="navigator.share ? navigator.share({ title: 'Lab Report', url: window.location.href }) : alert('Copy this link to share: ' + window.location.href)">
-        <i class="bi bi-share"></i> Share
-    </button>
-</div>
-
-<div class="report-container">
-
-    <!-- HEADER -->
-    <div class="report-header">
-
-        <div>
-            <div class="hospital-title">@report.LabName.ToUpper()</div>
-            <div class="hospital-subtitle">@report.LabSubtitle</div>
-            <div class="report-type">Laboratory Test Report</div>
-        </div>
-
-        <div class="header-right">
-            <div class="report-id">Report No: <b>@report.ReportNo</b></div>
-            <div class="report-id">Generated: <b>@report.GeneratedOn.ToString("dd MMM yyyy HH:mm")</b></div>
-            @if (report.Verified)
-            {
-                <span class="badge-status verified">&#10003; VERIFIED</span>
-            }
-            else
-            {
-                <span class="badge-status pending">PENDING</span>
-            }
-        </div>
-
+@if (!hasReal)
+{
+    <div class="denied">
+        <h2>Result not available</h2>
+        <p>This result is not available on your portal yet. It may still be in the lab, or your doctor has not released it.</p>
+        <a class="action-btn" href="~/Patient/TestRequests">Back to test requests</a>
+    </div>
+}
+else
+{
+    <div class="action-bar">
+        <a class="action-btn" href="~/Patient/TestRequests"><i class="bi bi-arrow-left"></i> Back</a>
+        <button type="button" class="action-btn" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
     </div>
 
-    <!-- PATIENT INFO -->
-    <div class="section-title">Patient Information</div>
-    <div class="info-grid">
-
-        <div class="box">
-            <div class="label">Patient Name</div>
-            <div class="value">@report.PatientName</div>
+    <div class="report-container">
+        <div class="report-header">
+            <div>
+                <h1 class="lab-name">NMB Laboratory Services</h1>
+                <div class="lab-sub">Nelson Mandela Bay Municipality</div>
+            </div>
+            <div style="text-align:right;font-size:12px;color:#666;">
+                @(string.IsNullOrEmpty(requestNumber) ? $"Result #{ViewBag.ResultId}" : requestNumber)<br />
+                Reported @reported.ToString("dd MMM yyyy HH:mm")
+            </div>
         </div>
 
-        <div class="box">
-            <div class="label">Patient ID</div>
-            <div class="value">@report.PatientId</div>
+        <div class="section-title">Patient</div>
+        <div class="info-grid">
+            <div class="box"><div class="label">Name</div><div class="value">@patientName</div></div>
+            <div class="box"><div class="label">SA ID</div><div class="value">@patientId</div></div>
+            <div class="box"><div class="label">Age / Sex</div><div class="value">@(age > 0 ? $"{age} yrs" : "—")@(string.IsNullOrEmpty(gender) ? "" : $" · {gender}")</div></div>
+            <div class="box"><div class="label">Date of birth</div><div class="value">@(dob?.ToString("dd MMM yyyy") ?? "—")</div></div>
+            <div class="box"><div class="label">Requesting doctor</div><div class="value">@(string.IsNullOrEmpty(doctor) ? "—" : doctor)</div></div>
+            <div class="box"><div class="label">Section</div><div class="value">@(string.IsNullOrEmpty(category) ? "—" : category)</div></div>
         </div>
 
-        <div class="box">
-            <div class="label">Gender</div>
-            <div class="value">@report.Gender</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Age</div>
-            <div class="value">@report.Age years</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Date of Birth</div>
-            <div class="value">@report.DateOfBirth.ToString("dd MMM yyyy")</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Referring Doctor</div>
-            <div class="value">@report.Doctor</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Ward / Clinic</div>
-            <div class="value">@report.Ward</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Request ID</div>
-            <div class="value">#@report.RequestId</div>
-        </div>
-
-    </div>
-
-    <!-- SAMPLE INFO -->
-    <div class="section-title">Specimen Information</div>
-    <div class="info-grid">
-
-        <div class="box">
-            <div class="label">Sample Type</div>
-            <div class="value">@report.SampleType</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Collected</div>
-            <div class="value">@report.Collected.ToString("dd MMM yyyy HH:mm")</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Received</div>
-            <div class="value">@report.Received.ToString("dd MMM yyyy HH:mm")</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Reported</div>
-            <div class="value">@report.Reported.ToString("dd MMM yyyy HH:mm")</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Laboratory Section</div>
-            <div class="value">@report.LabSection</div>
-        </div>
-
-        <div class="box">
-            <div class="label">Test Name</div>
-            <div class="value">@report.TestName</div>
-        </div>
-
-    </div>
-
-    <!-- RESULT TABLE -->
-    <div class="section-title">Laboratory Results &ndash; @report.TestName</div>
-
-    <table>
-        <thead>
-            <tr>
-                <th>Test</th>
-                <th>Result</th>
-                <th>Unit</th>
-                <th>Reference Range</th>
-                <th>Flag</th>
-            </tr>
-        </thead>
-
-        <tbody>
-            @foreach (var r in results)
-            {
-                var flag = getStatus(r.Result, r.Low, r.High);
+        <div class="section-title">Result — @testName</div>
+        <table class="report-table">
+            <thead>
                 <tr>
-                    <td>@r.Name</td>
-                    <td class="@(flag == "NORMAL" ? "" : "abnormal")">@r.Result</td>
-                    <td>@r.Unit</td>
-                    <td>@r.Low &ndash; @r.High</td>
+                    <th>Test</th>
+                    <th>Result</th>
+                    <th>Unit</th>
+                    <th>Reference range</th>
+                    <th>Flag</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>@testName</td>
+                    <td class="@(flag is "LOW" or "HIGH" ? "abnormal" : "")">@(string.IsNullOrWhiteSpace(value) ? "See notes" : value)</td>
+                    <td>@(string.IsNullOrEmpty(unit) ? "—" : unit)</td>
                     <td>
-                        @if (flag == "NORMAL")
+                        @if (low.HasValue && high.HasValue)
                         {
-                            <span class="flag-normal">&#10003; Normal</span>
+                            @($"{low:0.##} – {high:0.##}")
                         }
                         else
                         {
+                            <text>—</text>
+                        }
+                    </td>
+                    <td>
+                        @if (flag == "NORMAL")
+                        {
+                            <span class="flag-normal">✓ Normal</span>
+                        }
+                        else if (flag != null)
+                        {
                             <span class="flag-abnormal">@flag</span>
+                        }
+                        else
+                        {
+                            <span>—</span>
                         }
                     </td>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </tbody>
+        </table>
 
-    <!-- INTERPRETATION -->
-    <div class="section-title">Clinical Interpretation</div>
+        @if (!string.IsNullOrWhiteSpace(notes))
+        {
+            <p class="notes"><strong>Notes:</strong> @notes</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(sampleType))
+        {
+            <p class="notes"><strong>Sample:</strong> @sampleType</p>
+        }
 
-    <div class="interpretation-box">
-        <ul>
-            @foreach (var r in results)
-            {
-                var flag = getStatus(r.Result, r.Low, r.High);
-                if (flag == "NORMAL")
-                {
-                    <li class="normal">@r.Name is within normal limits.</li>
-                }
-                else
-                {
-                    <li class="abnormal">@r.Name is @flag.ToLower() (@r.Result @r.Unit); reference @r.Low &ndash; @r.High @r.Unit.</li>
-                }
-            }
-        </ul>
-
-        <div class="interpretation-summary @(anyAbnormal ? "abnormal" : "normal")">
-            @if (anyAbnormal)
-            {
-                <span>Overall findings show one or more parameters outside the reference range. Clinical correlation is recommended.</span>
-            }
-            else
-            {
-                <span>Overall findings are consistent with a normal Full Blood Count.</span>
-            }
+        <div class="report-footer">
+            <div>
+                <strong>@verifiedBy</strong><br />
+                Electronically verified
+            </div>
+            <div>Generated @DateTime.Now.ToString("dd MMM yyyy HH:mm")</div>
         </div>
     </div>
-
-    <!-- FOOTER / SIGN-OFF -->
-    <div class="report-footer">
-        <div class="signoff">
-            <div class="name">@report.VerifiedBy</div>
-            <div class="title">@report.VerifiedTitle</div>
-            @if (report.Verified)
-            {
-                <div class="verified-note">&#10003; Electronically verified</div>
-            }
-        </div>
-
-        <div class="footer-meta">
-            Generated: @report.GeneratedOn.ToString("dd MMM yyyy HH:mm")<br />
-            Page 1 of 1
-        </div>
-    </div>
-
-</div>
+}

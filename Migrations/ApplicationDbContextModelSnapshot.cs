@@ -380,6 +380,21 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("LabTechnicianProfiles");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabTechnicianTestAssignment", b =>
+                {
+                    b.Property<int>("LabTechnicianUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TestTypeId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LabTechnicianUserId", "TestTypeId");
+
+                    b.HasIndex("TestTypeId");
+
+                    b.ToTable("LabTechnicianTestAssignments");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRejectionLog", b =>
                 {
                     b.Property<int>("RejectionLogId")
@@ -1576,6 +1591,25 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabTechnicianTestAssignment", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabTechnicianProfile", "Technician")
+                        .WithMany("Assignments")
+                        .HasForeignKey("LabTechnicianUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
+                        .WithMany()
+                        .HasForeignKey("TestTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Technician");
+
+                    b.Navigation("TestType");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRejectionLog", b =>
                 {
                     b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestResult", "TestResult")
@@ -1904,6 +1938,11 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("SampleType");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabTechnicianProfile", b =>
+                {
+                    b.Navigation("Assignments");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestItem", b =>

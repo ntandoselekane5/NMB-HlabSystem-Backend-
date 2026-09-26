@@ -1,15 +1,9 @@
-﻿// ============================================================
-//  Stubdata.cs -- Lab technician DTO shapes + status name constants.
-//  Persistence is EF Core / AppDbContext (see Services + Database/).
-// ============================================================
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace NMB_HlabSystem_Backend_.Data
 {
-    // -- Lightweight stub models (no EF attributes needed) ----
-
     public class StubTestType
     {
         public int TestTypeId { get; set; }
@@ -167,18 +161,11 @@ namespace NMB_HlabSystem_Backend_.Data
         public DateTime RejectedAt { get; set; }
     }
 
-    public class StubTechnicianAssignment
-    {
-        public int AssignmentId { get; set; }
-        public string TechnicianUserId { get; set; } = "";
-        public int TestTypeId { get; set; }
-    }
-
     public class StubConsumable
     {
         public int ConsumableId { get; set; }
         public string ConsumableName { get; set; } = "";
-        public string Unit { get; set; } = "";  // e.g., "ml", "units", "boxes"
+        public string Unit { get; set; } = "";
         public int QuantityInStock { get; set; }
         public int MinimumThreshold { get; set; }
     }
