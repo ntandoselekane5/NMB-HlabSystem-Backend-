@@ -1,0 +1,670 @@
+@{
+    var uid = "rf" + Guid.NewGuid().ToString("N").Substring(0, 8);
+    var preset = ViewBag.PresetPatientId as int?;
+    var lockedPatient = preset is int pid
+        ? DoctorData.AssignedPatients().FirstOrDefault(p => p.PatientId == pid && p.CanOpenRecord)
+        : null;
+    var fromPatientsTab = lockedPatient != null;
+
+    var patients = DoctorData.AssignedPatients()
+        .Where(p => p.CanOpenRecord)
+        .OrderBy(p => p.Surname, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    var grouped = DoctorData.TestTypes
+        .GroupBy(t => t.CategoryId)
+        .OrderBy(g => g.Key == 1 ? 0 : 1)
+        .ThenBy(g => DoctorData.CategoryNameOf(g.Key))
+        .ToList();
+    const int defaultCategoryId = 1;
+
+    var flags = patients.ToDictionary(
+        p => p.PatientId.ToString(),
+        p => new
+        {
+            name = p.FullName,
+            age = p.Age,
+            email = p.Email,
+            saId = p.SaIdNumber,
+            surname = p.Surname,
+            givenName = p.Name,
+            allergies = p.Allergies,
+            conditions = p.Conditions,
+            medications = p.Medications,
+            blockedTests = DoctorData.RecentTestTypeIds(p.PatientId).ToList(),
+            suggestions = DoctorData.SuggestTests(p)
+        });
+
+    var initialBlocked = lockedPatient != null
+        ? DoctorData.RecentTestTypeIds(lockedPatient.PatientId)
+        : new HashSet<int>();
+    var initialSuggestions = lockedPatient != null
+        ? DoctorData.SuggestTests(lockedPatient)
+        : new List<string>();
+}
+
+<div id="@uid">
+
+    <form asp-controller="Doctor" asp-action="SubmitRequest" method="post" data-dc-ajax data-rf-form>
+        @Html.AntiForgeryToken()
+
+        <p class="form-section-title">Patient</p>
+
+        @if (fromPatientsTab)
+        {
+            <input type="hidden" name="patientId" value="@lockedPatient!.PatientId" data-rf-patient />
+            <div class="form-group">
+                <label for="@(uid)_patient_ro">Patient</label>
+                <input type="text" id="@(uid)_patient_ro" class="is-readonly"
+                       value="@lockedPatient.Surname, @lockedPatient.Name · @lockedPatient.SaIdNumber"
+                       readonly tabindex="-1" />
+                <span class="field-help">Selected from My Patients — patient cannot be changed on this request.</span>
+            </div>
+        }
+        else
+        {
+            <input type="hidden" name="patientId" value="" data-rf-patient required />
+            <div class="form-group">
+                <label for="@(uid)_patient_ro">Patient</label>
+                <input type="text" id="@(uid)_patient_ro" data-rf-patient-label class="is-readonly"
+                       value="" placeholder="Search by SA ID below to load a patient"
+                       readonly tabindex="-1" />
+            </div>
+
+            <div class="form-group">
+                <label for="@(uid)_said">Search by SA ID number <span class="req-star">*</span></label>
+                <div class="barcode-input-row rf-said-wrap">
+                    <input type="text" id="@(uid)_said" maxlength="13" inputmode="numeric" autocomplete="off"
+                           placeholder="Start typing the 13-digit SA ID…" data-rf-said data-dc-no-enter-submit="true"
+                           aria-autocomplete="list" aria-controls="@(uid)_said_results" />
+                    <button type="button" class="btn btn-outline" data-rf-said-search>Search</button>
+                </div>
+                <div id="@(uid)_said_results" class="rf-said-results" data-rf-said-results hidden role="listbox" aria-label="Matching patients"></div>
+                <span class="field-help" data-rf-said-help>Patients are registered under My Patients. Matches appear as you type.</span>
+            </div>
+        }
+
+        <div data-rf-flags hidden style="margin-bottom:16px"></div>
+
+        <p class="form-section-title">Request details</p>
+        <div class="form-row cols-2">
+            <div class="form-group">
+                <label for="@(uid)_date">Request date</label>
+                <input type="date" id="@(uid)_date" value="@DateTime.Today.ToString("yyyy-MM-dd")" readonly />
+            </div>
+            <div class="form-group">
+                <label>Priority</label>
+                <div class="radio-row">
+                    <label class="radio-card">
+                        <input type="radio" name="urgency" value="Routine" checked />
+                        <span class="radio-card__label">Routine</span>
+                    </label>
+                    <label class="radio-card">
+                        <input type="radio" name="urgency" value="Urgent" />
+                        <span class="radio-card__label">Urgent</span>
+                    </label>
+                    <label class="radio-card">
+                        <input type="radio" name="urgency" value="Stat" />
+                        <span class="radio-card__label">STAT</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="@(uid)_notes">Clinical notes <span class="label-hint">the technician reads this</span></label>
+            <textarea id="@(uid)_notes" name="clinicalNotes" rows="3"
+                      placeholder="Symptoms, duration, relevant history, what you are trying to rule out…"></textarea>
+        </div>
+
+        <div data-rf-suggestions class="info-strip" style="margin-bottom:14px" @(fromPatientsTab ? null : "hidden")>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+            <div data-rf-suggestions-body>
+                @if (fromPatientsTab)
+                {
+                    <strong>Suggested tests</strong>
+                    <ul class="rf-suggest-list">
+                        @foreach (var tip in initialSuggestions)
+                        {
+                            <li>@tip</li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <p class="form-section-title">Select test types</p>
+        <p class="field-help" style="margin-top:-6px" data-rf-blocked-help @(initialBlocked.Any() ? null : "hidden")>
+            Tests from this patient's last request are greyed out and cannot be selected again.
+        </p>
+
+        <div class="form-group">
+            <label for="@(uid)_cat">Filter by category</label>
+            <select id="@(uid)_cat" data-rf-category-select>
+                @foreach (var group in grouped)
+                {
+                    if (group.Key == defaultCategoryId)
+                    {
+                        <option value="@group.Key" selected>@DoctorData.CategoryNameOf(group.Key)</option>
+                    }
+                    else
+                    {
+                        <option value="@group.Key">@DoctorData.CategoryNameOf(group.Key)</option>
+                    }
+                }
+                <option value="all">All categories</option>
+            </select>
+        </div>
+
+        @foreach (var group in grouped)
+        {
+            <div data-rf-cat-group="@group.Key" @(group.Key == defaultCategoryId ? null : "hidden")>
+                <p class="form-section-title">@DoctorData.CategoryNameOf(group.Key)</p>
+                <div class="option-grid">
+                    @foreach (var t in group.OrderBy(t => t.TestName))
+                    {
+                        var isBlocked = initialBlocked.Contains(t.TestTypeId);
+                        <label class="option-card @(isBlocked ? "is-blocked" : "")" data-rf-test-cat="@group.Key">
+                            <input type="checkbox" value="@t.TestTypeId" data-rf-test
+                                   data-sample="@t.SampleType" data-tube="@t.TubeColour"
+                                   data-category="@group.Key"
+                                   @(isBlocked ? "disabled" : null) />
+                            <span class="option-card__body">
+                                <span class="option-card__name">@t.TestName</span>
+                                @if (isBlocked)
+                                {
+                                    <span class="option-card__hint">On last request</span>
+                                }
+                            </span>
+                        </label>
+                    }
+                </div>
+            </div>
+        }
+
+        <p class="form-section-title">Samples needed</p>
+        <div data-rf-checklist>
+            <div class="dc-empty dc-empty--sm">
+                <p style="margin-bottom:0">Select at least one test and the required tubes will be listed here.</p>
+            </div>
+        </div>
+
+        <p class="form-section-title">Sample barcodes</p>
+        <p class="field-help" style="margin-top:0">Enter one barcode for each unique tube type.</p>
+        <div data-rf-barcode-table>
+            <div class="dc-empty dc-empty--sm">
+                <p style="margin-bottom:0">Select test types above to see required sample tubes.</p>
+            </div>
+        </div>
+
+        <input type="hidden" name="testTypeIds" data-rf-tests-field />
+        <input type="hidden" name="barcodes" data-rf-barcodes-field />
+
+        <div class="dc-panel__foot">
+            <a class="btn btn-ghost" asp-action="Requests">Cancel</a>
+            <span class="spacer"></span>
+            <span class="dc-result-count" data-rf-summary></span>
+            <button type="submit" class="btn" data-rf-submit>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
+                Submit request
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+(function boot() {
+    var root = document.getElementById("@uid");
+    if (!root) return;
+    if (!window.DC || typeof DC.debounce !== "function") {
+        document.addEventListener("DOMContentLoaded", boot);
+        return;
+    }
+    if (root.dataset.rfReady === "1") return;
+    root.dataset.rfReady = "1";
+
+    var PATIENTS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(flags));
+    var CHECKLIST_URL = "@Url.Action("SampleChecklist", "Doctor")";
+    var FIND_URL = "@Url.Action("FindPatientBySaId", "Doctor")";
+    var PREV_URL = "@Url.Action("PreviousTests", "Doctor")";
+    var FROM_PATIENTS = @(fromPatientsTab ? "true" : "false");
+    var TUBE_LABEL = { Purple: "Purple", Blue: "Light Blue", Gold: "Gold / Yellow" };
+
+    var form    = root.querySelector("[data-rf-form]");
+    var summary = root.querySelector("[data-rf-summary]");
+    var patientField = root.querySelector("[data-rf-patient]");
+    var patientLabel = root.querySelector("[data-rf-patient-label]");
+    var flagBox = root.querySelector("[data-rf-flags]");
+    var suggestBox = root.querySelector("[data-rf-suggestions]");
+    var suggestBody = root.querySelector("[data-rf-suggestions-body]");
+    var blockedHelp = root.querySelector("[data-rf-blocked-help]");
+
+    function selectedTests() {
+        return Array.prototype.slice.call(root.querySelectorAll("[data-rf-test]:checked:not(:disabled)"));
+    }
+
+    function uniqueTubes() {
+        var map = {};
+        selectedTests().forEach(function (c) {
+            var key = c.dataset.tube;
+            if (!map[key]) {
+                map[key] = { sample: c.dataset.sample, tube: key, tests: [] };
+            }
+            var name = c.closest(".option-card").querySelector(".option-card__name").textContent.trim();
+            if (map[key].tests.indexOf(name) === -1) map[key].tests.push(name);
+        });
+        return Object.keys(map).map(function (k) { return map[k]; });
+    }
+
+    function barcodeValues() {
+        var values = [];
+        Array.prototype.forEach.call(root.querySelectorAll("[data-rf-tube-input]"), function (input) {
+            var val = input.value.trim().toUpperCase();
+            if (val) values.push(val);
+        });
+        return values;
+    }
+
+    function chipBlock(title, items, extraClass, svg) {
+        var tags = (items && items.length)
+            ? items.map(function (a) { return '<span class="tag' + (extraClass ? " " + extraClass : "") + '">' + DC.escapeHtml(a) + "</span>"; }).join("")
+            : '<span class="td-sm">None</span>';
+        return '<div class="clinical-flag' + (extraClass === "tag--danger" ? " clinical-flag--allergy" : "") + '">' +
+            svg +
+            '<div><span class="clinical-flag__label">' + title + " · " + (items ? items.length : 0) + '</span><div class="tag-list">' +
+            tags + "</div></div></div>";
+    }
+
+    function applyBlockedTests(blockedIds) {
+        var blocked = {};
+        (blockedIds || []).forEach(function (id) { blocked[String(id)] = true; });
+        Array.prototype.forEach.call(root.querySelectorAll("[data-rf-test]"), function (input) {
+            var card = input.closest(".option-card");
+            var isBlocked = !!blocked[String(input.value)];
+            input.disabled = isBlocked;
+            if (isBlocked) input.checked = false;
+            if (card) {
+                card.classList.toggle("is-blocked", isBlocked);
+                var hint = card.querySelector(".option-card__hint");
+                if (isBlocked) {
+                    if (!hint) {
+                        hint = document.createElement("span");
+                        hint.className = "option-card__hint";
+                        hint.textContent = "On last request";
+                        card.querySelector(".option-card__body").appendChild(hint);
+                    }
+                } else if (hint) {
+                    hint.remove();
+                }
+            }
+        });
+        if (blockedHelp) blockedHelp.hidden = !(blockedIds && blockedIds.length);
+    }
+
+    function renderSuggestions(tips) {
+        if (!suggestBox || !suggestBody) return;
+        if (!tips || !tips.length) {
+            suggestBox.hidden = true;
+            suggestBody.innerHTML = "";
+            return;
+        }
+        suggestBody.innerHTML =
+            "<strong>Suggested tests</strong><ul class=\"rf-suggest-list\">" +
+            tips.map(function (t) { return "<li>" + DC.escapeHtml(t) + "</li>"; }).join("") +
+            "</ul>";
+        suggestBox.hidden = false;
+    }
+
+    function renderFlags() {
+        var id = patientField.value;
+        var p = PATIENTS[id];
+        if (!p) {
+            flagBox.hidden = true;
+            flagBox.innerHTML = "";
+            if (!FROM_PATIENTS) {
+                applyBlockedTests([]);
+                renderSuggestions([]);
+            }
+            return;
+        }
+
+        var allergySvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>';
+        var conditionSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 10-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 000-7.8z"/></svg>';
+        var medSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+
+        flagBox.innerHTML =
+            '<div class="clinical-flags">' +
+                '<p class="form-section-title" style="margin-top:0">Patient medical data</p>' +
+                chipBlock("Allergies", p.allergies || [], "tag--danger", allergySvg) +
+                chipBlock("Conditions", p.conditions || [], "", conditionSvg) +
+                chipBlock("Medications", p.medications || [], "", medSvg) +
+                '<div><button type="button" class="btn btn-sm btn-outline" data-rf-prev-tests>View previous tests</button></div>' +
+            "</div>";
+        flagBox.hidden = false;
+
+        applyBlockedTests(p.blockedTests || []);
+        renderSuggestions(p.suggestions || []);
+        if (typeof refreshChecklist === "function") refreshChecklist();
+        if (typeof updateSummary === "function") updateSummary();
+    }
+
+    flagBox.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-rf-prev-tests]");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var id = patientField.value;
+        if (!id) { DC.toast("Choose a patient first.", "error"); return; }
+        var url = PREV_URL + (PREV_URL.indexOf("?") >= 0 ? "&" : "?") + "patientId=" + encodeURIComponent(id);
+        if (window.DC && DC.modal && typeof DC.modal.open === "function") {
+            DC.modal.open(url, {
+                title: "Previous tests",
+                eyebrow: (PATIENTS[id] && PATIENTS[id].name) || "Patient"
+            });
+        } else {
+            DC.toast("Could not open previous tests. Refresh the page and try again.", "error");
+        }
+    });
+
+    var saidInput = root.querySelector("[data-rf-said]");
+    if (saidInput) {
+        var saidResults = root.querySelector("[data-rf-said-results]");
+        var saidHelp = root.querySelector("[data-rf-said-help]");
+        var saidSeq = 0;
+
+        function clearPatientSelection() {
+            patientField.value = "";
+            if (patientLabel) patientLabel.value = "";
+            if (flagBox) {
+                flagBox.hidden = true;
+                flagBox.innerHTML = "";
+            }
+            renderSuggestions([]);
+            applyBlockedTests([]);
+        }
+
+        function adoptPatient(p, quiet) {
+            PATIENTS[String(p.id)] = {
+                name: p.name,
+                age: p.age,
+                email: p.email,
+                saId: p.saId,
+                surname: p.surname,
+                givenName: p.givenName,
+                allergies: p.allergies || [],
+                conditions: p.conditions || [],
+                medications: p.medications || [],
+                blockedTests: p.blockedTests || [],
+                suggestions: p.suggestions || []
+            };
+            patientField.value = String(p.id);
+            if (patientLabel) {
+                patientLabel.value = p.surname + ", " + p.givenName + " · " + p.saId;
+            }
+            saidInput.value = p.saId;
+            hideSaidResults();
+            renderFlags();
+            if (!quiet) DC.toast("Patient found: " + p.name, "ok");
+        }
+
+        function hideSaidResults() {
+            if (!saidResults) return;
+            saidResults.hidden = true;
+            saidResults.innerHTML = "";
+        }
+
+        function showSaidStatus(text, isError) {
+            if (!saidResults) return;
+            saidResults.innerHTML =
+                '<div class="rf-said-results__status' + (isError ? " is-error" : "") + '">' +
+                DC.escapeHtml(text) + "</div>";
+            saidResults.hidden = false;
+        }
+
+        function showSaidMatches(matches) {
+            if (!saidResults) return;
+            if (!matches || !matches.length) {
+                hideSaidResults();
+                return;
+            }
+            saidResults.innerHTML = matches.map(function (p) {
+                return '<button type="button" class="rf-said-results__item" role="option" data-rf-said-pick="' +
+                    DC.escapeHtml(String(p.id)) + '">' +
+                    '<span class="rf-said-results__name">' + DC.escapeHtml(p.name) + "</span>" +
+                    '<span class="rf-said-results__id mono">' + DC.escapeHtml(p.saId) + "</span>" +
+                    "</button>";
+            }).join("");
+            saidResults._matches = matches;
+            saidResults.hidden = false;
+        }
+
+        function searchById(opts) {
+            opts = opts || {};
+            var live = !!opts.live;
+            var saId = (saidInput.value || "").replace(/\D/g, "");
+            saidInput.value = saId;
+
+            if (!saId.length) {
+                hideSaidResults();
+                clearPatientSelection();
+                if (saidHelp) saidHelp.textContent = "Patients are registered under My Patients. Matches appear as you type.";
+                return;
+            }
+
+            // Editing away from a loaded patient clears the selection.
+            var current = PATIENTS[patientField.value];
+            if (current && current.saId && current.saId !== saId) {
+                clearPatientSelection();
+            }
+
+            if (saId.length < 3) {
+                hideSaidResults();
+                if (!live) DC.toast("Enter at least 3 digits to search.", "error");
+                return;
+            }
+
+            var seq = ++saidSeq;
+            if (live && saidResults && saId.length < 13) {
+                showSaidStatus("Searching…", false);
+            }
+
+            fetch(FIND_URL + "?saId=" + encodeURIComponent(saId), { headers: { "X-Requested-With": "XMLHttpRequest" } })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (seq !== saidSeq) return;
+
+                    if (data.partial) {
+                        if (data.ok && data.matches && data.matches.length) {
+                            // Single exact-prefix hit that fully matches typed digits → wait for more,
+                            // unless only one candidate remains and digits are unique enough.
+                            showSaidMatches(data.matches);
+                            if (saidHelp) {
+                                saidHelp.textContent = data.matches.length === 1
+                                    ? "1 match — click to select, or keep typing."
+                                    : data.matches.length + " matches — click one or keep typing.";
+                            }
+                        } else {
+                            showSaidStatus(data.message || "No matches yet.", true);
+                            if (saidHelp) saidHelp.textContent = "No patients on your list match those digits yet.";
+                        }
+                        return;
+                    }
+
+                    if (!data.ok) {
+                        hideSaidResults();
+                        clearPatientSelection();
+                        if (live) showSaidStatus(data.message || "Patient not found.", true);
+                        else DC.toast(data.message || "Patient not found.", "error");
+                        return;
+                    }
+
+                    adoptPatient(data.patient, live);
+                    if (saidHelp) saidHelp.textContent = "Patient loaded. You can change the ID to search again.";
+                })
+                .catch(function () {
+                    if (seq !== saidSeq) return;
+                    if (live) showSaidStatus("Could not search. Try again.", true);
+                    else DC.toast("Could not search by ID. Try again.", "error");
+                });
+        }
+
+        var liveSearch = DC.debounce(function () { searchById({ live: true }); }, 220);
+
+        saidInput.addEventListener("input", function () {
+            var digits = (saidInput.value || "").replace(/\D/g, "");
+            if (saidInput.value !== digits) saidInput.value = digits;
+            liveSearch();
+        });
+
+        if (saidResults) {
+            saidResults.addEventListener("click", function (e) {
+                var btn = e.target.closest("[data-rf-said-pick]");
+                if (!btn || !saidResults._matches) return;
+                var id = btn.getAttribute("data-rf-said-pick");
+                var match = saidResults._matches.filter(function (m) { return String(m.id) === String(id); })[0];
+                if (match) adoptPatient(match, false);
+            });
+        }
+
+        root.querySelector("[data-rf-said-search]").addEventListener("click", function () {
+            searchById({ live: false });
+        });
+        saidInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                searchById({ live: false });
+            }
+            if (e.key === "Escape") hideSaidResults();
+        });
+    }
+
+    var catSelect = root.querySelector("[data-rf-category-select]");
+
+    function applyCategory(val) {
+        if (val == null || val === "") {
+            val = catSelect ? catSelect.value : "@defaultCategoryId";
+        }
+        var showAll = String(val) === "all";
+        Array.prototype.forEach.call(root.querySelectorAll("[data-rf-cat-group]"), function (g) {
+            var groupId = g.getAttribute("data-rf-cat-group");
+            g.hidden = showAll ? false : (groupId !== String(val));
+        });
+    }
+
+    if (catSelect) {
+        catSelect.addEventListener("change", function () {
+            applyCategory(catSelect.value);
+        });
+        applyCategory(catSelect.value);
+    }
+
+    var checklist = root.querySelector("[data-rf-checklist]");
+    var barcodeTable = root.querySelector("[data-rf-barcode-table]");
+
+    function renderBarcodeTable() {
+        var tubes = uniqueTubes();
+        var previous = {};
+        Array.prototype.forEach.call(root.querySelectorAll("[data-rf-tube-input]"), function (input) {
+            previous[input.getAttribute("data-rf-tube-input")] = input.value;
+        });
+
+        if (!tubes.length) {
+            barcodeTable.innerHTML =
+                '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">Select test types above to see required sample tubes.</p></div>';
+            syncBarcodeField();
+            return;
+        }
+
+        var rows = tubes.map(function (t, i) {
+            var label = TUBE_LABEL[t.tube] || t.tube;
+            var existing = previous[t.tube] || "";
+            return "<tr>" +
+                "<td><span class=\"cell-stack\"><span class=\"primary\">" + DC.escapeHtml(t.sample) +
+                "</span><span class=\"secondary\">" + DC.escapeHtml(t.tests.join(", ")) + "</span></span></td>" +
+                "<td><span class=\"tube-dot tube-" + DC.escapeHtml(t.tube) + "\" aria-hidden=\"true\"></span> " +
+                DC.escapeHtml(label) + "</td>" +
+                "<td><input type=\"text\" name=\"TubeBarcodes[" + DC.escapeHtml(t.tube) + "]\" value=\"" +
+                DC.escapeHtml(existing) + "\" data-rf-tube-input=\"" + DC.escapeHtml(t.tube) +
+                "\" data-dc-no-enter-submit=\"true\" placeholder=\"e.g. BC-2026-" + String(i + 1).padStart(5, "0") +
+                "\" autocomplete=\"off\" /></td>" +
+                "</tr>";
+        }).join("");
+
+        barcodeTable.innerHTML =
+            '<div class="table-scroll"><table><thead><tr>' +
+            "<th scope=\"col\">Sample type</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
+            "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+        syncBarcodeField();
+    }
+
+    function syncBarcodeField() {
+        var codes = barcodeValues();
+        root.querySelector("[data-rf-barcodes-field]").value = codes.join(",");
+        updateSummary();
+    }
+
+    barcodeTable.addEventListener("input", function (e) {
+        if (e.target.matches("[data-rf-tube-input]")) {
+            e.target.value = e.target.value.toUpperCase();
+            syncBarcodeField();
+        }
+    });
+
+    var refreshChecklist = DC.debounce(function () {
+        var ids = selectedTests().map(function (c) { return c.value; });
+        renderBarcodeTable();
+        if (!ids.length) {
+            checklist.innerHTML =
+                '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">' +
+                "Select at least one test and the required tubes will be listed here.</p></div>";
+            return;
+        }
+        DC.load(CHECKLIST_URL + "?testTypeIds=" + encodeURIComponent(ids.join(",")), checklist);
+    }, 180);
+
+    root.addEventListener("change", function (e) {
+        if (!e.target.matches("[data-rf-test]")) return;
+        if (e.target.disabled) {
+            e.target.checked = false;
+            DC.toast("That test was on the patient's last request and cannot be selected again.", "error");
+            return;
+        }
+        refreshChecklist();
+        updateSummary();
+    });
+
+    function updateSummary() {
+        var t = selectedTests().length;
+        root.querySelector("[data-rf-tests-field]").value =
+            selectedTests().map(function (c) { return c.value; }).join(",");
+        var n = barcodeValues().length;
+        summary.textContent = t + " test" + (t === 1 ? "" : "s") + " · " +
+            n + " sample" + (n === 1 ? "" : "s");
+    }
+
+    form.addEventListener("submit", function (e) {
+        if (!patientField.value) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            DC.toast("Load a patient with their SA ID before submitting.", "error");
+            if (saidInput) saidInput.focus();
+            return;
+        }
+        var tubes = uniqueTubes();
+        var filled = barcodeValues();
+        if (!selectedTests().length || filled.length < tubes.length) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            var msg = !selectedTests().length
+                ? "Select at least one test type."
+                : "Record a barcode for each sample required (" + tubes.length + " needed, " + filled.length + " entered).";
+            DC.toast(msg, "error");
+        }
+    }, true);
+
+    // Run after helpers exist — early call crashed the boot script when a patient was pre-selected.
+    if (patientField.value) renderFlags();
+    updateSummary();
+})();
+</script>

@@ -1,0 +1,107 @@
+﻿@model List<NMB_HlabSystem_Backend_.ViewModels.ConsumableInventoryViewModel>
+@{
+    ViewData["Title"] = "Consumables";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "Consumables";
+    var low = Model.Where(c => c.IsLow).ToList();
+    var out_ = Model.Where(c => c.QuantityInStock == 0).ToList();
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Consumables</h2>
+        <p class="tech-page-subtitle">
+            Stock levels for the items used by the test types you are assigned to. Tests whose consumables
+            have run out cannot be selected until the lab manager restocks.
+        </p>
+    </div>
+    <a href="~/LabTechnician/Dashboard" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Back to dashboard
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@Model.Count</div>
+            <div class="tech-stat-label">Items tracked</div>
+        </div>
+    </div>
+    <div class="col-md-4 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-warning">@low.Count</div>
+            <div class="tech-stat-label">At or below minimum</div>
+        </div>
+    </div>
+    <div class="col-md-4 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-danger">@out_.Count</div>
+            <div class="tech-stat-label">Out of stock</div>
+        </div>
+    </div>
+</div>
+
+@if (out_.Any())
+{
+    <div class="alert alert-danger">
+        <i class="bi bi-x-octagon-fill me-2"></i>
+        <strong>Out of stock:</strong> @string.Join(", ", out_.Select(c => c.ConsumableName)).
+        Any test needing these items is blocked. Contact the lab manager to reorder.
+    </div>
+}
+else if (low.Any())
+{
+    <div class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <strong>Running low:</strong> @string.Join(", ", low.Select(c => c.ConsumableName)).
+    </div>
+}
+
+<div class="table-responsive">
+    <table class="table table-hover tech-table mb-0">
+        <thead>
+            <tr>
+                <th class="ps-3">Consumable</th>
+                <th>Unit</th>
+                <th class="text-center">In stock</th>
+                <th class="text-center">Minimum</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in Model)
+            {
+                <tr class="@(c.QuantityInStock == 0 ? "table-danger" : c.IsLow ? "table-warning" : "")">
+                    <td class="ps-3 fw-semibold">@c.ConsumableName</td>
+                    <td class="text-muted">@c.Unit</td>
+                    <td class="text-center">
+                        @if (c.IsLow)
+                        {
+                            <span class="badge bg-danger">@c.QuantityInStock</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success">@c.QuantityInStock</span>
+                        }
+                    </td>
+                    <td class="text-center">@c.MinimumThreshold</td>
+                    <td>
+                        @if (c.QuantityInStock == 0)
+                        {
+                            <span class="badge bg-danger">Out of stock — tests blocked</span>
+                        }
+                        else if (c.IsLow)
+                        {
+                            <span class="badge bg-warning text-dark">Low stock</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success">Adequate</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+

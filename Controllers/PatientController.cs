@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.DTOs;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.ViewModels;
 using System.Security.Claims;
 
@@ -246,12 +247,82 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Select(x => new MedicalHistoryOption { Id = x.Id, Name = x.Name, Category = x.Category.Name,
                     Archived = x.IsArchived || x.Category.IsArchived }).ToListAsync();
         }
-        public IActionResult TestRequests() => View();
-        public IActionResult ViewResult(int id)
+        public async Task<IActionResult> TestRequests()
         {
-            ViewBag.ResultId = id;
+            var items = await Db.LabRequestItems.AsNoTracking()
+                .Include(i => i.TestRequest)
+                .Include(i => i.TestType).ThenInclude(t => t.Category)
+                .Include(i => i.TestResults)
+                .Where(i => i.TestRequest.PatientUserId == CurrentUserId)
+                .OrderByDescending(i => i.TestRequest.RequestDate)
+                .ToListAsync();
+
+            var published = await Db.PatientTestResults.AsNoTracking()
+                .Where(r => r.PatientUserId == CurrentUserId && r.IsPublished)
+                .ToListAsync();
+
+            ViewBag.HasRealData = items.Count > 0;
+            ViewBag.LabRequests = items.Select(i =>
+            {
+                var verified = i.TestResults.FirstOrDefault(r => r.ResultStatusId == StatusMapper.ResultVerified);
+                var match = published.FirstOrDefault(p =>
+                    string.Equals(p.Name, i.TestType?.TestName, StringComparison.OrdinalIgnoreCase));
+                var completed = i.ProgressStatusId == StatusMapper.ProgressVerified
+                    || i.ProgressStatusId == StatusMapper.ProgressCompleted;
+                return new
+                {
+                    Id = i.RequestItemId,
+                    Date = i.TestRequest.RequestDate,
+                    TestName = i.TestType?.TestName ?? "Test",
+                    Category = i.TestType?.Category?.CategoryName ?? "",
+                    Status = completed || verified != null ? "Completed" : "Pending",
+                    ResultId = match?.Id ?? verified?.TestResultId ?? 0,
+                    RequestNumber = i.TestRequest.RequestNumber
+                };
+            }).ToList();
+
             return View();
         }
+
+        public async Task<IActionResult> ViewResult(int id)
+        {
+            ViewBag.ResultId = id;
+
+            var patientResult = await Db.PatientTestResults.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == id && r.PatientUserId == CurrentUserId && r.IsPublished);
+
+            if (patientResult != null)
+            {
+                ViewBag.HasRealResult = true;
+                ViewBag.ResultName = patientResult.Name;
+                ViewBag.ResultCategory = patientResult.Category;
+                ViewBag.ResultDate = patientResult.ResultDateUtc.ToLocalTime();
+                return View();
+            }
+
+            var labResult = await Db.LabTestResults.AsNoTracking()
+                .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.Category)
+                .Include(r => r.RequestItem).ThenInclude(i => i.TestRequest)
+                .FirstOrDefaultAsync(r =>
+                    r.TestResultId == id
+                    && r.RequestItem.TestRequest.PatientUserId == CurrentUserId
+                    && r.ResultStatusId == StatusMapper.ResultVerified);
+
+            if (labResult != null)
+            {
+                ViewBag.HasRealResult = true;
+                ViewBag.ResultName = labResult.RequestItem.TestType?.TestName ?? "Lab result";
+                ViewBag.ResultCategory = labResult.RequestItem.TestType?.Category?.CategoryName ?? "";
+                ViewBag.ResultDate = labResult.VerifiedAt ?? labResult.CapturedAt;
+                ViewBag.ResultValue = labResult.ResultData;
+                ViewBag.ResultNotes = labResult.Notes;
+                return View();
+            }
+
+            ViewBag.HasRealResult = false;
+            return View();
+        }
+
         [HttpGet("/Patient/Consent")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> Consent()
@@ -274,6 +345,21 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     c.DoctorProfile.User.IsActive && c.DoctorProfile.User.Role == UserRole.Doctor)
                 .Select(c => new { c.DoctorUserId, c.ResultId }).ToListAsync();
 
+            var pending = await _db.ConsentAccessRequests.AsNoTracking()
+                .Where(r => r.PatientUserId == patientId && r.Status == "Pending"
+                    && r.DoctorProfile.User.IsActive && r.DoctorProfile.User.Role == UserRole.Doctor)
+                .OrderByDescending(r => r.RequestedAtUtc)
+                .Select(r => new ConsentPendingRequestOption
+                {
+                    RequestId = r.Id,
+                    DoctorUserId = r.DoctorUserId,
+                    DoctorName = "Dr. " + r.DoctorProfile.User.FirstName + " " + r.DoctorProfile.User.Surname,
+                    Specialty = r.DoctorProfile.Specialization,
+                    Message = r.Message ?? "",
+                    RequestedAtUtc = r.RequestedAtUtc
+                })
+                .ToListAsync();
+
             return View(new ConsentViewModel
             {
                 Doctors = doctors.Select(d => new ConsentDoctorOption
@@ -281,7 +367,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Results = results.Select(r => new ConsentResultOption
                     { Id = r.Id, Name = r.Name, Type = r.Category, Date = r.ResultDateUtc.ToString("dd MMM yyyy") }).ToList(),
                 GrantedResultIds = grants.GroupBy(c => c.DoctorUserId)
-                    .ToDictionary(g => g.Key, g => g.Select(c => c.ResultId).ToList())
+                    .ToDictionary(g => g.Key, g => g.Select(c => c.ResultId).ToList()),
+                PendingRequests = pending
             });
         }
 
@@ -307,6 +394,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
             _db.ResultConsents.AddRange(ids.Except(existing.Select(c => c.ResultId))
                 .Select(id => new ResultConsent
                     { PatientUserId = patientId, DoctorUserId = request.DoctorUserId, ResultId = id }));
+
+            // Any pending access request from this doctor is resolved.
+            var pending = await _db.ConsentAccessRequests
+                .Where(r => r.PatientUserId == patientId && r.DoctorUserId == request.DoctorUserId && r.Status == "Pending")
+                .ToListAsync();
+            foreach (var row in pending)
+                row.Status = ids.Count > 0 ? "Granted" : "Declined";
+
             if (existing.Any(c => !ids.Contains(c.ResultId)) || ids.Except(existing.Select(c => c.ResultId)).Any())
             {
                 _db.AuditEntries.Add(new AuditEntry
@@ -319,6 +414,72 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             await _db.SaveChangesAsync();
             TempData["ConsentSuccess"] = "Access settings saved.";
+            return RedirectToAction(nameof(Consent));
+        }
+
+        /// <summary>One-click approve/decline for a doctor's pending ResultConsent request.</summary>
+        [HttpPost("/Patient/RespondConsentRequest")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RespondConsentRequest(RespondConsentRequest request)
+        {
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var patientId)) return Challenge();
+
+            var pending = await _db.ConsentAccessRequests
+                .FirstOrDefaultAsync(r => r.Id == request.RequestId
+                    && r.PatientUserId == patientId
+                    && r.Status == "Pending");
+            if (pending == null)
+            {
+                TempData["ConsentError"] = "That consent request is no longer pending.";
+                return RedirectToAction(nameof(Consent));
+            }
+
+            var grant = string.Equals(request.Decision, "grant", StringComparison.OrdinalIgnoreCase);
+            if (grant)
+            {
+                var publishedIds = await _db.PatientTestResults
+                    .Where(r => r.PatientUserId == patientId && r.IsPublished)
+                    .Select(r => r.Id)
+                    .ToListAsync();
+
+                var existing = await _db.ResultConsents
+                    .Where(c => c.PatientUserId == patientId && c.DoctorUserId == pending.DoctorUserId)
+                    .Select(c => c.ResultId)
+                    .ToListAsync();
+
+                foreach (var resultId in publishedIds.Except(existing))
+                {
+                    _db.ResultConsents.Add(new ResultConsent
+                    {
+                        PatientUserId = patientId,
+                        DoctorUserId = pending.DoctorUserId,
+                        ResultId = resultId,
+                        GrantedAtUtc = DateTime.UtcNow
+                    });
+                }
+
+                pending.Status = "Granted";
+                TempData["ConsentSuccess"] = publishedIds.Count == 0
+                    ? "Request approved. When results are published, share them from this page."
+                    : "Request approved. Published results are now shared with that doctor.";
+            }
+            else
+            {
+                pending.Status = "Declined";
+                TempData["ConsentSuccess"] = "Consent request declined.";
+            }
+
+            _db.AuditEntries.Add(new AuditEntry
+            {
+                UserId = patientId,
+                Actor = User.FindFirstValue(ClaimTypes.Email) ?? "Unknown",
+                Role = nameof(UserRole.Patient),
+                Action = "Update",
+                Description = grant ? "Granted doctor result-sharing request" : "Declined doctor result-sharing request",
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
+            });
+
+            await _db.SaveChangesAsync();
             return RedirectToAction(nameof(Consent));
         }
 

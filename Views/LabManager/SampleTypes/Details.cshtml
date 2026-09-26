@@ -60,6 +60,7 @@
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Sample Name</span><strong>@Model.Name</strong></li>
         <li class="mgr-detail-item"><span>Description</span><strong>@Model.Description</strong></li>
+        <li class="mgr-detail-item"><span>Tube colour</span><strong>@(string.IsNullOrWhiteSpace(Model.TubeColour) ? "—" : Model.TubeColour)</strong></li>
     </ul>
 
     <div class="mgr-actions">

@@ -74,6 +74,19 @@
                 <textarea class="form-control" id="Description" name="Description" rows="3" required placeholder="Brief description of the sample type..."></textarea>
             </div>
 
+            <div class="mb-3">
+                <label for="TubeColour" class="form-label fw-semibold">Tube colour</label>
+                <select class="form-select" id="TubeColour" name="TubeColour">
+                    <option value="">— Not set —</option>
+                    <option value="Purple">Purple (EDTA)</option>
+                    <option value="Blue">Light Blue (Citrate)</option>
+                    <option value="Gold">Gold / Yellow (SST)</option>
+                    <option value="Red">Red (Serum)</option>
+                    <option value="Green">Green (Heparin)</option>
+                    <option value="Grey">Grey (Fluoride)</option>
+                </select>
+            </div>
+
             <div class="mgr-form-actions">
                 <a asp-controller="LabManager" asp-action="SampleTypes" class="btn btn-outline-secondary">Cancel</a>
                 <button type="submit" class="btn mgr-btn-primary">Create Sample Type</button>

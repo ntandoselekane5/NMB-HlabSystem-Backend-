@@ -1,0 +1,92 @@
+﻿@model NMB_HlabSystem_Backend_.ViewComponents.TechnicianHeaderModel
+
+<div class="tech-topbar-actions">
+    <button type="button"
+            class="tech-icon-btn"
+            data-bs-toggle="modal"
+            data-bs-target="#techNotificationsModal"
+            aria-label="Notifications"
+            title="Notifications">
+        <i class="bi bi-bell"></i>
+        @if (Model.UnreadNotificationCount > 0)
+        {
+            <span class="tech-icon-badge">@Model.UnreadNotificationCount</span>
+        }
+    </button>
+
+    <a href="~/LabTechnician/Settings"
+       class="tech-icon-btn"
+       aria-label="Profile settings"
+       title="Profile settings">
+        @if (Model.HasValidPhoto)
+        {
+            <img src="@Model.PhotoPath" alt="" class="tech-avatar-sm" />
+        }
+        else
+        {
+            <i class="bi bi-person-circle"></i>
+        }
+    </a>
+
+    <form method="post" asp-controller="Account" asp-action="Logout" class="d-inline">
+        @Html.AntiForgeryToken()
+        <button class="tech-icon-btn" type="submit" aria-label="Logout" title="Logout">
+            <i class="bi bi-box-arrow-right"></i>
+        </button>
+    </form>
+</div>
+
+<div class="modal fade" id="techNotificationsModal" tabindex="-1" aria-labelledby="techNotificationsTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="techNotificationsTitle">
+                    <i class="bi bi-bell me-2"></i>Notifications
+                    @if (Model.UnreadNotificationCount > 0)
+                    {
+                        <span class="badge bg-danger ms-2">@Model.UnreadNotificationCount unread</span>
+                    }
+                </h5>
+                <button type="button" class="modal-close btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                @if (!Model.Notifications.Any())
+                {
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-bell-slash fs-1 d-block mb-2"></i>
+                        No notifications at this time.
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var notif in Model.Notifications)
+                        {
+                            <div class="list-group-item @(notif.IsRead ? "" : "bg-light")" data-notif-id="@notif.NotificationId">
+                                <div class="d-flex justify-content-between align-items-start gap-3">
+                                    <div class="flex-grow-1">
+                                        <div class="fw-semibold mb-1">
+                                            @notif.Title
+                                            <span class="@notif.TypeBadgeClass ms-1">@notif.NotificationType</span>
+                                            @if (!notif.IsRead)
+                                            {
+                                                <span class="badge bg-primary rounded-pill ms-1">New</span>
+                                            }
+                                        </div>
+                                        <div class="text-muted small">@notif.Message</div>
+                                        <div class="text-muted small">@notif.CreatedAt.ToString("dd MMM yyyy HH:mm")</div>
+                                    </div>
+                                    @if (notif.RelatedTestRequestId.HasValue)
+                                    {
+                                        <a href="~/LabTechnician/CaptureResultForm?requestId=@notif.RelatedTestRequestId"
+                                           class="btn btn-sm btn-outline-primary tech-action-btn">View</a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

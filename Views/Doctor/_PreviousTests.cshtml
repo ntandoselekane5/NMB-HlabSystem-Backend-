@@ -1,0 +1,54 @@
+@model List<DocRequest>
+@{
+    var patientName = ViewBag.PatientName as string ?? "This patient";
+}
+
+@if (Model == null || !Model.Any())
+{
+    <div class="dc-empty dc-empty--sm">
+        <p style="margin-bottom:0">No previous lab orders for @patientName.</p>
+    </div>
+}
+else
+{
+    <p class="field-help" style="margin-top:0">Previous lab orders and dates. Close this window to continue the request.</p>
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Request</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Tests</th>
+                    <th scope="col">Requesting doctor</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    var testNames = r.Items
+                        .Select(i => DoctorData.TestTypeOf(i.TestTypeId)?.TestName)
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .ToList();
+                    <tr>
+                        <td><span class="req-number">@r.RequestNumber</span></td>
+                        <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                        <td class="td-sm">
+                            <span class="cell-stack">
+                                <span class="primary">@testNames.Count test@(testNames.Count == 1 ? "" : "s")</span>
+                                <span class="secondary">@(testNames.Any() ? string.Join(", ", testNames) : "—")</span>
+                            </span>
+                        </td>
+                        <td class="td-sm">@DoctorData.RequestingDoctorName(r)</td>
+                        <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="dc-panel__foot">
+    <span class="spacer"></span>
+    <button type="button" class="btn" data-dc-close>Back to request</button>
+</div>

@@ -1,0 +1,302 @@
+// ============================================================
+//  DoctorData.cs  —  Doctor domain models + status vocabulary.
+//  Persistence is IDoctorWorkflowService / EF Core (shared lab tables).
+// ============================================================
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace NMB_HlabSystem_Backend_.Doctor
+{
+    public static class RequestStatus
+    {
+        public const string Submitted = "Submitted";
+        public const string SamplesReceived = "SamplesReceived";
+        public const string InProgress = "InProgress";
+        public const string Completed = "Completed";
+        public const string Released = "Released";
+        public const string Cancelled = "Cancelled";
+
+        public static readonly string[] Lifecycle =
+        {
+            Submitted, SamplesReceived, InProgress, Completed, Released
+        };
+
+        public static string Label(string? status) => status switch
+        {
+            Submitted => "Submitted",
+            SamplesReceived => "Samples Received",
+            InProgress => "In Progress",
+            Completed => "Completed",
+            Released => "Released by Doctor",
+            Cancelled => "Cancelled",
+            _ => status ?? "Unknown"
+        };
+
+        public static string ShortLabel(string? status) => status switch
+        {
+            SamplesReceived => "Samples Received",
+            InProgress => "In Progress",
+            Released => "Released",
+            _ => Label(status)
+        };
+
+        public static string Tone(string? status) => status switch
+        {
+            Submitted => "pending",
+            SamplesReceived => "info",
+            InProgress => "progress",
+            Completed => "ready",
+            Released => "ok",
+            Cancelled => "danger",
+            _ => "muted"
+        };
+
+        public static string Meaning(string? status) => status switch
+        {
+            Submitted => "Waiting for the laboratory to receive your samples.",
+            SamplesReceived => "The lab has logged your samples and they are queued for testing.",
+            InProgress => "A technician is running one or more of the requested tests.",
+            Completed => "All results are captured and verified — ready for you to review and release.",
+            Released => "Results have been made available to the patient.",
+            Cancelled => "This request was cancelled and will not be processed.",
+            _ => ""
+        };
+
+        public static bool CanCancel(string? status) =>
+            status == Submitted || status == SamplesReceived;
+
+        public static bool CanRelease(string? status) => status == Completed;
+    }
+
+    public static class ItemStatus
+    {
+        public const string Submitted = "Submitted";
+        public const string InProgress = "InProgress";
+        public const string Completed = "Completed";
+        public const string Verified = "Verified";
+        public const string ToBeReviewed = "ToBeReviewed";
+        public const string Cancelled = "Cancelled";
+
+        public static string Label(string? s) => s switch
+        {
+            InProgress => "In Progress",
+            ToBeReviewed => "To Be Reviewed",
+            Cancelled => "Cancelled",
+            _ => s ?? "Unknown"
+        };
+
+        public static string Tone(string? s) => s switch
+        {
+            Submitted => "pending",
+            InProgress => "progress",
+            Completed => "ready",
+            Verified => "ok",
+            ToBeReviewed => "warn",
+            Cancelled => "danger",
+            _ => "muted"
+        };
+    }
+
+    public static class AccessStatus
+    {
+        public const string Active = "Active";
+        public const string Awaiting = "Awaiting";
+        public const string Locked = "Locked";
+
+        public static string Label(string? s) => s switch
+        {
+            Active => "Access Active",
+            Awaiting => "Awaiting Consent",
+            Locked => "Locked File",
+            _ => "Unknown"
+        };
+
+        public static string Tone(string? s) => s switch
+        {
+            Active => "ok",
+            Awaiting => "warn",
+            Locked => "muted",
+            _ => "muted"
+        };
+    }
+
+    public static class Urgency
+    {
+        public const string Routine = "Routine";
+        public const string Urgent = "Urgent";
+        public const string Stat = "Stat";
+
+        public static string Label(string? u) => u == Stat ? "STAT" : (u ?? Routine);
+        public static string Tone(string? u) => u switch
+        {
+            Stat => "danger",
+            Urgent => "warn",
+            _ => "muted"
+        };
+    }
+
+    public class DocPatient
+    {
+        public int PatientId { get; set; }
+        public int AssignedDoctorId { get; set; }
+        public string Name { get; set; } = "";
+        public string Surname { get; set; } = "";
+        public string SaIdNumber { get; set; } = "";
+        public DateTime DateOfBirth { get; set; }
+        public string Cellphone { get; set; } = "";
+        public string Email { get; set; } = "";
+        public List<string> Conditions { get; set; } = new();
+        public List<string> Allergies { get; set; } = new();
+        public List<string> Medications { get; set; } = new();
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+        /// <summary>
+        /// Derived from ResultConsent + doctor order history (not a patient-file column).
+        /// </summary>
+        public string ConsentStatus { get; set; } = AccessStatus.Active;
+        public bool MustChangePassword { get; set; }
+        public string? TempPassword { get; set; }
+
+        /// <summary>
+        /// Clinical file + ordering. Shared portal results still require ResultConsent
+        /// (see ResultAccessService); own LabTestRequest results are always visible.
+        /// </summary>
+        public bool CanOpenRecord { get; set; } = true;
+
+        public string FullName => $"{Name} {Surname}".Trim();
+        public string Initials =>
+            $"{(Name.Length > 0 ? Name[0] : ' ')}{(Surname.Length > 0 ? Surname[0] : ' ')}".Trim().ToUpperInvariant();
+
+        public int Age
+        {
+            get
+            {
+                var today = DateTime.Today;
+                var age = today.Year - DateOfBirth.Year;
+                if (DateOfBirth.Date > today.AddYears(-age)) age--;
+                return age < 0 ? 0 : age;
+            }
+        }
+
+        public bool HasClinicalFlags => Conditions.Any() || Allergies.Any() || Medications.Any();
+    }
+
+    public class DocTestCategory
+    {
+        public int CategoryId { get; set; }
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+    }
+
+    public class DocTestType
+    {
+        public int TestTypeId { get; set; }
+        public int CategoryId { get; set; }
+        public string TestName { get; set; } = "";
+        public string SampleType { get; set; } = "";
+        public string TubeColour { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public double RefLow { get; set; }
+        public double RefHigh { get; set; }
+        public int TurnaroundMinutes { get; set; }
+
+        public string RefRange =>
+            $"{RefLow.ToString("0.##", CultureInfo.InvariantCulture)} – {RefHigh.ToString("0.##", CultureInfo.InvariantCulture)}";
+
+        public string Turnaround => TurnaroundMinutes >= 60
+            ? $"{TurnaroundMinutes / 60}h {(TurnaroundMinutes % 60 == 0 ? "" : (TurnaroundMinutes % 60) + "m")}".Trim()
+            : $"{TurnaroundMinutes}m";
+    }
+
+    public class DocSample
+    {
+        public int SampleId { get; set; }
+        public int RequestId { get; set; }
+        public string Barcode { get; set; } = "";
+        public string SampleType { get; set; } = "";
+        public string TubeColour { get; set; } = "";
+        public DateTime? ReceivedAt { get; set; }
+    }
+
+    public class DocRequestItem
+    {
+        public int RequestItemId { get; set; }
+        public int RequestId { get; set; }
+        public int TestTypeId { get; set; }
+        public int? SampleId { get; set; }
+        public string Status { get; set; } = ItemStatus.Submitted;
+        public string? ResultValue { get; set; }
+        public bool IsAbnormal { get; set; }
+        public string? Flag { get; set; }
+        public string? TechnicianNotes { get; set; }
+        public string? PerformedBy { get; set; }
+        public string? VerifiedBy { get; set; }
+        public DateTime? CompletedAt { get; set; }
+        public DateTime? VerifiedAt { get; set; }
+
+        public bool HasResult => !string.IsNullOrWhiteSpace(ResultValue);
+    }
+
+    public class DocEvent
+    {
+        public int EventId { get; set; }
+        public int RequestId { get; set; }
+        public DateTime At { get; set; }
+        public string Label { get; set; } = "";
+        public string? By { get; set; }
+        public string? Detail { get; set; }
+    }
+
+    public class DocRequest
+    {
+        public int RequestId { get; set; }
+        public string RequestNumber { get; set; } = "";
+        public int PatientId { get; set; }
+        public int DoctorId { get; set; }
+        public DateTime RequestDate { get; set; }
+        public DateTime UpdatedAt { get; set; }
+        public string Status { get; set; } = RequestStatus.Submitted;
+        public string UrgencyLevel { get; set; } = Urgency.Routine;
+        public string? ClinicalNotes { get; set; }
+        public List<DocSample> Samples { get; set; } = new();
+        public List<DocRequestItem> Items { get; set; } = new();
+        public List<DocEvent> Timeline { get; set; } = new();
+
+        public string? CancellationReason { get; set; }
+        public DateTime? CancelledAt { get; set; }
+        public string? CancelledBy { get; set; }
+
+        public DateTime? ReleasedAt { get; set; }
+        public string? ReleaseNote { get; set; }
+        public string? ReleaseMode { get; set; }
+
+        public int AbnormalCount => Items.Count(i => i.IsAbnormal);
+        public bool HasAbnormal => AbnormalCount > 0;
+        public int ResultedCount => Items.Count(i => i.HasResult);
+        public bool IsInterim => ResultedCount > 0 && ResultedCount < Items.Count;
+    }
+
+    public class DocAlert
+    {
+        public int RequestId { get; set; }
+        public int RequestItemId { get; set; }
+        public int TestTypeId { get; set; }
+        public string RequestNumber { get; set; } = "";
+        public int PatientId { get; set; }
+        public string PatientName { get; set; } = "";
+        public string TestName { get; set; } = "";
+        public string Value { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public string RefRange { get; set; } = "";
+        public string Flag { get; set; } = "";
+        public string CategoryName { get; set; } = "";
+        public string UrgencyLevel { get; set; } = Urgency.Routine;
+        public string RequestStatusKey { get; set; } = "";
+        public DateTime At { get; set; }
+        public string PatientSaId { get; set; } = "";
+        public string TechnicianNotes { get; set; } = "";
+        public bool IsCritical => Flag == "Critical";
+    }
+}

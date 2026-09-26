@@ -1,0 +1,159 @@
+@model DocRequest
+@{
+    ViewData["Title"] = Model.RequestNumber + " Report";
+    ViewData["ActiveNav"] = "results";
+    ViewData["Crumb"] = "Results";
+    ViewData["CrumbHref"] = Url.Action("Results");
+    ViewData["CrumbLeaf"] = Model.RequestNumber;
+    Layout = "_DoctorLayout";
+
+    var patient = DoctorData.PatientOf(Model.PatientId);
+    var byCategory = Model.Items
+        .GroupBy(i => DoctorData.CategoryOfTest(i.TestTypeId))
+        .OrderBy(g => g.Key)
+        .ToList();
+}
+
+<div class="print-actions">
+    <button type="button" class="btn" onclick="window.print()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" /><rect x="6" y="14" width="12" height="8" rx="1" /></svg>
+        Print / save as PDF
+    </button>
+    <button type="button" class="btn btn-ghost"
+            data-dc-modal="@Url.Action("EmailForm", "Doctor", new { id = Model.RequestId })"
+            data-dc-title="E-mail interim PDF"
+            data-dc-eyebrow="@Model.RequestNumber"
+            @(Model.IsInterim ? null : "hidden")>
+        E-mail PDF
+    </button>
+    <a class="btn btn-ghost" asp-action="Results" asp-route-id="@Model.RequestId">Back to results</a>
+</div>
+
+<article class="print-sheet">
+
+    <header class="print-head">
+        <div>
+            <h1>Haematology Laboratory Report</h1>
+            <div class="lab">
+                Nelson Mandela Bay Haematology Diagnostic Laboratories<br />
+                Gqeberha, Eastern Cape · Practice no. 0421789
+            </div>
+        </div>
+        <div style="text-align:right">
+            <div class="req-number" style="font-size:15px">@Model.RequestNumber</div>
+            <div class="td-sm">Issued @DateTime.Now.ToString("dd MMM yyyy, HH:mm")</div>
+            <div style="margin-top:6px">
+                @if (Model.IsInterim)
+                {
+                    <span class="chip chip--warn">Interim report</span>
+                }
+                else if (Model.ReleasedAt.HasValue)
+                {
+                    <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Label(Model.Status)</span>
+                }
+                else
+                {
+                    <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.ShortLabel(Model.Status)</span>
+                }
+            </div>
+        </div>
+    </header>
+
+    <section style="margin-bottom:26px">
+        <dl class="kv-grid kv">
+            <div><dt>Patient</dt><dd>@patient.FullName</dd></div>
+            <div><dt>Date of birth</dt><dd>@patient.DateOfBirth.ToString("dd MMM yyyy") (@patient.Age yrs)</dd></div>
+            <div><dt>SA ID number</dt><dd class="mono">@patient.SaIdNumber</dd></div>
+            <div><dt>Requesting doctor</dt><dd>@DoctorData.DoctorName (HPCSA @DoctorData.DoctorHpcsa)</dd></div>
+            <div><dt>Request date</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
+            <div><dt>Priority</dt><dd>@Urgency.Label(Model.UrgencyLevel)</dd></div>
+        </dl>
+    </section>
+
+    @if (Model.IsInterim)
+    {
+        <div class="info-strip info-strip--warn" style="margin-bottom:22px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+            <span>This is an interim report for completed tests. Remaining tests are still being processed in the laboratory.</span>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.ClinicalNotes))
+    {
+        <section style="margin-bottom:26px">
+            <p class="form-section-title">Clinical details supplied</p>
+            <p style="font-size:13px;line-height:1.65;margin:0">@Model.ClinicalNotes</p>
+        </section>
+    }
+
+    @foreach (var group in byCategory)
+    {
+        <section style="margin-bottom:22px">
+            <p class="form-section-title">@group.Key</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Test</th>
+                        <th scope="col">Result</th>
+                        <th scope="col">Units</th>
+                        <th scope="col">Reference range</th>
+                        <th scope="col">Flag</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in group)
+                    {
+                        var tt = DoctorData.TestTypeOf(item.TestTypeId);
+                        <tr class="@(item.IsAbnormal ? "row-abnormal" : "")">
+                            <td>@tt?.TestName</td>
+                            <td class="@(item.IsAbnormal ? "val-abnormal" : "val-mono")">@(item.HasResult ? item.ResultValue : "Pending")</td>
+                            <td class="td-sm">@tt?.Unit</td>
+                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "—")</td>
+                            <td>
+                                @if (item.IsAbnormal)
+                                {
+                                    <strong style="color:var(--st-danger)">@item.Flag</strong>
+                                }
+                                else if (item.HasResult)
+                                {
+                                    <text>—</text>
+                                }
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td colspan="5" class="td-sm" style="border-top:none;padding-top:0">
+                                Comment: @(item.HasResult
+                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "—" : item.TechnicianNotes)
+                                    : "Pending")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    <section style="margin-top:26px;padding-top:18px;border-top:1px solid var(--border)">
+        <p class="td-sm" style="margin:0 0 6px">
+            <strong>Key:</strong> H = above reference range · L = below reference range · Critical = requires urgent attention.
+        </p>
+        <p class="td-sm" style="margin:0">
+            All results were captured and independently verified by two laboratory technicians.
+            Reference ranges vary with age, sex and pregnancy status and should be interpreted in clinical context.
+        </p>
+        @if (Model.ReleasedAt.HasValue && Model.ReleaseMode != "appointment")
+        {
+            <p class="td-sm" style="margin:10px 0 0">
+                Released to the patient on @Model.ReleasedAt.Value.ToString("dd MMM yyyy, HH:mm") by @DoctorData.DoctorName.
+            </p>
+        }
+        else if (Model.ReleasedAt.HasValue)
+        {
+            <p class="td-sm" style="margin:10px 0 0">
+                Patient notified on @Model.ReleasedAt.Value.ToString("dd MMM yyyy, HH:mm") and asked to book a follow-up.
+            </p>
+        }
+    </section>
+    <div class="print-page-no">Page 1 of 1</div>
+</article>

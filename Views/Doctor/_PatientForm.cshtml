@@ -1,0 +1,172 @@
+@model DocPatient
+@{
+    var isNew = ViewBag.IsNew != null ? (bool)ViewBag.IsNew : Model.PatientId == 0;
+
+    var conditionOptions = AdminCatalogues.OptionsFor(
+        DoctorData.ConditionNames,
+        Model.Conditions.FirstOrDefault());
+    foreach (var c in Model.Conditions)
+    {
+        if (!conditionOptions.Any(x => x.Equals(c, StringComparison.OrdinalIgnoreCase)))
+            conditionOptions.Insert(0, c);
+    }
+
+    var allergyOptions = AdminCatalogues.OptionsFor(
+        DoctorData.AllergyNames,
+        Model.Allergies.FirstOrDefault());
+    foreach (var a in Model.Allergies)
+    {
+        if (!allergyOptions.Any(x => x.Equals(a, StringComparison.OrdinalIgnoreCase)))
+            allergyOptions.Insert(0, a);
+    }
+
+    var medOptions = AdminCatalogues.OptionsFor(
+        DoctorData.MedicationNames,
+        Model.Medications.FirstOrDefault());
+    foreach (var m in Model.Medications)
+    {
+        if (!medOptions.Any(x => x.Equals(m, StringComparison.OrdinalIgnoreCase)))
+            medOptions.Insert(0, m);
+    }
+
+    bool IsSelected(IEnumerable<string> list, string value) =>
+        list.Any(x => x.Equals(value, StringComparison.OrdinalIgnoreCase));
+
+    var noneConditions = !isNew && !Model.Conditions.Any();
+    var noneAllergies = !isNew && !Model.Allergies.Any();
+    var noneMeds = !isNew && !Model.Medications.Any();
+
+    var dobValue = (!isNew && Model.DateOfBirth.Year >= 1901)
+        ? Model.DateOfBirth.ToString("yyyy-MM-dd")
+        : "";
+}
+
+<form asp-controller="Doctor" asp-action="SavePatient" method="post" data-dc-ajax data-dc-liveval novalidate>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="patientId" value="@Model.PatientId" />
+
+    <p class="form-section-title">Identity</p>
+
+    <div class="form-row cols-2">
+        <div class="form-group">
+            <label for="pfName">First name <span class="req-star">*</span></label>
+            <input type="text" id="pfName" name="name" value="@Model.Name" required autofocus autocomplete="off" data-dc-letters />
+            <div class="val-msg" id="pfName-msg"></div>
+        </div>
+        <div class="form-group">
+            <label for="pfSurname">Surname <span class="req-star">*</span></label>
+            <input type="text" id="pfSurname" name="surname" value="@Model.Surname" required autocomplete="off" data-dc-letters />
+            <div class="val-msg" id="pfSurname-msg"></div>
+        </div>
+    </div>
+
+    <div class="form-row cols-2">
+        <div class="form-group">
+            <label for="pfId">SA ID number <span class="req-star">*</span></label>
+            <input type="text" id="pfId" name="saIdNumber" value="@Model.SaIdNumber"
+                   required inputmode="numeric" pattern="[0-9]{13}" maxlength="13"
+                   data-dc-digits="13" data-dc-validate="sa-id" placeholder="13 digits" autocomplete="off" />
+            <div class="val-msg" id="pfId-msg"></div>
+            <span class="field-help">Must be unique and pass the SA ID checksum.</span>
+        </div>
+        <div class="form-group">
+            <label for="pfDob">Date of birth <span class="req-star">*</span></label>
+            <input type="date" id="pfDob" name="dateOfBirth" value="@dobValue"
+                   max="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+            <div class="val-msg" id="pfDob-msg"></div>
+        </div>
+    </div>
+
+    <div class="form-row cols-2">
+        <div class="form-group">
+            <label for="pfPhone">Cellphone <span class="req-star">*</span></label>
+            <input type="tel" id="pfPhone" name="cellphone" value="@Model.Cellphone"
+                   required inputmode="numeric" pattern="(07|08|04)[0-9]{8}" maxlength="10"
+                   data-dc-digits="10" placeholder="07XXXXXXXX" autocomplete="off" />
+            <div class="val-msg" id="pfPhone-msg"></div>
+            <span class="field-help">10 digits, starting with 07, 08 or 04.</span>
+        </div>
+        <div class="form-group">
+            <label for="pfEmail">E-mail <span class="req-star">*</span></label>
+            <input type="email" id="pfEmail" name="email" value="@Model.Email" required maxlength="254" autocomplete="off" />
+            <div class="val-msg" id="pfEmail-msg"></div>
+            <span class="field-help">Becomes the patient's portal username. A temporary password is e-mailed on create.</span>
+        </div>
+    </div>
+
+    <p class="form-section-title">Clinical background</p>
+    <p class="field-help" style="margin-top:-8px;margin-bottom:12px">
+        Tick all that apply. Choose <strong>None</strong> if nothing applies.
+    </p>
+
+    <div class="form-group" data-dc-check-group="conditions">
+        <span class="form-label">Known medical conditions <span class="req-star">*</span></span>
+        <div class="check-grid" role="group" aria-label="Known medical conditions">
+            @foreach (var c in conditionOptions)
+            {
+                var id = "cond_" + c.GetHashCode().ToString("X");
+                <label class="check-card" for="@id">
+                    <input type="checkbox" id="@id" name="conditions" value="@c"
+                           @(IsSelected(Model.Conditions, c) ? "checked" : null) />
+                    <span>@c</span>
+                </label>
+            }
+            <label class="check-card check-card--none" for="cond_none">
+                <input type="checkbox" id="cond_none" name="conditions" value="None"
+                       data-dc-none @(noneConditions ? "checked" : null) />
+                <span>None</span>
+            </label>
+        </div>
+        <div class="val-msg" id="pfConditions-msg" data-dc-group-msg="conditions"></div>
+    </div>
+
+    <div class="form-group" data-dc-check-group="allergies">
+        <span class="form-label">Allergies <span class="req-star">*</span></span>
+        <div class="check-grid" role="group" aria-label="Allergies">
+            @foreach (var a in allergyOptions)
+            {
+                var id = "all_" + a.GetHashCode().ToString("X");
+                <label class="check-card" for="@id">
+                    <input type="checkbox" id="@id" name="allergies" value="@a"
+                           @(IsSelected(Model.Allergies, a) ? "checked" : null) />
+                    <span>@a</span>
+                </label>
+            }
+            <label class="check-card check-card--none" for="all_none">
+                <input type="checkbox" id="all_none" name="allergies" value="None"
+                       data-dc-none @(noneAllergies ? "checked" : null) />
+                <span>None</span>
+            </label>
+        </div>
+        <div class="val-msg" id="pfAllergies-msg" data-dc-group-msg="allergies"></div>
+        <span class="field-help">Shown as a red warning wherever this patient appears.</span>
+    </div>
+
+    <div class="form-group" data-dc-check-group="medications">
+        <span class="form-label">Current medication <span class="req-star">*</span></span>
+        <div class="check-grid" role="group" aria-label="Current medication">
+            @foreach (var m in medOptions)
+            {
+                var id = "med_" + m.GetHashCode().ToString("X");
+                <label class="check-card" for="@id">
+                    <input type="checkbox" id="@id" name="medications" value="@m"
+                           @(IsSelected(Model.Medications, m) ? "checked" : null) />
+                    <span>@m</span>
+                </label>
+            }
+            <label class="check-card check-card--none" for="med_none">
+                <input type="checkbox" id="med_none" name="medications" value="None"
+                       data-dc-none @(noneMeds ? "checked" : null) />
+                <span>None</span>
+            </label>
+        </div>
+        <div class="val-msg" id="pfMedications-msg" data-dc-group-msg="medications"></div>
+    </div>
+
+    <div class="dc-panel__foot">
+        <button type="button" class="btn btn-ghost" data-dc-close>Cancel</button>
+        <button type="submit" class="btn">
+            @(isNew ? "Add patient" : "Save record")
+        </button>
+    </div>
+</form>

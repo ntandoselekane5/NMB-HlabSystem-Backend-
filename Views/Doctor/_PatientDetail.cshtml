@@ -1,0 +1,177 @@
+@model DocPatient
+@{
+    var requests = ViewBag.Requests as List<DocRequest> ?? new List<DocRequest>();
+}
+
+<span data-dc-set-title="@Model.FullName" hidden></span>
+
+@if (Model.MustChangePassword)
+{
+    <div class="info-strip info-strip--warn" style="margin-bottom:16px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+        <span>
+            A temporary password was e-mailed to <strong>@Model.Email</strong>.
+            They must change it at first sign-in before using the patient portal.
+            @if (!string.IsNullOrWhiteSpace(Model.TempPassword))
+            {
+                <text> Demo password: <span class="mono">@Model.TempPassword</span></text>
+            }
+        </span>
+    </div>
+}
+
+<section class="drawer-section">
+    <dl class="kv-grid kv">
+        <div><dt>Age</dt><dd>@Model.Age yrs</dd></div>
+        <div><dt>Date of birth</dt><dd>@Model.DateOfBirth.ToString("dd MMM yyyy")</dd></div>
+        <div><dt>SA ID number</dt><dd class="mono">@Model.SaIdNumber</dd></div>
+        <div><dt>Cellphone</dt><dd>@Model.Cellphone</dd></div>
+        <div><dt>E-mail</dt><dd>@Model.Email</dd></div>
+        <div><dt>Test requests</dt><dd>@requests.Count</dd></div>
+    </dl>
+</section>
+
+<section class="drawer-section">
+    <h3>Clinical background</h3>
+    <div class="clinical-flags">
+        <div class="clinical-flag clinical-flag--allergy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+            <div>
+                <span class="clinical-flag__label">Allergies</span>
+                <div class="tag-list">
+                    @if (Model.Allergies.Any())
+                    {
+                        foreach (var a in Model.Allergies)
+                        {
+                            <span class="tag tag--danger">@a</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="td-sm">None</span>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="clinical-flag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 10-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 000-7.8z" /></svg>
+            <div>
+                <span class="clinical-flag__label">Chronic conditions</span>
+                <div class="tag-list">
+                    @if (Model.Conditions.Any())
+                    {
+                        foreach (var c in Model.Conditions)
+                        {
+                            <span class="tag">@c</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="td-sm">None</span>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="clinical-flag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="20" height="6" rx="3" /><path d="M12 9v6" /></svg>
+            <div>
+                <span class="clinical-flag__label">Current medication</span>
+                <div class="tag-list">
+                    @if (Model.Medications.Any())
+                    {
+                        foreach (var m in Model.Medications)
+                        {
+                            <span class="tag">@m</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="td-sm">None</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="drawer-section">
+    <h3>Consent to past results</h3>
+    <p class="field-help" style="margin:0 0 10px">
+        @if (Model.ConsentStatus == AccessStatus.Active)
+        {
+            <text>Access is active — you may view this patient's existing medical history and past test results below.</text>
+        }
+        else
+        {
+            <text>Status: <strong>@AccessStatus.Label(Model.ConsentStatus)</strong>.
+            @if (Model.ConsentStatus == AccessStatus.Awaiting)
+            {
+                <text> Waiting for the patient to approve result sharing in their portal.</text>
+            }
+            else if (Model.ConsentStatus == AccessStatus.Locked)
+            {
+                <text> Published portal results stay hidden until they grant ResultConsent. Your own ordered results remain visible.</text>
+            }
+            </text>
+        }
+    </p>
+    <span class="chip chip--@AccessStatus.Tone(Model.ConsentStatus) no-dot">@AccessStatus.Label(Model.ConsentStatus)</span>
+</section>
+
+<section class="drawer-section">
+    <h3>Test request history</h3>
+    @if (requests.Any())
+    {
+        <div class="table-wrap">
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Request</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Tests</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in requests)
+                        {
+                            <tr data-dc-row-drawer="@Url.Action("RequestDetail", "Doctor", new { id = r.RequestId })"
+                                data-dc-title="@r.RequestNumber"
+                                data-dc-eyebrow="Test request">
+                                <td>
+                                    <span class="req-number">@r.RequestNumber</span>
+                                    @if (r.HasAbnormal && r.Status != RequestStatus.Cancelled)
+                                    {
+                                        <span class="flag-pill">@r.AbnormalCount ABN</span>
+                                    }
+                                </td>
+                                <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                                <td class="td-sm">@r.Items.Count</td>
+                                <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else
+    {
+        <p class="field-help" style="margin:0">You have not ordered any tests for this patient yet.</p>
+    }
+</section>
+
+<div class="dc-panel__foot">
+    <button type="button" class="btn btn-ghost"
+            data-dc-modal="@Url.Action("PatientForm", "Doctor", new { id = Model.PatientId })"
+            data-dc-title="Edit @Model.FullName"
+            data-dc-eyebrow="Patient record">
+        Edit record
+    </button>
+    <span class="spacer"></span>
+    <a class="btn" href="@Url.Action("CreateRequest", "Doctor", new { patientId = Model.PatientId })">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
+        Order tests
+    </a>
+</div>

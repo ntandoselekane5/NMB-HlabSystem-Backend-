@@ -70,6 +70,27 @@
                 <textarea name="Description" class="form-control" rows="3" required>@Model.Description</textarea>
             </div>
 
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Tube colour</label>
+                <select name="TubeColour" class="form-select">
+                    @{
+                        var colours = new[] { ("", "— Not set —"), ("Purple", "Purple (EDTA)"), ("Blue", "Light Blue (Citrate)"), ("Gold", "Gold / Yellow (SST)"), ("Red", "Red (Serum)"), ("Green", "Green (Heparin)"), ("Grey", "Grey (Fluoride)") };
+                    }
+                    @foreach (var (value, label) in colours)
+                    {
+                        if (string.Equals(Model.TubeColour, value, StringComparison.OrdinalIgnoreCase) ||
+                            (string.IsNullOrEmpty(value) && string.IsNullOrEmpty(Model.TubeColour)))
+                        {
+                            <option value="@value" selected>@label</option>
+                        }
+                        else
+                        {
+                            <option value="@value">@label</option>
+                        }
+                    }
+                </select>
+            </div>
+
             <div class="mgr-form-actions">
                 <a asp-action="SampleTypes" class="btn btn-outline-secondary">Cancel</a>
                 <button type="submit" class="btn mgr-btn-primary">Save Changes</button>

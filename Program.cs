@@ -12,6 +12,36 @@ namespace NMB_HlabSystem_Backend_
     {
         public static async Task Main(string[] args)
         {
+            if (args.Any(a => string.Equals(a, "--smoke-doctor-lab", StringComparison.OrdinalIgnoreCase)))
+            {
+                Environment.Exit(await Smoke.DoctorLabFlowSmoke.RunAsync());
+                return;
+            }
+
+            if (args.Any(a => string.Equals(a, "--seed-only", StringComparison.OrdinalIgnoreCase)))
+            {
+                var seedBuilder = WebApplication.CreateBuilder(args);
+                seedBuilder.Services.AddDbContext<ApplicationDbContext>(options =>
+                    options.UseSqlServer(seedBuilder.Configuration.GetConnectionString("DefaultConnection")));
+                seedBuilder.Services.Configure<SmtpSettings>(seedBuilder.Configuration.GetSection("Smtp"));
+                seedBuilder.Services.AddScoped<IEmailService, SmtpEmailService>();
+                seedBuilder.Services.AddHttpContextAccessor();
+                await using var seedApp = seedBuilder.Build();
+                using (var scope = seedApp.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                    var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
+                    var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+                    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+                    await db.Database.MigrateAsync();
+                    await DbInitializer.SeedInitialAdminAsync(db, emailService, config, logger);
+                    await DbInitializer.SeedLabWorkflowStatusesAsync(db, logger);
+                    await DbInitializer.SeedDemoDataAsync(db, config, logger);
+                }
+                Console.WriteLine("Seed-only completed.");
+                return;
+            }
+
             var builder = WebApplication.CreateBuilder(args);
 
             builder.Services.AddControllersWithViews();
@@ -25,6 +55,8 @@ namespace NMB_HlabSystem_Backend_
 
             builder.Services.AddScoped<IEmailService, SmtpEmailService>();
             builder.Services.AddScoped<ILabManagerService, LabManagerDbService>();
+            builder.Services.AddScoped<ILabTechnicianWorkflowService, LabTechnicianWorkflowService>();
+            builder.Services.AddScoped<IDoctorWorkflowService, DoctorWorkflowService>();
 
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(options =>
@@ -90,6 +122,8 @@ namespace NMB_HlabSystem_Backend_
 
                 await db.Database.MigrateAsync();
                 await DbInitializer.SeedInitialAdminAsync(db, emailService, config, logger);
+                await DbInitializer.SeedLabWorkflowStatusesAsync(db, logger);
+                await DbInitializer.SeedDemoDataAsync(db, config, logger);
             }
 
             if (!app.Environment.IsDevelopment())

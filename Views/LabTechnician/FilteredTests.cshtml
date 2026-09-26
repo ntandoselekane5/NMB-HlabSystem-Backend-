@@ -1,0 +1,203 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.FilteredTestListViewModel
+@{
+    ViewData["Title"] = "Advanced Search";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "FilteredTests";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Advanced Search</h2>
+        <p class="tech-page-subtitle">
+            Search across every request line in your assigned test types, at any stage of the workflow.
+        </p>
+    </div>
+</div>
+
+<div class="tech-card mb-3">
+    <button class="tech-card-header w-100 text-start border-0 d-flex justify-content-between align-items-center"
+            type="button" data-bs-toggle="collapse" data-bs-target="#filterPanel">
+        <span><i class="bi bi-funnel me-2"></i>Filter options</span>
+        <i class="bi bi-chevron-down"></i>
+    </button>
+    <div class="collapse show" id="filterPanel">
+        <div class="card-body">
+            <form method="get" asp-action="FilteredTests">
+                <div class="row g-3">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label small">Search</label>
+                        <input type="text" name="searchTerm" class="form-control form-control-sm"
+                               value="@Model.CurrentFilter.SearchTerm" placeholder="Request #, patient or test" />
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Urgency</label>
+                        <select name="urgencyFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var u in Model.CurrentFilter.AvailableUrgencies)
+                            {
+                                <option value="@u" selected="@(Model.CurrentFilter.UrgencyFilter == u)">@u</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Status</label>
+                        <select name="statusFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var s in Model.CurrentFilter.AvailableStatuses)
+                            {
+                                <option value="@s" selected="@(Model.CurrentFilter.StatusFilter == s)">@s</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Category</label>
+                        <select name="categoryFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var c in Model.CurrentFilter.AvailableCategories)
+                            {
+                                <option value="@c" selected="@(Model.CurrentFilter.CategoryFilter == c)">@c</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Request number</label>
+                        <select name="requestNumberFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var n in Model.CurrentFilter.AvailableRequestNumbers)
+                            {
+                                <option value="@n" selected="@(Model.CurrentFilter.RequestNumberFilter == n)">@n</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Due time</label>
+                        <select name="dueWindowFilter" class="form-select form-select-sm">
+                            @{
+                                var dueOptions = new[]
+                                {
+                                    ("", "Any time"), ("overdue", "Already overdue"),
+                                    ("nearing", "Nearing TAT limit"), ("2h", "Due within 2 hours"),
+                                    ("today", "Due today"), ("48h", "Due within 48 hours"),
+                                };
+                            }
+                            @foreach (var (value, label) in dueOptions)
+                            {
+                                <option value="@value" selected="@(Model.CurrentFilter.DueWindowFilter == value)">@label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label small">Requested between</label>
+                        <div class="d-flex gap-2">
+                            <input type="date" name="fromDate" class="form-control form-control-sm"
+                                   value="@Model.CurrentFilter.FromDate?.ToString("yyyy-MM-dd")" />
+                            <input type="date" name="toDate" class="form-control form-control-sm"
+                                   value="@Model.CurrentFilter.ToDate?.ToString("yyyy-MM-dd")" />
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Sort by</label>
+                        <select name="sortBy" class="form-select form-select-sm">
+                            @{
+                                var sortByOptions = new[]
+                                {
+                                    ("DueDate", "Due date"), ("RequestDate", "Request date"),
+                                    ("Urgency", "Urgency"), ("Patient", "Patient name"), ("TestName", "Test name"),
+                                };
+                            }
+                            @foreach (var (value, label) in sortByOptions)
+                            {
+                                <option value="@value" selected="@(Model.CurrentFilter.SortBy == value)">@label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Order</label>
+                        <select name="sortOrder" class="form-select form-select-sm">
+                            <option value="asc" selected="@(Model.CurrentFilter.SortOrder == "asc")">Ascending</option>
+                            <option value="desc" selected="@(Model.CurrentFilter.SortOrder == "desc")">Descending</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-4 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-sm tech-btn-primary">
+                            <i class="bi bi-search me-1"></i>Apply filters
+                        </button>
+                        <a href="~/LabTechnician/FilteredTests" class="btn btn-sm btn-outline-secondary">Reset</a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<p class="text-muted small">
+    Showing <strong>@Model.FilteredCount</strong> of <strong>@Model.TotalCount</strong> tests.
+</p>
+
+@if (!Model.Tests.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center py-5">
+            <i class="bi bi-search fs-1 text-muted"></i>
+            <p class="text-muted mt-2 mb-0">No tests match the selected filters.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover tech-table mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Request</th>
+                    <th>Patient</th>
+                    <th>Test</th>
+                    <th>Category</th>
+                    <th>Urgency</th>
+                    <th>Status</th>
+                    <th>Requested</th>
+                    <th>Due</th>
+                    <th class="text-end pe-3">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var test in Model.Tests)
+                {
+                    var rowClass = test.IsOverdue ? "table-danger"
+                        : (test.Urgency == "STAT" || test.Urgency == "Urgent") ? "table-warning" : "";
+                    <tr class="@rowClass">
+                        <td class="ps-3">
+                            <strong>@test.RequestNumber</strong>
+                            @if (test.IsOverdue)
+                            {
+                                <div><span class="badge bg-danger">Overdue</span></div>
+                            }
+                        </td>
+                        <td>@test.PatientName</td>
+                        <td>@test.TestName</td>
+                        <td>@test.Category</td>
+                        <td>
+                            <span class="badge @(test.Urgency == "STAT" ? "bg-danger" : test.Urgency == "Urgent" ? "bg-warning text-dark" : "bg-secondary")">
+                                @test.Urgency
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">@test.Status</span>
+                        </td>
+                        <td class="small">@test.RequestDate.ToString("dd MMM HH:mm")</td>
+                        <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
+                            @(test.DueDate?.ToString("ddd HH:mm") ?? "—")
+                        </td>
+                        <td class="text-end pe-3">
+                            <a href="~/LabTechnician/CaptureResultForm?requestId=@test.TestRequestId"
+                               class="btn btn-sm btn-outline-primary tech-action-btn">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+

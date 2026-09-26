@@ -1,0 +1,112 @@
+@model List<DocPatient>
+@*
+    Patient table body. Reloaded on its own after any save, so the doctor
+    sees the change land without the page moving under them.
+*@
+
+<div class="table-scroll">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Patient</th>
+                <th scope="col">SA ID number</th>
+                <th scope="col">Contact</th>
+                <th scope="col">Clinical background</th>
+                <th scope="col">Requests</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model != null && Model.Any())
+            {
+                foreach (var p in Model)
+                {
+                    var requestCount = DoctorData.RequestsForPatient(p.PatientId).Count();
+                    var detailUrl = Url.Action("PatientDetail", "Doctor", new { id = p.PatientId });
+                    var createUrl = Url.Action("CreateRequest", "Doctor", new { patientId = p.PatientId });
+                    var searchText = $"{p.FullName} {p.SaIdNumber} {p.Email} {p.Cellphone}";
+                    var sortName = $"{p.Surname} {p.Name}".Trim().ToLowerInvariant();
+                    var allergyList = string.Join(", ", p.Allergies);
+                    var conditionList = string.Join(", ", p.Conditions);
+                    var lockedMessage = p.ConsentStatus == AccessStatus.Awaiting
+                        ? $"{p.FullName}'s file is awaiting consent from the patient portal."
+                        : $"{p.FullName}'s file is locked. The patient must grant consent from their portal before you can order tests.";
+
+                    <tr @if (p.CanOpenRecord) { <text>data-dc-row-href="@createUrl"</text> } else { <text>data-dc-locked-row="@lockedMessage"</text> }
+                        data-dc-filter-row
+                        data-dc-filter-text="@searchText"
+                        data-dc-sort-name="@sortName">
+
+                        <td>
+                            @if (p.CanOpenRecord)
+                            {
+                                <a class="primary patient-name-link" href="@detailUrl" title="Open record to edit details">@p.FullName</a>
+                            }
+                            else
+                            {
+                                <span class="primary">@p.FullName</span>
+                            }
+                        </td>
+
+                        <td class="mono">@p.SaIdNumber</td>
+
+                        <td>
+                            <span class="cell-stack">
+                                <span class="secondary">@p.Cellphone</span>
+                                <span class="secondary">@p.Email</span>
+                            </span>
+                        </td>
+
+                        <td>
+                            @if (p.Allergies.Any())
+                            {
+                                <span class="chip chip--danger" title="@allergyList">
+                                    @p.Allergies.Count allerg@(p.Allergies.Count == 1 ? "y" : "ies")
+                                </span>
+                            }
+                            @if (p.Conditions.Any())
+                            {
+                                <span class="chip chip--muted" title="@conditionList">
+                                    @p.Conditions.Count condition@(p.Conditions.Count == 1 ? "" : "s")
+                                </span>
+                            }
+                            @if (!p.HasClinicalFlags)
+                            {
+                                <span class="td-sm">Nothing recorded</span>
+                            }
+                        </td>
+
+                        <td class="td-sm">@requestCount</td>
+                    </tr>
+                }
+
+                <tr data-dc-filter-empty hidden>
+                    <td colspan="5">
+                        <div class="dc-empty dc-empty--sm">
+                            <p style="margin-bottom:0">No patient matches what you typed.</p>
+                        </div>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td colspan="5">
+                        <div class="dc-empty">
+                            <span class="dc-empty__icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /></svg>
+                            </span>
+                            <h4>No patients yet</h4>
+                            <p>Add a patient record and you can order tests for them straight away.</p>
+                            <button type="button" class="btn"
+                                    data-dc-modal="@Url.Action("PatientForm", "Doctor")"
+                                    data-dc-title="Add a patient">
+                                Add New Patient
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<div class="dc-pager" data-dc-pager hidden></div>

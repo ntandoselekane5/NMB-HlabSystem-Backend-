@@ -1,0 +1,28 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@model IEnumerable<StubTestRequest>
+@{
+    ViewData["Title"] = "Overdue";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "OverdueTests";
+    var rows = Model.ToList();
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Overdue</h2>
+        <p class="tech-page-subtitle">
+            Tests that have passed their turnaround deadline. Clear these before starting anything new.
+        </p>
+    </div>
+</div>
+
+@if (rows.Any())
+{
+    <div class="alert alert-danger">
+        <i class="bi bi-clock-history me-2"></i>
+        <strong>@rows.Count test(s) are past due.</strong> The requesting doctors are waiting on these results.
+    </div>
+}
+
+@await Html.PartialAsync("_TestRequestTable", Model)
+

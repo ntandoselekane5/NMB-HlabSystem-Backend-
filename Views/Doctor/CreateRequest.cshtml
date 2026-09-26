@@ -1,0 +1,28 @@
+@{
+    ViewData["Title"] = "New Test Request";
+    ViewData["ActiveNav"] = "requests";
+    ViewData["Crumb"] = "Test Requests";
+    ViewData["CrumbHref"] = Url.Action("Requests");
+    ViewData["CrumbLeaf"] = "New request";
+    Layout = "_DoctorLayout";
+}
+
+@*
+    New test request is a full page: patient, tests, and sample barcodes
+    on one screen. Submit posts SubmitRequest and returns to Track Requests.
+*@
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Requests</span>
+        <h1 class="doctor-title">New Test Request</h1>
+        <p class="doctor-sub">Choose tests and record sample barcodes. Patients come from My Patients or an SA ID lookup.</p>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn btn-ghost" asp-action="Requests">Back to requests</a>
+    </div>
+</div>
+
+<section class="panel-card">
+    <partial name="_RequestForm" />
+</section>

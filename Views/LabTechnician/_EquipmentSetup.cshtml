@@ -1,0 +1,18 @@
+﻿@model List<NMB_HlabSystem_Backend_.ViewModels.EquipmentImageViewModel>
+
+@if (Model != null && Model.Any())
+{
+    <div class="tech-equip-grid">
+        @foreach (var item in Model)
+        {
+            <div class="tech-equip-card">
+                <img src="@item.Url" alt="@item.Name" class="tech-equip-thumb" loading="lazy" />
+                <div class="tech-equip-caption">
+                    @item.Name
+                    <span class="tech-equip-sub">@item.Purpose</span>
+                </div>
+            </div>
+        }
+    </div>
+}
+

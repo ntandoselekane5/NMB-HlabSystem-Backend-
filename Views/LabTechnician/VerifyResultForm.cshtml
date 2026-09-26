@@ -1,0 +1,173 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.ResultVerificationViewModel
+@{
+    ViewData["Title"] = "Verify Result";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "VerifyTests";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Peer verification — @Model.RequestNumber</h2>
+        <p class="tech-page-subtitle">
+            You are reviewing the same patient context the capturing technician worked from, so nothing is lost between hands.
+        </p>
+    </div>
+    <a href="~/LabTechnician/VerifyTests" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Back to verification queue
+    </a>
+</div>
+
+@if (Model.IsOwnResult)
+{
+    <div class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        You captured this result yourself, so you cannot verify it. A different technician must review it.
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        @await Html.PartialAsync("_PatientContext", Model.CapturedContext)
+    </div>
+
+    <div class="col-lg-8">
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-clipboard-data me-2"></i>Result under review
+            </div>
+            <div class="card-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Test</span>
+                        <span class="tech-meta-value fw-semibold">@Model.TestName</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Captured by</span>
+                        <span class="tech-meta-value">@Model.CapturedByTechnician</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Captured at</span>
+                        <span class="tech-meta-value">@(Model.CapturedAt?.ToString("dd MMM yyyy HH:mm") ?? "—")</span>
+                    </div>
+                </div>
+
+                <div class="alert @(Model.IsOutOfRange ? "alert-danger" : "alert-success") d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="tech-meta-label">Result</span>
+                        <span class="fs-4 fw-bold">@Model.ResultData @Model.UnitOfMeasurement</span>
+                        <div class="small">Normal range: @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</div>
+                    </div>
+                    @if (Model.IsOutOfRange)
+                    {
+                        <span class="badge bg-danger fs-6"><i class="bi bi-exclamation-triangle me-1"></i>Out of range</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success fs-6">Within range</span>
+                    }
+                </div>
+
+                <div>
+                    <span class="tech-meta-label">Technician notes</span>
+                    <p class="mb-0 fst-italic text-muted">
+                        @(string.IsNullOrWhiteSpace(Model.TechnicianNotes) ? "(No notes recorded)" : Model.TechnicianNotes)
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.AttemptHistory.Count > 1)
+        {
+            <div class="tech-card mb-3">
+                <div class="tech-card-header">
+                    <i class="bi bi-clock-history me-2"></i>Earlier attempts on this test
+                </div>
+                <div class="card-body p-0 table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Attempt</th>
+                                <th>Result</th>
+                                <th>Technician notes</th>
+                                <th>Verifier verdict</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var attempt in Model.AttemptHistory)
+                            {
+                                <tr>
+                                    <td class="ps-3">#@attempt.AttemptNumber</td>
+                                    <td><code>@attempt.ResultData</code></td>
+                                    <td class="small text-muted">
+                                        @(string.IsNullOrWhiteSpace(attempt.TechnicianNotes) ? "(none)" : attempt.TechnicianNotes)
+                                    </td>
+                                    <td class="small">
+                                        <span class="badge bg-secondary">@attempt.Outcome</span>
+                                        @if (!string.IsNullOrWhiteSpace(attempt.VerificationNotes))
+                                        {
+                                            <div class="text-muted mt-1">@attempt.VerifiedBy: @attempt.VerificationNotes</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <form method="post" asp-action="ApproveResult">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="resultId" value="@Model.TestResultId" />
+                    <button type="submit" class="btn btn-success w-100" disabled="@Model.IsOwnResult"
+                            data-tech-confirm
+                            data-confirm-title="Verify this result?"
+                            data-confirm-body="You are confirming that @Model.ResultData @Model.UnitOfMeasurement is correct for @Model.TestName on @Model.RequestNumber, captured by @Model.CapturedByTechnician."
+                            data-confirm-consequence="Verifying releases the result to the requesting doctor and closes the test. It cannot be undone from this screen, and your name is recorded as the verifier."
+                            data-confirm-action="Yes, verify and release"
+                            data-confirm-variant="btn-success">
+                        <i class="bi bi-check-circle me-1"></i>Approve &amp; verify
+                    </button>
+                </form>
+            </div>
+            <div class="col-md-6">
+                <button class="btn btn-danger w-100" type="button" data-bs-toggle="collapse"
+                        data-bs-target="#rejectPanel" disabled="@Model.IsOwnResult">
+                    <i class="bi bi-x-circle me-1"></i>Reject
+                </button>
+            </div>
+        </div>
+
+        <div class="collapse mt-3" id="rejectPanel">
+            <div class="tech-card">
+                <div class="tech-card-header"><i class="bi bi-chat-left-quote me-2"></i>Rejection reason</div>
+                <div class="card-body">
+                    <form method="post" asp-action="RejectResult">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="resultId" value="@Model.TestResultId" />
+                        <label class="form-label fw-semibold">
+                            Why is this being sent back? <span class="text-danger">*</span>
+                        </label>
+                        <textarea class="form-control mb-2" name="validationNotes" rows="3"
+                                  placeholder="Describe the issue clearly so the capturing technician can act on it..." required></textarea>
+                        <div class="form-text mb-2">
+                            This note is stored against the result and shown in full in the re-capture queue.
+                        </div>
+                        <button type="submit" class="btn btn-danger btn-sm"
+                                data-tech-confirm
+                                data-confirm-title="Send this result back?"
+                                data-confirm-body="@Model.TestName on @Model.RequestNumber will be returned to @Model.CapturedByTechnician to be captured again."
+                                data-confirm-consequence="The result is withdrawn from the verification queue and the test stays open against its turnaround target. Your rejection note is shown to the capturing technician in full."
+                                data-confirm-action="Yes, reject and send back"
+                                data-confirm-variant="btn-danger">
+                            Submit rejection
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

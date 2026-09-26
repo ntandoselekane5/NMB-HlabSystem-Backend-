@@ -1,0 +1,132 @@
+@model List<DocRequest>
+@*
+    The request table body. Re-rendered on its own whenever a tab is
+    switched, a search runs, or an action succeeds — the page never reloads.
+*@
+
+<div class="table-scroll">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Request</th>
+                <th scope="col">Patient</th>
+                <th scope="col">Tests</th>
+                <th scope="col">Urgency</th>
+                <th scope="col">Status</th>
+                <th scope="col">Date Requested</th>
+                <th scope="col" class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model != null && Model.Any())
+            {
+                foreach (var r in Model)
+                {
+                    var patient = DoctorData.PatientOf(r.PatientId);
+                    var detailUrl = Url.Action("RequestDetail", "Doctor", new { id = r.RequestId });
+                    var barcodes = string.Join(" ", r.Samples.Select(s => s.Barcode));
+                    var searchText = $"{r.RequestNumber} {patient.FullName} {barcodes}";
+                    var rowClass = r.HasAbnormal && r.Status != RequestStatus.Cancelled ? "row-abnormal" : "";
+
+                    <tr data-dc-row-drawer="@detailUrl"
+                        data-dc-title="@r.RequestNumber"
+                        data-dc-eyebrow="Test request"
+                        data-dc-filter-row
+                        data-dc-filter-text="@searchText"
+                        class="@rowClass">
+
+                        <td>
+                            <span class="req-number">@r.RequestNumber</span>
+                            @if (r.HasAbnormal && r.Status != RequestStatus.Cancelled)
+                            {
+                                <span class="flag-pill" title="@r.AbnormalCount abnormal result(s)">@r.AbnormalCount ABN</span>
+                            }
+                        </td>
+
+                        <td>
+                            <span class="cell-stack">
+                                <span class="primary">@patient.FullName</span>
+                                <span class="secondary">@patient.SaIdNumber</span>
+                            </span>
+                        </td>
+
+                        <td class="td-sm">
+                            @r.Items.Count test@(r.Items.Count == 1 ? "" : "s")
+                            @if (r.ResultedCount > 0 && r.ResultedCount < r.Items.Count)
+                            {
+                                <text>· @r.ResultedCount resulted</text>
+                            }
+                        </td>
+
+                        <td>
+                            <span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span>
+                        </td>
+
+                        <td>
+                            <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span>
+                        </td>
+
+                        <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+
+                        <td class="text-end">
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-sm btn-ghost"
+                                        data-dc-drawer="@detailUrl"
+                                        data-dc-title="@r.RequestNumber"
+                                        data-dc-eyebrow="Test request">
+                                    Open
+                                </button>
+
+                                @if (RequestStatus.CanRelease(r.Status))
+                                {
+                                    <button type="button" class="btn btn-sm"
+                                            data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = r.RequestId })"
+                                            data-dc-title="Notify patient"
+                                            data-dc-eyebrow="@r.RequestNumber"
+                                            data-dc-size="lg">
+                                        Notify
+                                    </button>
+                                }
+                                else if (RequestStatus.CanCancel(r.Status))
+                                {
+                                    <button type="button" class="btn btn-sm btn-danger-outline"
+                                            data-dc-modal="@Url.Action("CancelForm", "Doctor", new { id = r.RequestId })"
+                                            data-dc-title="Cancel request"
+                                            data-dc-eyebrow="@r.RequestNumber">
+                                        Cancel
+                                    </button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+
+                <tr data-dc-filter-empty hidden>
+                    <td colspan="7">
+                        <div class="dc-empty dc-empty--sm">
+                            <p style="margin-bottom:0">No request matches what you typed.</p>
+                        </div>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td colspan="7">
+                        <div class="dc-empty">
+                            <span class="dc-empty__icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /></svg>
+                            </span>
+                            <h4>Nothing here yet</h4>
+                            <p>No test requests match this view. Start a new request and it will appear here immediately.</p>
+                            <a class="btn" href="@Url.Action("CreateRequest", "Doctor")">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
+                                New test request
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

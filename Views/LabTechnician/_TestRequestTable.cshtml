@@ -1,0 +1,118 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@model IEnumerable<StubTestRequest>
+@{
+    var rows = Model.ToList();
+    string Duration(int m) => m < 60 ? $"{m} min" : m < 1440 ? (m % 60 == 0 ? $"{m / 60} hr" : $"{m / 60} hr {m % 60} min") : $"{m / 1440} d";
+    string TimeLeft(DateTime? due)
+    {
+        if (!due.HasValue) return "No deadline";
+        var span = due.Value - DateTime.Now;
+        var minutes = (int)Math.Abs(span.TotalMinutes);
+        return span.TotalMinutes < 0 ? $"{Duration(minutes)} overdue" : $"{Duration(minutes)} left";
+    }
+}
+
+@if (!rows.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center py-5">
+            <i class="bi bi-inbox fs-1 text-muted"></i>
+            <p class="text-muted mt-2 mb-0">Nothing to show here.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover tech-table tech-stack-sm mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Request</th>
+                    <th>Patient</th>
+                    <th>Test</th>
+                    <th>Sample &amp; barcode</th>
+                    <th>Urgency</th>
+                    <th class="text-center">Bench time</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                    <th class="text-end pe-3">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rows.OrderBy(r => r.Urgency == "STAT" ? 0 : r.Urgency == "Urgent" ? 1 : 2)
+                                       .ThenBy(r => r.DueDate ?? DateTime.MaxValue))
+                {
+                    var statusName = r.RequestStatus?.StatusName ?? "";
+                    <tr class="@(r.IsOverdue ? "table-danger" : r.Urgency == "STAT" ? "table-warning" : "")">
+                        <td class="ps-3 fw-semibold" data-label="Request"><span>@r.RequestNumber</span></td>
+                        <td data-label="Patient">
+                            <div>
+                                <div>@r.PatientName</div>
+                                <div class="small text-muted">@r.PatientNumber · @r.PatientAge yrs · @r.PatientGender</div>
+                            </div>
+                        </td>
+                        <td data-label="Test">
+                            <div>
+                                <div>@r.TestType?.TestName</div>
+                                <div class="small text-muted">@r.TestType?.TestCategory?.CategoryName</div>
+                            </div>
+                        </td>
+                        <td data-label="Sample">
+                            <div>
+                                <div>@await Html.PartialAsync("_SampleType", (string)r.EffectiveSampleType)</div>
+                                <div class="small text-muted">@await Html.PartialAsync("_Barcode", (string)r.SampleBarcode)</div>
+                                <div class="small text-muted"><i class="bi bi-thermometer-snow me-1"></i>@r.EffectiveStorageLocation</div>
+                            </div>
+                        </td>
+                        <td data-label="Urgency">
+                            @if (r.Urgency == "STAT")
+                            {
+                                <span class="badge bg-danger">STAT</span>
+                            }
+                            else if (r.Urgency == "Urgent")
+                            {
+                                <span class="badge bg-warning text-dark">Urgent</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Routine</span>
+                            }
+                        </td>
+                        <td class="text-center" data-label="Bench time"><span>@Duration(r.TurnaroundMinutes)</span></td>
+                        <td class="@(r.IsOverdue ? "text-danger fw-bold" : "")" data-label="Due">
+                            <div>
+                                <div>@(r.DueDate?.ToString("ddd HH:mm") ?? "—")</div>
+                                <div class="small">@TimeLeft(r.DueDate)</div>
+                            </div>
+                        </td>
+                        <td data-label="Status">
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">@statusName</span>
+                        </td>
+                        <td class="text-end pe-3" data-label="Action">
+                            @if (statusName == "Pending")
+                            {
+                                <a class="btn btn-sm btn-outline-primary tech-action-btn"
+                                   href="~/LabTechnician/ReceiveSampleDetails?requestNumber=@r.RequestNumber">Receive</a>
+                            }
+                            else if (statusName == "Samples Received")
+                            {
+                                <a class="btn btn-sm btn-outline-primary tech-action-btn"
+                                   href="~/LabTechnician/SelectTestConfirm?requestId=@r.TestRequestId">Select</a>
+                            }
+                            else if (statusName == "Selected" || statusName == "In Progress")
+                            {
+                                <a class="btn btn-sm tech-btn-primary tech-action-btn"
+                                   href="~/LabTechnician/CaptureResultForm?requestId=@r.TestRequestId">Capture</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">Completed</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+

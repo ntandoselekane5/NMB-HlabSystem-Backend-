@@ -1,0 +1,44 @@
+﻿@model string
+@{
+    // Draws a stripe pattern derived from the barcode text so the same code always renders
+    // the same mark. It is a visual aid for matching the tube label, not a scannable symbology.
+    var code = Model ?? "";
+    var large = ViewData["Large"] as bool? ?? false;
+    var showText = ViewData["ShowText"] as bool? ?? true;
+
+    var bars = new List<int>();
+    var seed = 0;
+    foreach (var ch in code)
+    {
+        seed = (seed * 31 + ch) & 0x7fffffff;
+        bars.Add(1 + (seed >> 3) % 3);
+        bars.Add(1 + (seed >> 9) % 2);
+    }
+    if (bars.Count == 0) { bars.Add(1); }
+
+    var width = bars.Sum() + bars.Count;
+}
+
+<span class="tech-barcode-tag @(large ? "tech-barcode-lg" : "")">
+    <span class="tech-barcode-mark" aria-hidden="true">
+        <svg viewBox="0 0 @width 20" preserveAspectRatio="none" width="@(large ? 96 : 46)" height="100%">
+            @{
+                var x = 0;
+            }
+            @for (var i = 0; i < bars.Count; i++)
+            {
+                var w = bars[i];
+                if (i % 2 == 0)
+                {
+                    <rect x="@x" y="0" width="@w" height="20" fill="#1e2420"></rect>
+                }
+                x += w + 1;
+            }
+        </svg>
+    </span>
+    @if (showText)
+    {
+        <span class="tech-barcode">@code</span>
+    }
+</span>
+

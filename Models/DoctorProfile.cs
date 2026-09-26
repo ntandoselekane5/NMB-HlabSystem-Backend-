@@ -19,5 +19,11 @@ namespace NMB_HlabSystem_Backend_.Models
 
         [Required, MaxLength(150)]
         public string Department { get; set; } = string.Empty;
+
+        [MaxLength(80)]
+        public string? City { get; set; }
+
+        [MaxLength(20)]
+        public string? PostalCode { get; set; }
     }
 }

@@ -1,0 +1,103 @@
+﻿@{
+    ViewData["Title"] = "Settings";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "Settings";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Profile Settings</h2>
+        <p class="tech-page-subtitle">
+            How you appear to colleagues on captured and verified results, and where the lab reaches you.
+        </p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-person-gear me-2"></i>Your details
+            </div>
+            <div class="card-body">
+                <form method="post" asp-action="UpdateSettings">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3">
+                        <label for="displayName" class="form-label">Display name</label>
+                        <input type="text" class="form-control" id="displayName" name="displayName"
+                               placeholder="Enter your full name" value="@ViewBag.DisplayName" required>
+                        <div class="form-text">Shown against every result you capture or verify. Use FirstName Surname.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="email" name="email"
+                               placeholder="your.email@nmbhdl.co.za" value="@ViewBag.Email" required>
+                        <div class="form-text">Used for notifications and sign-in.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="phone" class="form-label">Phone number</label>
+                        <input type="tel" class="form-control" id="phone" name="phone"
+                               placeholder="+27 (0) 21 123 4567" value="@ViewBag.Phone">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="currentPassword" class="form-label">Current password</label>
+                        <input type="password" class="form-control" id="currentPassword" name="currentPassword" required>
+                        <div class="form-text">Required to confirm profile changes.</div>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button type="submit" class="btn tech-btn-primary"
+                                data-tech-confirm
+                                data-confirm-title="Save profile changes?"
+                                data-confirm-body="Your display name and contact details will be updated across the portal."
+                                data-confirm-consequence="Your name appears on every result you have already captured or verified."
+                                data-confirm-action="Save changes"
+                                data-confirm-variant="tech-btn-primary">
+                            <i class="bi bi-check-circle me-1"></i>Save changes
+                        </button>
+                        <a href="~/LabTechnician/Dashboard" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="tech-card">
+            <div class="tech-card-header">
+                <i class="bi bi-shield-lock me-2"></i>Account security
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-3">Keep your sign-in credentials current. You will need your existing password to set a new one.</p>
+                <a href="~/LabTechnician/UpdatePassword" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-key me-1"></i>Change password
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="tech-card">
+            <div class="tech-card-header">
+                <i class="bi bi-info-circle me-2"></i>Quick info
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <span class="tech-meta-label">Signed in as</span>
+                    <span class="tech-meta-value">@User.Identity?.Name</span>
+                </div>
+                <div class="mb-3">
+                    <span class="tech-meta-label">Last updated</span>
+                    <span class="tech-meta-value">@(ViewBag.LastUpdated ?? "Not yet updated")</span>
+                </div>
+                <hr />
+                <p class="small text-muted mb-0">
+                    <i class="bi bi-lightbulb me-1"></i>
+                    Profile changes are saved to your account and require your current password.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+

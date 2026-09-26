@@ -1,0 +1,153 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.ProductivityReportViewModel
+@{
+    ViewData["Title"] = "My Reports";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "Reports";
+
+    var from = Model.FromDate.ToString("yyyy-MM-dd");
+    var to = Model.ToDate.ToString("yyyy-MM-dd");
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">My Reports</h2>
+        <p class="tech-page-subtitle">
+            Tests you completed within a date range, grouped by category. Preview here, then download the PDF.
+        </p>
+    </div>
+    <a class="btn tech-btn-primary"
+       href="~/LabTechnician/ProductivityReport?fromDate=@from&toDate=@to">
+        <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
+    </a>
+</div>
+
+@* ── Date range ─────────────────────────────────────────── *@
+<div class="tech-card mb-3">
+    <div class="tech-card-header"><i class="bi bi-calendar-range me-2"></i>Report period</div>
+    <div class="card-body">
+        <form method="get" asp-action="Reports" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label" for="fromDate">From</label>
+                <input type="date" class="form-control" id="fromDate" name="fromDate" value="@from" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="toDate">To</label>
+                <input type="date" class="form-control" id="toDate" name="toDate" value="@to" />
+            </div>
+            <div class="col-md-6 d-flex gap-2">
+                <button type="submit" class="btn tech-btn-primary">
+                    <i class="bi bi-funnel me-1"></i>Run report
+                </button>
+                <a class="btn btn-outline-secondary" href="~/LabTechnician/Reports">Reset to last 30 days</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@* ── Summary ────────────────────────────────────────────── *@
+<div class="row g-3 mb-4">
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@Model.TotalTests</div>
+            <div class="tech-stat-label">Tests completed</div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-success">@Model.VerifiedCount</div>
+            <div class="tech-stat-label">Verified by a peer</div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@Model.AwaitingVerificationCount</div>
+            <div class="tech-stat-label">Awaiting verification</div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-warning">@Model.ToBeReviewedCount</div>
+            <div class="tech-stat-label">Returned for review</div>
+        </div>
+    </div>
+</div>
+
+@* ── Results by category ────────────────────────────────── *@
+@if (!Model.Categories.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center text-muted py-5">
+            <i class="bi bi-clipboard-x fs-1 d-block mb-2"></i>
+            You did not complete any tests between
+            @Model.FromDate.ToString("dd MMM yyyy") and @Model.ToDate.ToString("dd MMM yyyy").
+        </div>
+    </div>
+}
+else
+{
+    foreach (var category in Model.Categories)
+    {
+        <div class="tech-card mb-3">
+            <div class="tech-card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-folder2-open me-2"></i>@category.CategoryName</span>
+                <span class="badge bg-secondary">@category.Tests.Count test(s)</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover tech-table tech-stack-sm mb-0">
+                    <thead>
+                        <tr>
+                            <th>Request</th>
+                            <th>Patient</th>
+                            <th>Test</th>
+                            <th>Result</th>
+                            <th>Urgency</th>
+                            <th>Completed</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var test in category.Tests)
+                        {
+                            <tr>
+                                <td data-label="Request">@test.RequestNumber</td>
+                                <td data-label="Patient">@test.PatientName</td>
+                                <td data-label="Test">@test.TestName</td>
+                                <td data-label="Result"><code>@test.ResultValue</code></td>
+                                <td data-label="Urgency">
+                                    @if (test.Urgency == "STAT")
+                                    {
+                                        <span class="badge bg-danger">STAT</span>
+                                    }
+                                    else if (test.Urgency == "Urgent")
+                                    {
+                                        <span class="badge bg-warning text-dark">Urgent</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Routine</span>
+                                    }
+                                </td>
+                                <td data-label="Completed">@test.CompletedAt?.ToString("ddd dd MMM HH:mm")</td>
+                                <td data-label="Status">
+                                    @if (test.Status == "Verified")
+                                    {
+                                        <span class="badge bg-success">Verified by @test.VerifiedBy</span>
+                                    }
+                                    else if (test.Status == "To Be Reviewed")
+                                    {
+                                        <span class="badge bg-warning text-dark">To be reviewed</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Awaiting verification</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+

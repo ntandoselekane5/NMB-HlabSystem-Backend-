@@ -1,0 +1,116 @@
+@model List<DocRequest>
+@{
+    ViewData["Title"] = "Test Request Report";
+    ViewData["ActiveNav"] = "reports";
+    ViewData["Crumb"] = "Reports";
+    ViewData["CrumbHref"] = Url.Action("Reports");
+    ViewData["CrumbLeaf"] = "PDF report";
+    Layout = "_DoctorLayout";
+
+    var from = (DateTime)ViewBag.From;
+    var to = (DateTime)ViewBag.To;
+
+    var byCategory = Model
+        .SelectMany(r => r.Items.Select(i => DoctorData.CategoryOfTest(i.TestTypeId)))
+        .GroupBy(c => c)
+        .OrderByDescending(g => g.Count())
+        .ToList();
+}
+
+<div class="print-actions">
+    <button type="button" class="btn" onclick="window.print()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" /><rect x="6" y="14" width="12" height="8" rx="1" /></svg>
+        Print / save as PDF
+    </button>
+    <a class="btn btn-ghost" asp-action="Reports">Back to reports</a>
+</div>
+<p class="field-help" style="margin:8px 0 18px">
+    Print / save as PDF uses the browser print dialog. This prototype does not generate a server PDF file.
+</p>
+
+<article class="print-sheet">
+
+    <header class="print-head">
+        <div>
+            <h1>Test Requests Submitted</h1>
+            <div class="lab">
+                @DoctorData.DoctorName · HPCSA @DoctorData.DoctorHpcsa<br />
+                @DoctorData.DoctorPractice, @DoctorData.DoctorCity
+            </div>
+        </div>
+        <div style="text-align:right">
+            <div style="font-weight:600">@from.ToString("dd MMM yyyy") — @to.ToString("dd MMM yyyy")</div>
+            <div class="td-sm">Generated @DateTime.Now.ToString("dd MMM yyyy, HH:mm")</div>
+        </div>
+    </header>
+
+    <section style="margin-bottom:24px">
+        <dl class="kv-grid kv">
+            <div><dt>Requests</dt><dd>@Model.Count</dd></div>
+            <div><dt>Tests ordered</dt><dd>@Model.Sum(r => r.Items.Count)</dd></div>
+            <div><dt>Abnormal results</dt><dd>@Model.Sum(r => r.AbnormalCount)</dd></div>
+            <div><dt>Cancelled</dt><dd>@Model.Count(r => r.Status == RequestStatus.Cancelled)</dd></div>
+        </dl>
+    </section>
+
+    @if (byCategory.Any())
+    {
+        <section style="margin-bottom:24px">
+            <p class="form-section-title">Tests by category</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Category</th>
+                        <th scope="col">Tests ordered</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in byCategory)
+                    {
+                        <tr>
+                            <td>@g.Key</td>
+                            <td>@g.Count()</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    <section>
+        <p class="form-section-title">All requests in this period</p>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Request</th>
+                    <th scope="col">Patient</th>
+                    <th scope="col">Requested</th>
+                    <th scope="col">Tests</th>
+                    <th scope="col">Priority</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Any())
+                {
+                    foreach (var r in Model)
+                    {
+                        <tr>
+                            <td class="mono">@r.RequestNumber</td>
+                            <td>@DoctorData.PatientNameOf(r)</td>
+                            <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                            <td class="td-sm">@r.Items.Count</td>
+                            <td class="td-sm">@Urgency.Label(r.UrgencyLevel)</td>
+                            <td class="td-sm">@(r.Status == RequestStatus.Released && r.ReleasedAt.HasValue ? RequestStatus.Label(r.Status) : RequestStatus.ShortLabel(r.Status))</td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr><td colspan="6" class="td-sm">No requests were submitted in this period.</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <div class="print-page-no">Page 1 of 1</div>
+</article>

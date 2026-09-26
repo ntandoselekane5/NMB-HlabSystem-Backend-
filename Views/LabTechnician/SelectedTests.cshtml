@@ -1,0 +1,244 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@model IEnumerable<StubTestRequest>
+@{
+    ViewData["Title"] = "My Workload";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "SelectedTests";
+    var tests = Model.ToList();
+    var totalMinutes = tests.Sum(t => t.TurnaroundMinutes);
+    string Duration(int m) => m < 60 ? $"{m} min" : m % 60 == 0 ? $"{m / 60} hr" : $"{m / 60} hr {m % 60} min";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">My Workload</h2>
+        <p class="tech-page-subtitle">
+            Tests you have taken on and are responsible for completing. Grouped by the request they belong to.
+        </p>
+    </div>
+    <a href="~/LabTechnician/WaitingSelection" class="btn tech-btn-primary">
+        <i class="bi bi-plus-circle me-1"></i>Take on more work
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@tests.Count</div>
+            <div class="tech-stat-label">Tests in hand</div>
+        </div>
+    </div>
+    <div class="col-md-4 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@Duration(totalMinutes)</div>
+            <div class="tech-stat-label">Estimated bench time</div>
+        </div>
+    </div>
+    <div class="col-md-4 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-danger">@tests.Count(t => t.IsOverdue)</div>
+            <div class="tech-stat-label">Past due</div>
+        </div>
+    </div>
+</div>
+
+@if (!tests.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center py-5">
+            <i class="bi bi-inbox fs-1 text-muted"></i>
+            <p class="text-muted mt-2 mb-3">You have not selected any tests yet.</p>
+            <a href="~/LabTechnician/WaitingSelection" class="btn tech-btn-primary">Browse the selection queue</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="accordion tech-accordion" id="workloadAccordion">
+        @foreach (var group in tests.GroupBy(t => t.RequestNumber).OrderBy(g => g.Min(t => t.DueDate ?? DateTime.MaxValue)))
+        {
+            var first = group.First();
+            var earliestDue = group.Min(t => t.DueDate);
+            var isOverdue = earliestDue.HasValue && earliestDue.Value < DateTime.Now;
+            var urgency = group.Any(t => t.Urgency == "STAT") ? "STAT" : group.Any(t => t.Urgency == "Urgent") ? "Urgent" : "Routine";
+            var id = $"work_{group.Key.Replace("-", "_")}";
+            var edgeClass = isOverdue ? "is-overdue" : urgency == "STAT" ? "is-stat" : urgency == "Urgent" ? "is-urgent" : "";
+
+            <div class="accordion-item @edgeClass">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#@id" aria-expanded="false">
+                        <div class="d-flex flex-wrap align-items-center gap-3 w-100 pe-3">
+                            <div style="min-width:140px">
+                                <span class="tech-meta-label">Request</span>
+                                <span class="fw-bold">@group.Key</span>
+                            </div>
+                            <div style="min-width:190px">
+                                <span class="tech-meta-label">Patient</span>
+                                <span class="tech-meta-value">@first.PatientName · @first.PatientAge yrs · @first.PatientGender</span>
+                            </div>
+                            <div style="min-width:110px">
+                                <span class="tech-meta-label">Tests</span>
+                                <span class="tech-meta-value">@group.Count()</span>
+                            </div>
+                            <div style="min-width:110px">
+                                <span class="tech-meta-label">Urgency</span>
+                                @if (urgency == "STAT")
+                                {
+                                    <span class="badge bg-danger">STAT</span>
+                                }
+                                else if (urgency == "Urgent")
+                                {
+                                    <span class="badge bg-warning text-dark">Urgent</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Routine</span>
+                                }
+                            </div>
+                            <div style="min-width:190px">
+                                <span class="tech-meta-label">Due</span>
+                                <span class="tech-meta-value @(isOverdue ? "text-danger fw-bold" : "")">
+                                    @(earliestDue?.ToString("ddd dd MMM HH:mm") ?? "—")
+                                    @if (isOverdue)
+                                    {
+                                        <span class="badge bg-danger ms-1">Overdue</span>
+                                    }
+                                </span>
+                            </div>
+                            <div style="min-width:120px">
+                                <span class="tech-meta-label">Bench time</span>
+                                <span class="tech-meta-value">@Duration(group.Sum(t => t.TurnaroundMinutes))</span>
+                            </div>
+                        </div>
+                    </button>
+                </h2>
+
+                <div id="@id" class="accordion-collapse collapse" data-bs-parent="#workloadAccordion">
+                    <div class="accordion-body">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-3">
+                                <span class="tech-meta-label">Patient no.</span>
+                                <span class="tech-meta-value">@first.PatientNumber</span>
+                            </div>
+                            <div class="col-md-3">
+                                <span class="tech-meta-label">Requesting doctor</span>
+                                <span class="tech-meta-value">@first.RequestingDoctorEmail</span>
+                            </div>
+                            <div class="col-md-6">
+                                <span class="tech-meta-label">Clinical notes</span>
+                                <span class="tech-meta-value fst-italic">@first.ClinicalNotes</span>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-hover tech-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Test</th>
+                                        <th>Sample &amp; barcode</th>
+                                        <th class="text-center">Bench time</th>
+                                        <th>Started / expected finish</th>
+                                        <th>Due</th>
+                                        <th>Progress</th>
+                                        <th class="text-end pe-3">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var t in group)
+                                    {
+                                        <tr class="@(t.IsOverdue ? "table-danger" : "")">
+                                            <td>
+                                                <div class="fw-semibold">@t.TestType?.TestName</div>
+                                                <div class="small text-muted">@t.TestType?.TestCategory?.CategoryName</div>
+                                            </td>
+                                            <td>
+                                                <div>@await Html.PartialAsync("_SampleType", (string)t.EffectiveSampleType)</div>
+                                                <div class="small text-muted">@await Html.PartialAsync("_Barcode", (string)t.SampleBarcode)</div>
+                                                <div class="small text-muted"><i class="bi bi-thermometer-snow me-1"></i>@t.EffectiveStorageLocation</div>
+                                            </td>
+                                            <td class="text-center">@Duration(t.TurnaroundMinutes)</td>
+                                            <td>
+                                                @if (t.SelectedAt.HasValue)
+                                                {
+                                                    @* Expected finish is the start plus the test's own turnaround time. *@
+                                                    var expected = t.SelectedAt.Value.AddMinutes(t.TurnaroundMinutes);
+                                                    var late = expected < DateTime.Now;
+                                                    <div><i class="bi bi-play-circle me-1"></i>@t.SelectedAt.Value.ToString("ddd dd MMM HH:mm")</div>
+                                                    <div class="small @(late ? "text-danger fw-semibold" : "text-muted")">
+                                                        <i class="bi bi-flag me-1"></i>due off the bench @expected.ToString("ddd dd MMM HH:mm")
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">Not started</span>
+                                                }
+                                            </td>
+                                            <td class="@(t.IsOverdue ? "text-danger fw-bold" : "")">
+                                                @(t.DueDate?.ToString("ddd dd MMM HH:mm") ?? "—")
+                                                @if (t.IsOverdue)
+                                                {
+                                                    <div><span class="badge bg-danger">Overdue</span></div>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">
+                                                    @t.TestProgressStatus?.StatusName
+                                                </span>
+                                            </td>
+                                            <td class="text-end pe-3">
+                                                @* The bench checklist stands between the technician and the capture form. *@
+                                                <button type="button" class="btn btn-sm tech-btn-primary tech-action-btn"
+                                                        data-bs-toggle="modal" data-bs-target="#checklist_@t.TestRequestId">
+                                                    <i class="bi bi-clipboard-check me-1"></i>Conduct test
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* One checklist per test, rendered outside the accordion so the modal is never clipped. *@
+    @foreach (var t in tests)
+    {
+        @await Html.PartialAsync("_PreTestChecklist", t)
+    }
+}
+
+@section Scripts {
+    <script>
+        // The proceed link stays inert until every box in that modal is ticked.
+        document.querySelectorAll('[data-checklist]').forEach(panel => {
+            const boxes = Array.from(panel.querySelectorAll('[data-check]'));
+            const proceed = panel.querySelector('[data-checklist-proceed]');
+            const progress = panel.querySelector('[data-checklist-progress]');
+
+            function refresh() {
+                const done = boxes.filter(b => b.checked).length;
+                const ready = done === boxes.length;
+
+                proceed.classList.toggle('disabled', !ready);
+                proceed.setAttribute('aria-disabled', ready ? 'false' : 'true');
+                if (ready) {
+                    proceed.removeAttribute('tabindex');
+                } else {
+                    proceed.setAttribute('tabindex', '-1');
+                }
+
+                progress.textContent = ready
+                    ? 'All items confirmed — you can start the test.'
+                    : `${done} of ${boxes.length} items confirmed`;
+            }
+
+            boxes.forEach(b => b.addEventListener('change', refresh));
+            refresh();
+        });
+    </script>
+}
+

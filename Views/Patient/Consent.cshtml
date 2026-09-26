@@ -503,6 +503,43 @@
 {
     <div class="success-alert" role="status">@success</div>
 }
+@if (TempData["ConsentError"] is string consentError)
+{
+    <div class="error-alert" role="alert" style="background:#fdecea;border:1px solid #f5c6cb;border-radius:8px;padding:10px 14px;color:#a52a2a;margin-bottom:18px;">@consentError</div>
+}
+
+@if (Model.PendingRequests.Any())
+{
+    <div class="section-heading">Pending doctor requests</div>
+    <div class="consent-grid" style="margin-bottom:28px;">
+        @foreach (var req in Model.PendingRequests)
+        {
+            <div class="consent-card">
+                <div class="consent-card-header">
+                    <div class="doctor-avatar">@req.DoctorName.Replace("Dr. ", "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Aggregate("", (a, b) => a + b[0])</div>
+                    <div>
+                        <div class="doctor-name">@req.DoctorName</div>
+                        <div class="doctor-specialty">@req.Specialty · @req.RequestedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</div>
+                    </div>
+                </div>
+                <p style="font-size:13px;color:var(--text-mid,#555);margin:0 0 14px;">
+                    @(string.IsNullOrWhiteSpace(req.Message)
+                        ? "This doctor asked to view your published lab results."
+                        : req.Message)
+                </p>
+                <div class="consent-card-actions">
+                    <form asp-action="RespondConsentRequest" method="post" style="flex:1;display:flex;gap:8px;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="RequestId" value="@req.RequestId" />
+                        <button type="submit" name="Decision" value="grant" class="grant-btn" style="flex:1;justify-content:center;">Approve</button>
+                        <button type="submit" name="Decision" value="decline" class="btn-manage" style="flex:1;">Decline</button>
+                    </form>
+                </div>
+            </div>
+        }
+    </div>
+}
+
 @if (!Model.Results.Any())
 {
     <div class="empty">There are no published results available to share yet.</div>

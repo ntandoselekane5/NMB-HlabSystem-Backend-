@@ -1,0 +1,425 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.LabDashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "Dashboard";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Workload Overview</h2>
+        <p class="tech-page-subtitle">
+            Every counter below covers only the test types the laboratory manager has assigned to
+            you: <strong>@string.Join(", ", Model.QualifiedTestTypes)</strong>.
+        </p>
+    </div>
+    <a href="~/LabTechnician/Reports" class="btn btn-outline-secondary">
+        <i class="bi bi-file-earmark-bar-graph me-1"></i>My reports
+    </a>
+</div>
+
+@* ── Queues ─────────────────────────────────────────────── *@
+<h6 class="text-uppercase text-muted small fw-semibold mb-2">Work queues</h6>
+<div class="row g-3 mb-4">
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat d-flex flex-column">
+            <div class="tech-stat-value">@Model.AwaitingSampleReceipt</div>
+            <div class="tech-stat-label">Awaiting sample receipt</div>
+            <a class="btn btn-sm tech-btn-primary mt-3 align-self-start" href="~/LabTechnician/ReceiveSamples">
+                Receive samples
+            </a>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat d-flex flex-column">
+            <div class="tech-stat-value">@Model.AwaitingSelection</div>
+            <div class="tech-stat-label">Waiting selection</div>
+            <a class="btn btn-sm tech-btn-primary mt-3 align-self-start" href="~/LabTechnician/WaitingSelection">
+                Open queue
+            </a>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat d-flex flex-column">
+            <div class="tech-stat-value">@Model.SelectedByTechnician</div>
+            <div class="tech-stat-label">Selected by me</div>
+            <a class="btn btn-sm btn-outline-secondary mt-3 align-self-start" href="~/LabTechnician/SelectedTests">
+                My workload
+            </a>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="tech-stat d-flex flex-column">
+            <div class="tech-stat-value @(Model.BlockedByStock > 0 ? "text-danger" : "")">@Model.BlockedByStock</div>
+            <div class="tech-stat-label">Blocked by stock</div>
+            <a class="btn btn-sm btn-outline-secondary mt-3 align-self-start" href="~/LabTechnician/ConsumableInventory">
+                Check inventory
+            </a>
+        </div>
+    </div>
+</div>
+
+@* ── Results ────────────────────────────────────────────── *@
+<h6 class="text-uppercase text-muted small fw-semibold mb-2">Results</h6>
+<div class="row g-3 mb-4">
+    <div class="col-lg-6 col-md-6">
+        <div class="tech-stat d-flex flex-column">
+            <div class="tech-stat-value">@Model.WaitingToBeVerified</div>
+            <div class="tech-stat-label">Awaiting verification</div>
+            <a class="btn btn-sm tech-btn-primary mt-3 align-self-start" href="~/LabTechnician/VerifyTests">Verify</a>
+        </div>
+    </div>
+    <div class="col-lg-6 col-md-6">
+        <div class="tech-stat d-flex flex-column">
+            <div class="tech-stat-value">@Model.WaitingToBeReviewed</div>
+            <div class="tech-stat-label">Rejected — re-capture</div>
+            <a class="btn btn-sm btn-warning mt-3 align-self-start" href="~/LabTechnician/RejectedForRecapture">Review</a>
+        </div>
+    </div>
+</div>
+
+@* ── Turnaround pressure ────────────────────────────────── *@
+<h6 class="text-uppercase text-muted small fw-semibold mb-2">Turnaround pressure</h6>
+<div class="row g-3 mb-4">
+    @* h-100 keeps the three cards level even though only one carries helper text. *@
+    <div class="col-lg-4 col-md-6">
+        <div class="tech-stat d-flex flex-column h-100">
+            <div class="tech-stat-value text-danger">@Model.UrgentTests</div>
+            <div class="tech-stat-label">Urgent (STAT)</div>
+            <div class="mt-auto pt-3">
+                <a class="btn btn-sm btn-danger" href="~/LabTechnician/UrgentTests">Open</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4 col-md-6">
+        <div class="tech-stat d-flex flex-column h-100">
+            <div class="tech-stat-value text-danger">@Model.OverdueTests</div>
+            <div class="tech-stat-label">Overdue (TAT)</div>
+            <div class="mt-auto pt-3">
+                <a class="btn btn-sm btn-outline-danger" href="~/LabTechnician/OverdueTests">Open</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4 col-md-6">
+        <div class="tech-stat d-flex flex-column h-100">
+            <div class="tech-stat-value text-warning">@Model.NearingLimit</div>
+            <div class="tech-stat-label">Nearing TAT limit</div>
+            <span class="small text-muted mt-1">Less time left than the test takes to run</span>
+            <div class="mt-auto pt-3">
+                <a class="btn btn-sm btn-outline-warning" href="~/LabTechnician/NearingLimit">Open</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ── Charts ─────────────────────────────────────────────── *@
+<h6 class="text-uppercase text-muted small fw-semibold mb-2">Analytics</h6>
+<div class="row g-3 mb-4">
+    <div class="col-xl-5">
+        <div class="tech-card h-100">
+            <div class="tech-card-header">
+                <i class="bi bi-pie-chart me-2"></i>Where your work is sitting
+            </div>
+            <div class="card-body">
+                <div style="position:relative;height:260px">
+                    <canvas id="pipelineChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-7">
+        <div class="tech-card h-100">
+            <div class="tech-card-header">
+                <i class="bi bi-bar-chart me-2"></i>Open requests by test type
+            </div>
+            <div class="card-body">
+                <div style="position:relative;height:260px">
+                    <canvas id="testTypeChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-7">
+        <div class="tech-card h-100">
+            <div class="tech-card-header">
+                <i class="bi bi-graph-up me-2"></i>Results you captured this week
+            </div>
+            <div class="card-body">
+                <div style="position:relative;height:240px">
+                    <canvas id="throughputChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="tech-card h-100">
+            <div class="tech-card-header">
+                <i class="bi bi-speedometer2 me-2"></i>Priority mix of open requests
+            </div>
+            <div class="card-body">
+                <div style="position:relative;height:240px">
+                    <canvas id="urgencyChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ── Alerts ─────────────────────────────────────────────── *@
+@if (Model.UnreadNotificationCount > 0 && Model.RecentNotifications.Any())
+{
+    <div class="tech-card mb-4">
+        <div class="tech-card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-bell me-2"></i>Alerts &amp; notifications</span>
+            <span class="badge bg-danger">@Model.UnreadNotificationCount unread</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="list-group list-group-flush">
+                @foreach (var notif in Model.RecentNotifications.Take(5))
+                {
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div class="flex-grow-1">
+                                <div class="fw-semibold">
+                                    @notif.Title
+                                    <span class="@notif.TypeBadgeClass ms-1">@notif.NotificationType</span>
+                                    @if (!notif.IsRead)
+                                    {
+                                        <span class="badge bg-primary rounded-pill ms-1">New</span>
+                                    }
+                                </div>
+                                <div class="text-muted small">@notif.Message</div>
+                                <div class="text-muted small">@notif.CreatedAt.ToString("dd MMM HH:mm")</div>
+                            </div>
+                            @if (notif.RelatedTestRequestId.HasValue)
+                            {
+                                <a href="~/LabTechnician/CaptureResultForm?requestId=@notif.RelatedTestRequestId"
+                                   class="btn btn-sm btn-outline-primary tech-action-btn">View test</a>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="card-footer bg-white border-top-0">
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+                    data-bs-toggle="modal" data-bs-target="#techNotificationsModal">
+                <i class="bi bi-bell me-1"></i>View all
+            </button>
+        </div>
+    </div>
+}
+
+@* ── Low stock ──────────────────────────────────────────── *@
+@if (Model.CriticalConsumables.Any())
+{
+    <div class="tech-card">
+        <div class="tech-card-header">
+            <i class="bi bi-exclamation-triangle me-2"></i>Low stock consumables
+        </div>
+        <div class="card-body p-0 table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Consumable</th>
+                        <th class="text-center">In stock</th>
+                        <th class="text-center">Minimum</th>
+                        <th>Impact</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var cons in Model.CriticalConsumables.Take(5))
+                    {
+                        <tr class="@(cons.QuantityInStock == 0 ? "table-danger" : "table-warning")">
+                            <td class="ps-3 fw-semibold">@cons.ConsumableName</td>
+                            <td class="text-center">
+                                <span class="badge bg-danger">@cons.QuantityInStock @cons.Unit</span>
+                            </td>
+                            <td class="text-center">@cons.MinimumThreshold @cons.Unit</td>
+                            <td class="small text-muted">
+                                @(cons.QuantityInStock == 0
+                                    ? "Tests needing this item cannot be selected."
+                                    : "Reorder before stock runs out.")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white border-top-0">
+            <a href="~/LabTechnician/ConsumableInventory" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-box-seam me-1"></i>Full inventory
+            </a>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            if (typeof Chart === 'undefined') return;
+
+            Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+            Chart.defaults.font.weight = 500;
+            Chart.defaults.color = '#4a5248';
+
+            const data = @Html.Raw(Json.Serialize(new {
+                pipeline = Model.PipelineBreakdown,
+                urgency = Model.UrgencyMix,
+                testTypes = Model.WorkloadByTestType,
+                throughput = Model.WeeklyThroughput
+            }));
+
+            const labels = series => series.map(s => s.label);
+            const values = series => series.map(s => s.value);
+
+            // Blends run from the portal maroon through warm ochre to sage, so adjacent
+            // slices stay distinguishable while keeping the house palette.
+            const blend = [
+                ['#7a3030', '#b5584f'],
+                ['#b5584f', '#d98f5f'],
+                ['#d98f5f', '#c9b06a'],
+                ['#8a9a6b', '#c9b06a'],
+                ['#4f6d7a', '#8a9a6b'],
+                ['#6b5b95', '#a08bbf']
+            ];
+
+            // A vertical gradient per element; falls back to a flat colour before layout settles.
+            function gradient(ctx, area, from, to) {
+                if (!area) return from;
+                const g = ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                g.addColorStop(0, from);
+                g.addColorStop(1, to);
+                return g;
+            }
+
+            function palette() {
+                return ctx => {
+                    const chart = ctx.chart;
+                    const pair = blend[ctx.dataIndex % blend.length];
+                    return gradient(chart.ctx, chart.chartArea, pair[0], pair[1]);
+                };
+            }
+
+            // ── Pipeline doughnut ──────────────────────────────
+            new Chart(document.getElementById('pipelineChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: labels(data.pipeline),
+                    datasets: [{
+                        data: values(data.pipeline),
+                        backgroundColor: palette(),
+                        borderColor: '#fff',
+                        borderWidth: 2,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '58%',
+                    plugins: {
+                        legend: { position: 'right', labels: { boxWidth: 12, padding: 12 } },
+                        tooltip: {
+                            callbacks: {
+                                label: c => {
+                                    const total = c.dataset.data.reduce((a, b) => a + b, 0);
+                                    const pct = total ? Math.round((c.parsed / total) * 100) : 0;
+                                    return ` ${c.label}: ${c.parsed} (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // ── Open requests by test type ─────────────────────
+            new Chart(document.getElementById('testTypeChart'), {
+                type: 'bar',
+                data: {
+                    labels: labels(data.testTypes),
+                    datasets: [{
+                        label: 'Open requests',
+                        data: values(data.testTypes),
+                        backgroundColor: palette(),
+                        borderRadius: 6,
+                        maxBarThickness: 46
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eceae6' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            // ── Weekly throughput ──────────────────────────────
+            const throughputCanvas = document.getElementById('throughputChart');
+            new Chart(throughputCanvas, {
+                type: 'line',
+                data: {
+                    labels: labels(data.throughput),
+                    datasets: [{
+                        label: 'Results captured',
+                        data: values(data.throughput),
+                        fill: true,
+                        tension: 0.35,
+                        borderColor: '#7a3030',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#7a3030',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        backgroundColor: ctx => {
+                            const chart = ctx.chart;
+                            if (!chart.chartArea) return 'rgba(122,48,48,0.15)';
+                            const g = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
+                            g.addColorStop(0, 'rgba(122,48,48,0.42)');
+                            g.addColorStop(1, 'rgba(201,176,106,0.05)');
+                            return g;
+                        }
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eceae6' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            // ── Priority mix ───────────────────────────────────
+            new Chart(document.getElementById('urgencyChart'), {
+                type: 'polarArea',
+                data: {
+                    labels: labels(data.urgency),
+                    datasets: [{
+                        data: values(data.urgency),
+                        backgroundColor: ctx => {
+                            const chart = ctx.chart;
+                            const pairs = [['#a32020', '#dc6a6a'], ['#d98f5f', '#efc79c'], ['#8a9a6b', '#c3d2ab']];
+                            const pair = pairs[ctx.dataIndex % pairs.length];
+                            return gradient(chart.ctx, chart.chartArea, pair[0], pair[1]);
+                        },
+                        borderColor: '#fff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'right', labels: { boxWidth: 12, padding: 12 } } },
+                    scales: { r: { beginAtZero: true, ticks: { precision: 0, backdropColor: 'transparent' } } }
+                }
+            });
+        })();
+    </script>
+}
+

@@ -17,8 +17,8 @@ namespace NMB_HlabSystem_Backend_.Models
 
         IEnumerable<SampleType> GetSampleTypes();
         SampleType? GetSampleType(int id);
-        SampleType CreateSampleType(string name, string description);
-        SampleType? UpdateSampleType(int id, string name, string description);
+        SampleType CreateSampleType(string name, string description, string? tubeColour = null);
+        SampleType? UpdateSampleType(int id, string name, string description, string? tubeColour = null);
         bool DeleteSampleType(int id);
 
         IEnumerable<Consumable> GetConsumables();

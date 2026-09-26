@@ -1,0 +1,114 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.PatientContextViewModel
+
+<div class="tech-card h-100">
+    <div class="tech-card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-person-vcard me-2"></i>Patient Context</span>
+        @if (Model.IsHistorical)
+        {
+            <span class="badge bg-secondary">Historical</span>
+        }
+    </div>
+    <div class="card-body">
+        @if (Model.IsHistorical && !string.IsNullOrWhiteSpace(Model.HistoricalLabel))
+        {
+            <div class="alert alert-secondary py-2 mb-3">
+                <i class="bi bi-clock-history me-1"></i>@Model.HistoricalLabel
+            </div>
+        }
+
+        <div class="row g-3 mb-3">
+            <div class="col-6">
+                <span class="tech-meta-label">Patient</span>
+                <span class="tech-meta-value fw-semibold">@Model.PatientName</span>
+            </div>
+            <div class="col-6">
+                <span class="tech-meta-label">Patient no.</span>
+                <span class="tech-meta-value">@Model.PatientNumber</span>
+            </div>
+            <div class="col-6">
+                <span class="tech-meta-label">Age</span>
+                <span class="tech-meta-value">@Model.Age years</span>
+            </div>
+            <div class="col-6">
+                <span class="tech-meta-label">Sex</span>
+                <span class="tech-meta-value">@Model.Gender</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.RequestingDoctor))
+            {
+                <div class="col-12">
+                    <span class="tech-meta-label">Requesting doctor</span>
+                    <span class="tech-meta-value">@Model.RequestingDoctor</span>
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.SampleBarcode))
+        {
+            <div class="row g-3 mb-3 pt-3 border-top">
+                <div class="col-12">
+                    <span class="tech-meta-label">Sample type</span>
+                    <span class="tech-meta-value">@await Html.PartialAsync("_SampleType", (string)Model.SampleType)</span>
+                </div>
+                <div class="col-12">
+                    <span class="tech-meta-label">Barcode</span>
+                    <span class="tech-meta-value">@await Html.PartialAsync("_Barcode", (string)Model.SampleBarcode)</span>
+                </div>
+                <div class="col-12">
+                    <span class="tech-meta-label">Location</span>
+                    <span class="tech-meta-value"><i class="bi bi-thermometer-snow me-1"></i>@Model.StorageLocation</span>
+                </div>
+            </div>
+        }
+
+        <div class="pt-3 border-top">
+            <span class="tech-meta-label mb-1">Allergies</span>
+            @if (Model.Allergies.Any())
+            {
+                @foreach (var a in Model.Allergies)
+                {
+                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger me-1 mb-1">@a</span>
+                }
+            }
+            else
+            {
+                <span class="text-muted small">None recorded</span>
+            }
+        </div>
+
+        <div class="pt-3">
+            <span class="tech-meta-label mb-1">Active medications</span>
+            @if (Model.CurrentMedications.Any())
+            {
+                @foreach (var m in Model.CurrentMedications)
+                {
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary me-1 mb-1">@m</span>
+                }
+            }
+            else
+            {
+                <span class="text-muted small">None recorded</span>
+            }
+        </div>
+
+        <div class="pt-3">
+            <span class="tech-meta-label mb-1">Conditions</span>
+            @if (Model.MedicalConditions.Any())
+            {
+                @foreach (var c in Model.MedicalConditions)
+                {
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary me-1 mb-1">@c</span>
+                }
+            }
+            else
+            {
+                <span class="text-muted small">None recorded</span>
+            }
+        </div>
+
+        <div class="pt-3 mt-3 border-top">
+            <span class="tech-meta-label">Doctor's clinical notes</span>
+            <p class="mb-0 fst-italic text-muted small">@Model.ClinicalNotes</p>
+        </div>
+    </div>
+</div>
+

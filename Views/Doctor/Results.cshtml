@@ -1,0 +1,161 @@
+@model DocRequest
+@{
+    ViewData["Title"] = "Results";
+    ViewData["ActiveNav"] = "results";
+    ViewData["Crumb"] = "Results";
+    Layout = "_DoctorLayout";
+
+    var list = ViewBag.Reviewable as List<DocRequest> ?? new List<DocRequest>();
+
+    var awaitingNotify = list.Count(r => r.Status == RequestStatus.Completed);
+    var withAbnormal = list.Count(r => r.HasAbnormal);
+    var released = list.Count(r => r.Status == RequestStatus.Released);
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Results</span>
+        <h1 class="doctor-title">Results</h1>
+        <p class="doctor-sub">
+            Click a request to expand its results. Collapse it when you are done — everything stays in one table.
+        </p>
+    </div>
+</div>
+
+@if (!list.Any())
+{
+    <div class="panel-card">
+        <div class="dc-empty">
+            <span class="dc-empty__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3v18h18" /><path d="M7 15l4-5 3 3 5-7" /></svg>
+            </span>
+            <h4>Nothing to review yet</h4>
+            <p>Results appear here as soon as the laboratory verifies them. You will also get an alert for anything abnormal.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="rs-stats">
+        <div class="rs-stat">
+            <div class="rs-stat__value">@list.Count</div>
+            <div class="rs-stat__label">Reports ready</div>
+        </div>
+        <div class="rs-stat">
+            <div class="rs-stat__value">@awaitingNotify</div>
+            <div class="rs-stat__label">Awaiting notify</div>
+        </div>
+        <div class="rs-stat">
+            <div class="rs-stat__value @(withAbnormal > 0 ? "is-danger" : "")">@withAbnormal</div>
+            <div class="rs-stat__label">With abnormal results</div>
+        </div>
+        <div class="rs-stat">
+            <div class="rs-stat__value">@released</div>
+            <div class="rs-stat__label">Already released</div>
+        </div>
+    </div>
+
+    <div class="dc-toolbar">
+        <label class="dc-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            <span class="dc-visually-hidden">Search results</span>
+            <input type="search"
+                   id="resultsSearch"
+                   placeholder="Search by patient, request no. or SA ID"
+                   data-dc-filter="#resultsRows"
+                   data-dc-filter-count="#resultsVisibleCount"
+                   autocomplete="off" />
+        </label>
+        <span class="dc-toolbar__spacer"></span>
+        <span class="field-help" style="margin:0">
+            Showing <strong id="resultsVisibleCount">@list.Count</strong> of @list.Count · 5 per page
+        </span>
+    </div>
+
+    <div class="table-wrap" id="resultsRows" data-dc-page-size="5">
+        <div class="table-scroll">
+            <table class="dc-expand-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Request</th>
+                        <th scope="col">Patient</th>
+                        <th scope="col">Tests</th>
+                        <th scope="col">Urgency</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Requested</th>
+                        <th scope="col">Flags</th>
+                        <th scope="col" class="text-end"><span class="dc-visually-hidden">Expand</span></th>
+                    </tr>
+                </thead>
+                <tbody data-dc-expand-table>
+                    @foreach (var r in list)
+                    {
+                        var patient = DoctorData.PatientOf(r.PatientId);
+                        var searchText = $"{r.RequestNumber} {patient.FullName} {patient.SaIdNumber} {patient.Email}";
+                        var edgeClass = r.HasAbnormal
+                            ? "is-alert"
+                            : r.UrgencyLevel == Urgency.Stat
+                                ? "is-stat"
+                                : r.UrgencyLevel == Urgency.Urgent
+                                    ? "is-urgent"
+                                    : "";
+
+                        <tr class="dc-expand-row @edgeClass"
+                            data-dc-expand-toggle
+                            data-dc-filter-row
+                            data-dc-filter-text="@searchText"
+                            aria-expanded="false"
+                            tabindex="0">
+                            <td>
+                                <span class="dc-meta-value dc-meta-value--strong">@r.RequestNumber</span>
+                            </td>
+                            <td>
+                                <span class="cell-stack">
+                                    <span class="primary">@patient.FullName</span>
+                                    <span class="secondary">@patient.SaIdNumber</span>
+                                </span>
+                            </td>
+                            <td class="td-sm">@r.Items.Count</td>
+                            <td>
+                                <span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span>
+                            </td>
+                            <td>
+                                <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span>
+                            </td>
+                            <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                            <td>
+                                @if (r.HasAbnormal)
+                                {
+                                    <span class="flag-pill">@r.AbnormalCount ABN</span>
+                                }
+                                else
+                                {
+                                    <span class="td-sm">None</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <span class="dc-expand-chevron" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6" /></svg>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr class="dc-expand-panel" hidden>
+                            <td colspan="8">
+                                <partial name="_ResultsDetail" model="r" />
+                            </td>
+                        </tr>
+                    }
+
+                    <tr data-dc-filter-empty hidden>
+                        <td colspan="8">
+                            <div class="dc-empty dc-empty--sm">
+                                <p style="margin-bottom:0">No request matches that search. Try a patient name, request number, or SA ID.</p>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="dc-pager" data-dc-pager hidden></div>
+    </div>
+}

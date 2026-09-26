@@ -1,0 +1,58 @@
+@model DocRequest
+@{
+    var patient = DoctorData.PatientOf(Model.PatientId);
+    var blocked = ViewBag.BlockedMessage as string;
+}
+
+@if (!string.IsNullOrWhiteSpace(blocked))
+{
+    <div class="info-strip info-strip--danger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+        <span>@blocked</span>
+    </div>
+    <dl class="kv-grid kv" style="margin-bottom:18px">
+        <div><dt>Tests on request</dt><dd>@Model.Items.Count</dd></div>
+        <div><dt>Current status</dt><dd><span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Label(Model.Status)</span></dd></div>
+        <div><dt>Submitted</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
+    </dl>
+    <div class="dc-panel__foot">
+        <button type="button" class="btn" data-dc-close>Close</button>
+    </div>
+}
+else
+{
+    <form asp-controller="Doctor" asp-action="CancelRequest" method="post" data-dc-ajax>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="requestId" value="@Model.RequestId" />
+
+        <div class="info-strip info-strip--warn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+            <span>
+                You are cancelling <strong>@Model.RequestNumber</strong> for <strong>@patient.FullName</strong>.
+                The laboratory will be notified and no tests on this request will be processed.
+                <strong>This cannot be undone.</strong>
+            </span>
+        </div>
+
+        <dl class="kv-grid kv" style="margin-bottom:18px">
+            <div><dt>Tests on request</dt><dd>@Model.Items.Count</dd></div>
+            <div><dt>Current status</dt><dd><span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Label(Model.Status)</span></dd></div>
+            <div><dt>Submitted</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
+        </dl>
+
+        <div class="form-group">
+            <label for="cancellationReason">
+                Reason for cancellation <span class="req-star">*</span>
+                <span class="label-hint">recorded against the request permanently</span>
+            </label>
+            <textarea id="cancellationReason" name="cancellationReason" rows="3" required minlength="5" autofocus
+                      placeholder="e.g. Ordered in error — duplicate of REQ01002."></textarea>
+            <span class="field-help">The laboratory and the audit trail both see this reason.</span>
+        </div>
+
+        <div class="dc-panel__foot">
+            <button type="button" class="btn btn-ghost" data-dc-close>Keep request</button>
+            <button type="submit" class="btn btn-danger">Cancel this request</button>
+        </div>
+    </form>
+}

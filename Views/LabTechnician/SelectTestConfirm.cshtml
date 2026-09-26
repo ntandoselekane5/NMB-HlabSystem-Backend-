@@ -1,0 +1,207 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.SelectTestConfirmViewModel
+@{
+    ViewData["Title"] = "Confirm Test Selection";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "WaitingSelection";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Confirm selection</h2>
+        <p class="tech-page-subtitle">
+            Check the details below before this test joins your workload. Selecting it reserves the consumables
+            and makes you responsible for meeting its turnaround time.
+        </p>
+    </div>
+    <a href="~/LabTechnician/WaitingSelection" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Back to queue
+    </a>
+</div>
+
+@if (!Model.IsQualified)
+{
+    <div class="alert alert-danger">
+        <i class="bi bi-x-octagon-fill me-2"></i>
+        <strong>Outside your scope.</strong> You are not assigned to @Model.TestName, so this test cannot be added to your workload.
+    </div>
+}
+else if (!Model.ConsumablesAvailable)
+{
+    <div class="alert alert-danger">
+        <i class="bi bi-x-octagon-fill me-2"></i>
+        <strong>Consumables out of stock.</strong> This test cannot be started until the lab manager restocks
+        @string.Join(", ", Model.Consumables.Where(c => !c.IsSufficientStock).Select(c => c.ConsumableName)).
+    </div>
+}
+else if (!Model.SampleReceived)
+{
+    <div class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <strong>Sample not booked in.</strong> Receive the sample for @Model.RequestNumber before selecting this test.
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-clipboard-check me-2"></i>Test summary
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Request</span>
+                        <span class="tech-meta-value fw-bold">@Model.RequestNumber</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Test</span>
+                        <span class="tech-meta-value fw-bold">@Model.TestName</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Category</span>
+                        <span class="tech-meta-value">@Model.Category</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Urgency</span>
+                        @if (Model.Urgency == "STAT")
+                        {
+                            <span class="badge bg-danger">STAT</span>
+                        }
+                        else if (Model.Urgency == "Urgent")
+                        {
+                            <span class="badge bg-warning text-dark">Urgent</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Routine</span>
+                        }
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Sample type</span>
+                        <span class="tech-meta-value">@await Html.PartialAsync("_SampleType", (string)Model.Patient.SampleType)</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Barcode</span>
+                        <span class="tech-meta-value">@await Html.PartialAsync("_Barcode", (string)Model.Patient.SampleBarcode)</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Storage location</span>
+                        <span class="tech-meta-value">@Model.Patient.StorageLocation</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="tech-meta-label">Current status</span>
+                        <span class="tech-meta-value">@Model.Status</span>
+                    </div>
+                </div>
+
+                @if (Model.OtherTestsOnRequest.Any())
+                {
+                    <div class="mt-3 pt-3 border-top">
+                        <span class="tech-meta-label">Other tests on this request</span>
+                        @foreach (var name in Model.OtherTestsOnRequest)
+                        {
+                            <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary me-1">@name</span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-stopwatch me-2"></i>Time check
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Bench time</span>
+                        <span class="tech-stat-value" style="font-size:22px">@Model.TurnaroundDisplay</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Would finish around</span>
+                        <span class="tech-meta-value fw-semibold">@Model.EstimatedCompletion.ToString("ddd HH:mm")</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Due</span>
+                        <span class="tech-meta-value fw-semibold @(Model.IsOverdue ? "text-danger" : "")">
+                            @(Model.DueDate?.ToString("ddd HH:mm") ?? "No deadline")
+                        </span>
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    @if (Model.IsOverdue)
+                    {
+                        <div class="alert alert-danger py-2 mb-0">
+                            <i class="bi bi-clock-history me-1"></i>
+                            This test is already past its turnaround deadline — it needs attention now.
+                        </div>
+                    }
+                    else if (!Model.FinishesBeforeDue)
+                    {
+                        <div class="alert alert-warning py-2 mb-0">
+                            <i class="bi bi-exclamation-triangle me-1"></i>
+                            Starting now, this test would finish <strong>after</strong> its deadline.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-success py-2 mb-0">
+                            <i class="bi bi-check-circle me-1"></i>
+                            Starting now, this test comfortably finishes before its deadline.
+                        </div>
+                    }
+                </div>
+
+                <p class="text-muted small mb-0 mt-3">
+                    You already hold <strong>@Model.MyCurrentWorkload</strong> selected test(s), roughly
+                    <strong>@Model.MyCurrentWorkloadDisplay</strong> of bench time. Do not take this on unless
+                    that much time is left in your shift.
+                </p>
+            </div>
+        </div>
+
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-box-seam me-2"></i>Consumables required
+            </div>
+            <div class="card-body">
+                @await Html.PartialAsync("_ConsumableList", Model.Consumables)
+            </div>
+        </div>
+
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-eyedropper me-2"></i>Bench setup for this test
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">
+                    The reagents and equipment you will need at the bench for a
+                    @Model.Category test.
+                </p>
+                @await Html.PartialAsync("_EquipmentSetup",
+                    NMB_HlabSystem_Backend_.ViewModels.TestEquipment.ForCategory(Model.Category))
+            </div>
+        </div>
+
+        <form method="post" asp-action="SelectTest" class="d-flex gap-2">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="requestId" value="@Model.TestRequestId" />
+            <button type="submit" class="btn tech-btn-primary" disabled="@(!Model.CanSelect)"
+                    data-tech-confirm
+                    data-confirm-title="Take on this test?"
+                    data-confirm-body="@Model.TestName on @Model.RequestNumber will be assigned to you."
+                    data-confirm-consequence="The required consumables are deducted from stock immediately and the turnaround clock is yours to meet."
+                    data-confirm-action="Yes, add to my workload"
+                    data-confirm-variant="tech-btn-primary">
+                <i class="bi bi-plus-circle me-1"></i>Yes, add @Model.TestName to my workload
+            </button>
+            <a href="~/LabTechnician/WaitingSelection" class="btn btn-outline-secondary">Cancel</a>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        @await Html.PartialAsync("_PatientContext", Model.Patient)
+    </div>
+</div>
+

@@ -197,6 +197,41 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("ConditionCategories");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ConsentAccessRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DoctorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PatientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientUserId");
+
+                    b.HasIndex("DoctorUserId", "PatientUserId", "Status");
+
+                    b.ToTable("ConsentAccessRequests");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.Consumable", b =>
                 {
                     b.Property<int>("Id")
@@ -208,6 +243,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<string>("ConsumableName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<int>("QuantityOnHand")
                         .HasColumnType("int");
@@ -225,10 +263,32 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("Consumables");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.DoctorPatientCare", b =>
+                {
+                    b.Property<int>("DoctorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PatientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AssignedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("DoctorUserId", "PatientUserId");
+
+                    b.HasIndex("PatientUserId");
+
+                    b.ToTable("DoctorPatientCares");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.DoctorProfile", b =>
                 {
                     b.Property<int>("UserId")
                         .HasColumnType("int");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
 
                     b.Property<string>("Department")
                         .IsRequired()
@@ -239,6 +299,10 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Qualification")
                         .IsRequired()
@@ -314,6 +378,512 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasIndex("TestTypeId");
 
                     b.ToTable("LabTechnicianProfiles");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRejectionLog", b =>
+                {
+                    b.Property<int>("RejectionLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RejectionLogId"));
+
+                    b.Property<string>("PreviousResultData")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("PreviousTechnicianNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("RejectedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RejectedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("RejectionNotes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("TestResultId")
+                        .HasColumnType("int");
+
+                    b.HasKey("RejectionLogId");
+
+                    b.HasIndex("TestResultId");
+
+                    b.ToTable("RejectionLogs");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestItem", b =>
+                {
+                    b.Property<int>("RequestItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RequestItemId"));
+
+                    b.Property<int?>("AssignedLabTechnicianUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Flag")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsAbnormal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PerformedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("ProgressStatusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResultValue")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int?>("SampleId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SelectedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TechnicianNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("TestRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TestTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VerifiedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("RequestItemId");
+
+                    b.HasIndex("AssignedLabTechnicianUserId");
+
+                    b.HasIndex("ProgressStatusId");
+
+                    b.HasIndex("SampleId");
+
+                    b.HasIndex("TestRequestId");
+
+                    b.HasIndex("TestTypeId");
+
+                    b.ToTable("RequestItems");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestTimelineEvent", b =>
+                {
+                    b.Property<int>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("EventId"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ByName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("ByName");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("TestRequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("TestRequestId");
+
+                    b.ToTable("RequestTimelineEvents");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabResultDelivery", b =>
+                {
+                    b.Property<int>("ResultDeliveryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ResultDeliveryId"));
+
+                    b.Property<byte[]>("Attachment")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("AttachmentName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PatientName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("RequestNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SentBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("TestCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TestRequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ResultDeliveryId");
+
+                    b.HasIndex("TestRequestId");
+
+                    b.ToTable("ResultDeliveries");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabSample", b =>
+                {
+                    b.Property<int>("SampleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SampleId"));
+
+                    b.Property<string>("Barcode")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("ReceivedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReceivedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("SampleTypeName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("StorageLocation")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("TestRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TubeColour")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("SampleId");
+
+                    b.HasIndex("Barcode")
+                        .IsUnique()
+                        .HasFilter("[Barcode] IS NOT NULL AND [Barcode] <> N''");
+
+                    b.HasIndex("TestRequestId");
+
+                    b.ToTable("Samples");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTechnicianNotification", b =>
+                {
+                    b.Property<int>("NotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("NotificationId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("LabTechnicianUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("NotificationType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int?>("RelatedRequestItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RelatedTestResultId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("NotificationId");
+
+                    b.HasIndex("LabTechnicianUserId");
+
+                    b.ToTable("LabTechnicianNotifications");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", b =>
+                {
+                    b.Property<int>("TestRequestId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TestRequestId"));
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ClinicalNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("DoctorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PatientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReleaseMode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("ReleaseNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RequestDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("RequestStatusId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Urgency")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("TestRequestId");
+
+                    b.HasIndex("PatientUserId");
+
+                    b.HasIndex("RequestNumber")
+                        .IsUnique();
+
+                    b.HasIndex("RequestStatusId");
+
+                    b.HasIndex("DoctorUserId", "RequestDate");
+
+                    b.ToTable("TestRequests");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestResult", b =>
+                {
+                    b.Property<int>("TestResultId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TestResultId"));
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CapturedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ContextAllergies")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ContextClinicalNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ContextConditions")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ContextMedications")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ContextPatientSummary")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ContextSampleBarcode")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ContextSampleType")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("RequestItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResultData")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("ResultStatusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VerificationNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VerifiedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("TestResultId");
+
+                    b.HasIndex("RequestItemId");
+
+                    b.HasIndex("ResultStatusId");
+
+                    b.ToTable("LabTestResults");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.ProgressStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StatusName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StatusName")
+                        .IsUnique();
+
+                    b.ToTable("ProgressStatuses");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.RequestStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StatusName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StatusName")
+                        .IsUnique();
+
+                    b.ToTable("RequestStatuses");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.ResultStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StatusName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StatusName")
+                        .IsUnique();
+
+                    b.ToTable("ResultStatuses");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.MedicalCondition", b =>
@@ -442,6 +1012,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<DateTime?>("DateCompleted")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime>("OrderDate")
                         .HasColumnType("datetime2");
@@ -684,9 +1257,16 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TubeColour")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.HasKey("Id");
 
@@ -708,6 +1288,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<string>("EmailAddress")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<string>("SupplierName")
                         .IsRequired()
@@ -734,6 +1317,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
 
                     b.ToTable("TestCategories");
@@ -749,6 +1335,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<int>("CategoryId")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("NormalRangeMax")
                         .HasPrecision(18, 2)
@@ -898,6 +1487,25 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ConsentAccessRequest", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.DoctorProfile", "DoctorProfile")
+                        .WithMany()
+                        .HasForeignKey("DoctorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("PatientUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DoctorProfile");
+
+                    b.Navigation("PatientProfile");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.Consumable", b =>
                 {
                     b.HasOne("NMB_HlabSystem_Backend_.Models.Supplier", "Supplier")
@@ -907,6 +1515,25 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired();
 
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.DoctorPatientCare", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.DoctorProfile", "DoctorProfile")
+                        .WithMany()
+                        .HasForeignKey("DoctorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
+                        .WithMany()
+                        .HasForeignKey("PatientUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DoctorProfile");
+
+                    b.Navigation("PatientProfile");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.DoctorProfile", b =>
@@ -933,9 +1560,10 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabTechnicianProfile", b =>
                 {
-                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", null)
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
                         .WithMany("Technicians")
-                        .HasForeignKey("TestTypeId");
+                        .HasForeignKey("TestTypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("NMB_HlabSystem_Backend_.Models.User", "User")
                         .WithOne("LabTechnicianProfile")
@@ -943,7 +1571,151 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("TestType");
+
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRejectionLog", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestResult", "TestResult")
+                        .WithMany("RejectionLogs")
+                        .HasForeignKey("TestResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TestResult");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestItem", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabTechnicianProfile", "AssignedLabTechnician")
+                        .WithMany()
+                        .HasForeignKey("AssignedLabTechnicianUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.ProgressStatus", "ProgressStatus")
+                        .WithMany()
+                        .HasForeignKey("ProgressStatusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabSample", "Sample")
+                        .WithMany("RequestItems")
+                        .HasForeignKey("SampleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", "TestRequest")
+                        .WithMany("RequestItems")
+                        .HasForeignKey("TestRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
+                        .WithMany()
+                        .HasForeignKey("TestTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AssignedLabTechnician");
+
+                    b.Navigation("ProgressStatus");
+
+                    b.Navigation("Sample");
+
+                    b.Navigation("TestRequest");
+
+                    b.Navigation("TestType");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestTimelineEvent", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", "TestRequest")
+                        .WithMany("TimelineEvents")
+                        .HasForeignKey("TestRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TestRequest");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabResultDelivery", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", "TestRequest")
+                        .WithMany("ResultDeliveries")
+                        .HasForeignKey("TestRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TestRequest");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabSample", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", "TestRequest")
+                        .WithMany("Samples")
+                        .HasForeignKey("TestRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TestRequest");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTechnicianNotification", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabTechnicianProfile", "LabTechnician")
+                        .WithMany()
+                        .HasForeignKey("LabTechnicianUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LabTechnician");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.User", "DoctorUser")
+                        .WithMany()
+                        .HasForeignKey("DoctorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.User", "PatientUser")
+                        .WithMany()
+                        .HasForeignKey("PatientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.RequestStatus", "RequestStatus")
+                        .WithMany()
+                        .HasForeignKey("RequestStatusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DoctorUser");
+
+                    b.Navigation("PatientUser");
+
+                    b.Navigation("RequestStatus");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestResult", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestItem", "RequestItem")
+                        .WithMany("TestResults")
+                        .HasForeignKey("RequestItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.LabWorkflow.ResultStatus", "ResultStatus")
+                        .WithMany()
+                        .HasForeignKey("ResultStatusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RequestItem");
+
+                    b.Navigation("ResultStatus");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.MedicalCondition", b =>
@@ -1132,6 +1904,32 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("SampleType");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRequestItem", b =>
+                {
+                    b.Navigation("TestResults");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabSample", b =>
+                {
+                    b.Navigation("RequestItems");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestRequest", b =>
+                {
+                    b.Navigation("RequestItems");
+
+                    b.Navigation("ResultDeliveries");
+
+                    b.Navigation("Samples");
+
+                    b.Navigation("TimelineEvents");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabTestResult", b =>
+                {
+                    b.Navigation("RejectionLogs");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.Order", b =>

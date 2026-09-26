@@ -1,0 +1,40 @@
+@model DocRequest
+@*
+    The lifecycle rail. It answers "where is this request and what happens
+    next" without the doctor having to read a table of statuses.
+*@
+@{
+    var cancelled = Model.Status == RequestStatus.Cancelled;
+    var currentIndex = Array.IndexOf(RequestStatus.Lifecycle, Model.Status);
+}
+
+<ol class="progress-rail @(cancelled ? "is-cancelled" : "")">
+    @for (var i = 0; i < RequestStatus.Lifecycle.Length; i++)
+    {
+        var key = RequestStatus.Lifecycle[i];
+        var state = cancelled ? ""
+            : i < currentIndex ? "is-done"
+            : i == currentIndex ? "is-current"
+            : "";
+
+        <li class="@state" aria-current="@(i == currentIndex && !cancelled ? "step" : null)">
+            @RequestStatus.Label(key)
+        </li>
+    }
+</ol>
+
+<p class="rail-caption">
+    @if (cancelled)
+    {
+        <strong>Cancelled.</strong> @Model.CancellationReason
+        @if (!string.IsNullOrWhiteSpace(Model.CancelledBy))
+        {
+            <text> (@Model.CancelledBy)</text>
+        }
+    }
+    else
+    {
+        <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.ShortLabel(Model.Status)</span>
+        <strong>@RequestStatus.Label(Model.Status).</strong> @RequestStatus.Meaning(Model.Status)
+    }
+</p>

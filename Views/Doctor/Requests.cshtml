@@ -1,0 +1,75 @@
+@model List<DocRequest>
+@{
+    ViewData["Title"] = "Test Requests";
+    ViewData["ActiveNav"] = "requests";
+    ViewData["Crumb"] = "Test Requests";
+    Layout = "_DoctorLayout";
+
+    var status = ViewBag.Status as string ?? "all";
+    var counts = ViewBag.Counts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    int C(string k) => counts.TryGetValue(k, out var v) ? v : 0;
+
+    var tabs = new (string Key, string Label)[]
+    {
+        ("all", "All"),
+        ("submitted", "Submitted"),
+        ("received", "Samples received"),
+        ("inprogress", "In progress"),
+        ("cancelled", "Cancelled"),
+    };
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Requests</span>
+        <h1 class="doctor-title">Track Requests</h1>
+        <p class="doctor-sub">
+           
+        </p>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn" asp-action="CreateRequest">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
+            New test request
+        </a>
+    </div>
+</div>
+
+<div class="dc-toolbar">
+    @* Tabs swap the table body only — no navigation, no scroll jump. *@
+    <div class="dc-segmented" data-dc-tabs="requests" data-dc-target="#requestRows" role="tablist" aria-label="Filter requests by status">
+        @foreach (var t in tabs)
+        {
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(status == t.Key ? "true" : "false")"
+                    class="@(status == t.Key ? "is-active" : "")"
+                    data-dc-load="@Url.Action("RequestRows", new { status = t.Key })">
+                @t.Label
+                <span class="count">@C(t.Key)</span>
+            </button>
+        }
+    </div>
+
+    <span class="dc-toolbar__spacer"></span>
+
+    <label class="dc-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <span class="dc-visually-hidden">Search requests</span>
+        <input type="search"
+               placeholder="Search request"
+               data-dc-filter="#requestRows"
+               autocomplete="off" />
+    </label>
+</div>
+
+@* This region is replaced by the tabs and refreshed after every action. *@
+<div class="table-wrap" id="requestRows">
+    <partial name="_RequestRows" model="Model" />
+</div>
+
+<p class="field-help" style="margin-top:14px">
+    You can cancel a request while it is <strong>Submitted</strong> or <strong>Samples Received</strong>.
+    Once the laboratory starts testing, cancellation has to be arranged with the lab directly.
+    Completed and released reports are under <a asp-action="Results">Results</a>.
+</p>

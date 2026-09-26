@@ -1,0 +1,22 @@
+﻿@model string
+@{
+    // Colour-codes the tube to the cap colour the technician will actually pull from the rack.
+    var sample = Model ?? "";
+    var lower = sample.ToLowerInvariant();
+    var tone =
+        lower.Contains("edta") ? "tech-sample-edta" :
+        lower.Contains("citrat") ? "tech-sample-citrate" :
+        lower.Contains("serum") ? "tech-sample-serum" :
+        lower.Contains("culture") ? "tech-sample-culture" :
+        "tech-sample-other";
+    var showText = ViewData["ShowText"] as bool? ?? true;
+}
+
+<span class="tech-sample-chip" title="@sample">
+    <span class="tech-sample-tube @tone" aria-hidden="true"></span>
+    @if (showText)
+    {
+        <span>@sample</span>
+    }
+</span>
+

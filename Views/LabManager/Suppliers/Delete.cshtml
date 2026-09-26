@@ -8,10 +8,10 @@
 
         <div class="card shadow-sm border-danger">
             <div class="card-header bg-danger text-white">
-                <h5 class="mb-0">Confirm Deletion</h5>
+                <h5 class="mb-0">Confirm Deactivate</h5>
             </div>
             <div class="card-body">
-                    <p>Are you sure you want to delete the following supplier?</p>
+                    <p>Are you sure you want to deactivate the following supplier?</p>
 
                     <dl class="row">
                         <dt class="col-sm-4">Supplier Name</dt>
@@ -26,7 +26,7 @@
 
                     <div class="alert alert-warning">
                         <i class="bi bi-exclamation-triangle"></i>
-                        This action cannot be undone.
+                        This will archive the supplier. It will no longer appear in lists.
                     </div>
 
                     <form asp-action="DeleteSupplier" method="post">
@@ -35,7 +35,7 @@
 
                         <div class="d-flex justify-content-between">
                             <a asp-controller="LabManager" asp-action="Suppliers" class="btn btn-secondary">Cancel</a>
-                            <button type="submit" class="btn btn-danger">Yes, Delete</button>
+                            <button type="submit" class="btn btn-danger">Yes, Deactivate</button>
                         </div>
                     </form>
 

@@ -856,7 +856,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 var name = GetValue(form, "Name", "SampleTypeName");
                 var description = GetValue(form, "Description");
-                _labManagerService.CreateSampleType(name, description);
+                var tubeColour = GetValue(form, "TubeColour");
+                _labManagerService.CreateSampleType(name, description, tubeColour);
                 return RedirectToAction(nameof(SampleTypes));
             }
             catch (Exception)
@@ -882,7 +883,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 var name = GetValue(form, "Name", "SampleTypeName");
                 var description = GetValue(form, "Description");
-                _labManagerService.UpdateSampleType(id, name, description);
+                var tubeColour = GetValue(form, "TubeColour");
+                _labManagerService.UpdateSampleType(id, name, description, tubeColour);
                 return RedirectToAction(nameof(SampleTypes));
             }
             catch (Exception)

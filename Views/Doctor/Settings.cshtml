@@ -1,0 +1,151 @@
+@{
+    ViewData["Title"] = "Settings";
+    ViewData["ActiveNav"] = "settings";
+    ViewData["Crumb"] = "Settings";
+    Layout = "_DoctorLayout";
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Account</span>
+        <h1 class="doctor-title">Settings</h1>
+        <p class="doctor-sub">View and update your contact details and password.</p>
+    </div>
+</div>
+<div class="settings-grid">
+
+    <section class="panel-card settings-panel">
+        <h3>Profile &amp; contact</h3>
+        <p class="doctor-sub" style="margin:-6px 0 18px">
+            HPCSA @DoctorData.DoctorHpcsa · update how you appear in the portal.
+        </p>
+
+        <form asp-controller="Doctor" asp-action="UpdateProfile" method="post" data-dc-ajax data-dc-liveval novalidate>
+            @Html.AntiForgeryToken()
+
+            <div class="form-group">
+                <label for="setName">Display name</label>
+                <input type="text" id="setName" name="name" value="@DoctorData.DoctorName" required autocomplete="name" />
+                <div class="val-msg" id="setName-msg"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="setEmail">E-mail address</label>
+                <input type="email" id="setEmail" name="email" value="@DoctorData.DoctorEmail" required autocomplete="email" />
+                <div class="val-msg" id="setEmail-msg"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="setPractice">Practice name</label>
+                <input type="text" id="setPractice" name="practice" value="@DoctorData.DoctorPractice" autocomplete="organization" />
+            </div>
+
+            <div class="form-row cols-2">
+                <div class="form-group">
+                    <label for="setPhone">Phone number</label>
+                    <input type="tel" id="setPhone" name="phone" value="@DoctorData.DoctorPhone" autocomplete="tel" />
+                    <div class="val-msg" id="setPhone-msg"></div>
+                </div>
+                <div class="form-group">
+                    <label for="setPostal">Postal code</label>
+                    <input type="text" id="setPostal" name="postalCode" value="@DoctorData.DoctorPostalCode" autocomplete="postal-code" />
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="setStreet">Street address</label>
+                <input type="text" id="setStreet" name="address" autocomplete="street-address" placeholder="Street address" />
+            </div>
+
+            <div class="form-group">
+                <label for="setCity">City</label>
+                <input type="text" id="setCity" name="city" value="@DoctorData.DoctorCity" autocomplete="address-level2" />
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn">Save profile</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel-card">
+        <h3>Change password</h3>
+        <p class="doctor-sub" style="margin:-6px 0 18px">
+            At least 8 characters, with one uppercase letter, one number and one special character.
+        </p>
+
+        <form asp-action="UpdatePassword" asp-controller="Doctor" method="post" data-dc-ajax data-dc-liveval novalidate id="pwForm">
+            @Html.AntiForgeryToken()
+
+            <div class="form-group">
+                <label for="pwCurrent">Current password</label>
+                <div style="display:flex;gap:8px">
+                    <input type="password" id="pwCurrent" name="currentPassword" autocomplete="current-password" required />
+                    <button type="button" class="btn btn-ghost" data-toggle-pw="#pwCurrent" aria-label="Show password">Show</button>
+                </div>
+                <div class="val-msg" id="pwCurrent-msg"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="pwNew">New password</label>
+                <div style="display:flex;gap:8px">
+                    <input type="password" id="pwNew" name="newPassword" autocomplete="new-password" required data-dc-validate="password" />
+                    <button type="button" class="btn btn-ghost" data-toggle-pw="#pwNew" aria-label="Show password">Show</button>
+                </div>
+                <div class="pw-strength-bars" id="pwBars" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+                <span class="pw-strength-label" id="pwLabel">Enter a password to check its strength.</span>
+                <div class="val-msg" id="pwNew-msg"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="pwConfirm">Confirm new password</label>
+                <input type="password" id="pwConfirm" name="confirmPassword" autocomplete="new-password" required
+                       data-dc-validate="password-confirm" data-dc-match="#pwNew" />
+                <div class="val-msg" id="pwConfirm-msg"></div>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn">Update password</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            document.querySelectorAll("[data-toggle-pw]").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    var input = document.querySelector(btn.dataset.togglePw);
+                    var showing = input.type === "text";
+                    input.type = showing ? "password" : "text";
+                    btn.textContent = showing ? "Show" : "Hide";
+                    btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+                });
+            });
+
+            var input = document.getElementById("pwNew");
+            var bars = document.querySelectorAll("#pwBars span");
+            var label = document.getElementById("pwLabel");
+            var words = ["Too short", "Weak", "Fair", "Good", "Strong"];
+            var colours = ["#ddd8d0", "#a01818", "#8a6a20", "#1f5d7a", "#2d5a4a"];
+
+            input.addEventListener("input", function () {
+                var pw = input.value;
+                var score = [pw.length >= 8, /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z\d]/.test(pw)]
+                    .filter(Boolean).length;
+                bars.forEach(function (b, i) { b.style.background = i < score ? colours[score] : "#ddd8d0"; });
+                label.textContent = pw ? words[score] + (score < 4 ? " — add the missing requirement(s)." : " — meets every requirement.") : words[0];
+            });
+
+            document.getElementById("pwForm").addEventListener("submit", function (e) {
+                if (document.getElementById("pwNew").value !== document.getElementById("pwConfirm").value) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    DC.toast("The two new passwords do not match.", "error");
+                }
+            }, true);
+        })();
+    </script>
+}

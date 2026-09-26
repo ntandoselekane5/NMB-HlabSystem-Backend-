@@ -1,0 +1,280 @@
+@model DocRequest
+@*
+    Everything about one request, in a drawer over whatever screen the doctor
+    was already on. Opening this never loses their place — Esc returns them.
+*@
+@{
+    var patient = DoctorData.PatientOf(Model.PatientId);
+    var resulted = Model.Items.Where(i => i.HasResult).ToList();
+}
+
+<span data-dc-set-title="@Model.RequestNumber" hidden></span>
+
+@* ── Where this request is ─────────────────────────────── *@
+<section class="drawer-section">
+    <partial name="_ProgressRail" model="Model" />
+</section>
+
+@* ── The facts ─────────────────────────────────────────── *@
+<section class="drawer-section">
+    <h3>Request details</h3>
+    <dl class="kv-grid kv">
+        <div>
+            <dt>Patient</dt>
+            <dd>
+                @patient.FullName
+                @if (patient.CanOpenRecord)
+                {
+                    <a class="btn btn-sm btn-ghost" style="margin-left:6px"
+                       href="@Url.Action("PatientDetail", "Doctor", new { id = patient.PatientId })">View record</a>
+                }
+            </dd>
+        </div>
+        <div><dt>Age / ID</dt><dd>@patient.Age yrs · <span class="mono">@patient.SaIdNumber</span></dd></div>
+        <div><dt>Requested</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
+        <div>
+            <dt>Status</dt>
+            <dd><span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.ShortLabel(Model.Status)</span></dd>
+        </div>
+        <div>
+            <dt>Urgency</dt>
+            <dd><span class="chip chip--@Urgency.Tone(Model.UrgencyLevel)">@Urgency.Label(Model.UrgencyLevel)</span></dd>
+        </div>
+    </dl>
+</section>
+
+@* ── Patient background — always show; empty fields read "None" ── *@
+<section class="drawer-section">
+    <h3>Patient background</h3>
+    <div class="clinical-flags">
+        <div class="clinical-flag clinical-flag--allergy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+            <div>
+                <span class="clinical-flag__label">Allergies</span>
+                <div class="tag-list">
+                    @if (patient.Allergies.Any())
+                    {
+                        foreach (var a in patient.Allergies)
+                        {
+                            <span class="tag tag--danger">@a</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="td-sm">None</span>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="clinical-flag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 10-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 000-7.8z" /></svg>
+            <div>
+                <span class="clinical-flag__label">Known conditions</span>
+                <div class="tag-list">
+                    @if (patient.Conditions.Any())
+                    {
+                        foreach (var c in patient.Conditions)
+                        {
+                            <span class="tag">@c</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="td-sm">None</span>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="clinical-flag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="20" height="6" rx="3" /><path d="M12 9v6" /></svg>
+            <div>
+                <span class="clinical-flag__label">Current medication</span>
+                <div class="tag-list">
+                    @if (patient.Medications.Any())
+                    {
+                        foreach (var m in patient.Medications)
+                        {
+                            <span class="tag">@m</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="td-sm">None</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.ClinicalNotes))
+{
+    <section class="drawer-section">
+        <h3>Clinical notes</h3>
+        <div class="note-block">@Model.ClinicalNotes</div>
+    </section>
+}
+
+@* ── Samples ───────────────────────────────────────────── *@
+<section class="drawer-section">
+    <h3>Samples (@Model.Samples.Count)</h3>
+    @foreach (var s in Model.Samples)
+    {
+        <div class="sample-row">
+            <span class="barcode">@s.Barcode</span>
+            <span class="type">@s.SampleType</span>
+            @if (s.ReceivedAt.HasValue)
+            {
+                <span class="chip chip--ok">Received @s.ReceivedAt.Value.ToString("dd MMM HH:mm")</span>
+            }
+            else
+            {
+                <span class="chip chip--pending">In transit</span>
+            }
+        </div>
+    }
+</section>
+
+@* ── Tests & results ───────────────────────────────────── *@
+<section class="drawer-section">
+    <h3>Tests requested (@Model.Items.Count)</h3>
+    <div class="table-wrap">
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Test</th>
+                        <th scope="col">Result</th>
+                        <th scope="col">Reference</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        var tt = DoctorData.TestTypeOf(item.TestTypeId);
+                        var flagClass = item.Flag == "L" ? "is-low" : item.Flag == "Critical" ? "is-critical" : "";
+
+                        <tr class="@(item.IsAbnormal ? "row-abnormal" : "")">
+                            <td>
+                                <span class="cell-stack">
+                                    <span class="primary">@tt?.TestName</span>
+                                    <span class="secondary">@DoctorData.CategoryNameOf(tt?.CategoryId ?? 0)</span>
+                                </span>
+                            </td>
+                            <td>
+                                @if (item.HasResult)
+                                {
+                                    <span class="@(item.IsAbnormal ? "val-abnormal" : "val-mono")">@item.ResultValue @tt?.Unit</span>
+
+                                    if (item.IsAbnormal)
+                                    {
+                                        <span class="flag-pill @flagClass">@item.Flag</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="td-sm">Awaiting result</span>
+                                }
+                            </td>
+                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "—")</td>
+                            <td><span class="chip chip--@ItemStatus.Tone(item.Status)">@ItemStatus.Label(item.Status)</span></td>
+                        </tr>
+
+                        <tr>
+                            <td colspan="4" class="td-sm" style="padding-top:0;border-top:none">
+                                <strong>Technician note:</strong>
+                                @(item.HasResult
+                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "—" : item.TechnicianNotes)
+                                    : "Awaiting laboratory comment.")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+@* ── Audit trail ───────────────────────────────────────── *@
+<section class="drawer-section">
+    <h3>History</h3>
+    <ul class="timeline">
+        @foreach (var e in Model.Timeline.OrderBy(x => x.At))
+        {
+            <li class="timeline-step is-done">
+                <span class="timeline-dot" aria-hidden="true"></span>
+                <div class="timeline-step-title">@e.Label</div>
+                <div class="timeline-step-time">
+                    @e.At.ToString("dd MMM yyyy, HH:mm")@(string.IsNullOrEmpty(e.By) ? "" : " · " + e.By)
+                </div>
+                @if (!string.IsNullOrWhiteSpace(e.Detail))
+                {
+                    <div class="timeline-step-detail">@e.Detail</div>
+                }
+            </li>
+        }
+
+        @if (Model.Status != RequestStatus.Cancelled && Model.Status != RequestStatus.Released)
+        {
+            <li class="timeline-step is-future">
+                <span class="timeline-dot" aria-hidden="true"></span>
+                <div class="timeline-step-title">
+                    @(Model.Status == RequestStatus.Completed ? "Notify patient" : "Awaiting the laboratory")
+                </div>
+                <div class="timeline-step-time">
+                    @(Model.Status == RequestStatus.Completed ? "Waiting on you" : "Next step")
+                </div>
+            </li>
+        }
+    </ul>
+</section>
+
+@* ── What you can do, pinned to the bottom ─────────────── *@
+<div class="dc-panel__foot">
+    @if (resulted.Any())
+    {
+        <a class="btn btn-ghost" target="_blank" rel="noopener"
+           href="@Url.Action("ResultReport", "Doctor", new { id = Model.RequestId })">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6" /></svg>
+            PDF report
+        </a>
+        @if (Model.IsInterim)
+        {
+            <button type="button" class="btn btn-ghost"
+                    data-dc-modal="@Url.Action("EmailForm", "Doctor", new { id = Model.RequestId })"
+                    data-dc-title="E-mail interim PDF"
+                    data-dc-eyebrow="@Model.RequestNumber">
+                E-mail PDF
+            </button>
+        }
+    }
+
+    <span class="spacer"></span>
+
+    @if (RequestStatus.CanCancel(Model.Status))
+    {
+        <button type="button" class="btn btn-danger-outline"
+                data-dc-modal="@Url.Action("CancelForm", "Doctor", new { id = Model.RequestId })"
+                data-dc-title="Cancel request"
+                data-dc-eyebrow="@Model.RequestNumber">
+            Cancel request
+        </button>
+    }
+
+    @if (RequestStatus.CanRelease(Model.Status))
+    {
+        <button type="button" class="btn"
+                data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"
+                data-dc-title="Notify patient"
+                data-dc-size="lg"
+                data-dc-eyebrow="@Model.RequestNumber">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
+            Notify
+        </button>
+    }
+    else
+    {
+        <button type="button" class="btn btn-ghost" data-dc-close>Close</button>
+    }
+</div>

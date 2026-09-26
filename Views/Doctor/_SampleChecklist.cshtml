@@ -1,0 +1,38 @@
+@model List<(string SampleType, string TubeColour, List<string> Tests)>
+@*
+    Spec: "When logging the test request the system should indicate the
+    samples needed to the doctor." This recalculates on every tick so the
+    draw list is never stale.
+*@
+
+@if (Model == null || !Model.Any())
+{
+    <div class="dc-empty dc-empty--sm">
+        <p style="margin-bottom:0">Select at least one test and the required tubes will be listed here.</p>
+    </div>
+}
+else
+{
+    <div class="info-strip info-strip--warn" style="margin-bottom:12px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+            <span>
+                Draw <strong>@Model.Count tube@(Model.Count == 1 ? "" : "s")</strong> for this request,
+                then enter each barcode in the table below.
+            </span>
+        </div>
+        <span data-rf-required="@Model.Count" hidden></span>
+
+    foreach (var group in Model)
+    {
+        <div class="sample-row" style="align-items:flex-start">
+            <span class="tube-dot tube-@group.TubeColour" title="@group.TubeColour top" aria-hidden="true" style="margin-top:3px"></span>
+            <span style="min-width:0">
+                <span class="cell-stack">
+                    <span class="primary">@group.SampleType</span>
+                    <span class="secondary">@DoctorData.TubeColourLabel(group.TubeColour) · covers @string.Join(", ", group.Tests)</span>
+                </span>
+            </span>
+            <span class="chip chip--info">@group.Tests.Count test@(group.Tests.Count == 1 ? "" : "s")</span>
+        </div>
+    }
+}

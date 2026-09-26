@@ -17,16 +17,17 @@ namespace NMB_HlabSystem_Backend_.Services
         // --------------------------------------------------------
         // CATEGORIES
         // --------------------------------------------------------
-        public IEnumerable<TestCategory> GetCategories() => _db.TestCategories.OrderBy(c => c.CategoryName).ToList();
+        public IEnumerable<TestCategory> GetCategories() =>
+            _db.TestCategories.Where(c => c.IsActive).OrderBy(c => c.CategoryName).ToList();
 
         public TestCategory? GetCategory(int id) => _db.TestCategories.FirstOrDefault(c => c.Id == id);
 
         public TestCategory CreateCategory(string categoryName, string description)
         {
-            if (_db.TestCategories.Any(x => x.CategoryName == categoryName))
+            if (_db.TestCategories.Any(x => x.IsActive && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
 
-            var category = new TestCategory { CategoryName = categoryName, Description = description };
+            var category = new TestCategory { CategoryName = categoryName, Description = description, IsActive = true };
             _db.TestCategories.Add(category);
             _db.SaveChanges();
             return category;
@@ -37,7 +38,7 @@ namespace NMB_HlabSystem_Backend_.Services
             var category = _db.TestCategories.FirstOrDefault(c => c.Id == id);
             if (category == null) return null;
 
-            if (_db.TestCategories.Any(x => x.Id != id && x.CategoryName == categoryName))
+            if (_db.TestCategories.Any(x => x.IsActive && x.Id != id && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
 
             category.CategoryName = categoryName;
@@ -50,9 +51,9 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var category = _db.TestCategories.FirstOrDefault(c => c.Id == id);
             if (category == null) return false;
-            if (_db.TestTypes.Any(t => t.CategoryId == id)) return false; // Prevent orphaned records
+            if (_db.TestTypes.Any(t => t.IsActive && t.CategoryId == id)) return false;
 
-            _db.TestCategories.Remove(category);
+            category.IsActive = false;
             _db.SaveChanges();
             return true;
         }
@@ -60,31 +61,39 @@ namespace NMB_HlabSystem_Backend_.Services
         // --------------------------------------------------------
         // SAMPLE TYPES
         // --------------------------------------------------------
-        public IEnumerable<SampleType> GetSampleTypes() => _db.SampleTypes.OrderBy(s => s.Name).ToList();
+        public IEnumerable<SampleType> GetSampleTypes() =>
+            _db.SampleTypes.Where(s => s.IsActive).OrderBy(s => s.Name).ToList();
 
         public SampleType? GetSampleType(int id) => _db.SampleTypes.FirstOrDefault(s => s.Id == id);
 
-        public SampleType CreateSampleType(string name, string description)
+        public SampleType CreateSampleType(string name, string description, string? tubeColour = null)
         {
-            if (_db.SampleTypes.Any(x => x.Name == name))
+            if (_db.SampleTypes.Any(x => x.IsActive && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
 
-            var sampleType = new SampleType { Name = name, Description = description };
+            var sampleType = new SampleType
+            {
+                Name = name,
+                Description = description,
+                TubeColour = string.IsNullOrWhiteSpace(tubeColour) ? null : tubeColour.Trim(),
+                IsActive = true
+            };
             _db.SampleTypes.Add(sampleType);
             _db.SaveChanges();
             return sampleType;
         }
 
-        public SampleType? UpdateSampleType(int id, string name, string description)
+        public SampleType? UpdateSampleType(int id, string name, string description, string? tubeColour = null)
         {
             var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
             if (sampleType == null) return null;
 
-            if (_db.SampleTypes.Any(x => x.Id != id && x.Name == name))
+            if (_db.SampleTypes.Any(x => x.IsActive && x.Id != id && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
 
             sampleType.Name = name;
             sampleType.Description = description;
+            sampleType.TubeColour = string.IsNullOrWhiteSpace(tubeColour) ? null : tubeColour.Trim();
             _db.SaveChanges();
             return sampleType;
         }
@@ -93,9 +102,9 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
             if (sampleType == null) return false;
-            if (_db.TestTypes.Any(t => t.SampleTypeId == id)) return false;
+            if (_db.TestTypes.Any(t => t.IsActive && t.SampleTypeId == id)) return false;
 
-            _db.SampleTypes.Remove(sampleType);
+            sampleType.IsActive = false;
             _db.SaveChanges();
             return true;
         }
@@ -106,8 +115,9 @@ namespace NMB_HlabSystem_Backend_.Services
         public IEnumerable<TestType> GetTestTypes()
         {
             return _db.TestTypes
-                .AsNoTracking() // 1. Tells EF Core not to cache this data in memory, making it much faster
-                .AsSplitQuery() // 2. Tells EF Core to run separate, tiny SQL queries instead of one massive JOIN
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Where(t => t.IsActive)
                 .Select(t => new TestType
                 {
                     Id = t.Id,
@@ -118,6 +128,7 @@ namespace NMB_HlabSystem_Backend_.Services
                     NormalRangeMin = t.NormalRangeMin,
                     NormalRangeMax = t.NormalRangeMax,
                     TurnaroundTimeMinutes = t.TurnaroundTimeMinutes,
+                    IsActive = t.IsActive,
                     SampleTypeName = t.SampleType.Name,
                     ConsumableIds = t.Consumables.Select(c => c.Id).ToList(),
                     TechnicianIds = t.Technicians.Select(tech => tech.UserId).ToList()
@@ -148,7 +159,7 @@ namespace NMB_HlabSystem_Backend_.Services
             decimal minRange, decimal maxRange, int turnaroundTimeMinutes,
             IEnumerable<int> consumableIds, IEnumerable<int> technicianIds)
         {
-            if (_db.TestTypes.Any(x => x.TestName == testName))
+            if (_db.TestTypes.Any(x => x.IsActive && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
 
             var testType = new TestType
@@ -159,10 +170,11 @@ namespace NMB_HlabSystem_Backend_.Services
                 UnitOfMeasurement = unitOfMeasurement,
                 NormalRangeMin = minRange,
                 NormalRangeMax = maxRange,
-                TurnaroundTimeMinutes = turnaroundTimeMinutes
+                TurnaroundTimeMinutes = turnaroundTimeMinutes,
+                IsActive = true
             };
 
-            var consumables = _db.Consumables.Where(c => consumableIds.Contains(c.Id)).ToList();
+            var consumables = _db.Consumables.Where(c => c.IsActive && consumableIds.Contains(c.Id)).ToList();
             foreach (var c in consumables) testType.Consumables.Add(c);
 
             var techs = _db.LabTechnicianProfiles.Where(t => technicianIds.Contains(t.UserId)).ToList();
@@ -184,7 +196,7 @@ namespace NMB_HlabSystem_Backend_.Services
                 .FirstOrDefault(t => t.Id == id);
 
             if (testType == null) return null;
-            if (_db.TestTypes.Any(x => x.Id != id && x.TestName == testName))
+            if (_db.TestTypes.Any(x => x.IsActive && x.Id != id && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
 
             testType.TestName = testName;
@@ -197,7 +209,7 @@ namespace NMB_HlabSystem_Backend_.Services
 
             // Clear and reload Many-To-Many relationships
             testType.Consumables.Clear();
-            var consumables = _db.Consumables.Where(c => consumableIds.Contains(c.Id)).ToList();
+            var consumables = _db.Consumables.Where(c => c.IsActive && consumableIds.Contains(c.Id)).ToList();
             foreach (var c in consumables) testType.Consumables.Add(c);
 
             testType.Technicians.Clear();
@@ -213,7 +225,7 @@ namespace NMB_HlabSystem_Backend_.Services
             var testType = _db.TestTypes.FirstOrDefault(t => t.Id == id);
             if (testType == null) return false;
 
-            _db.TestTypes.Remove(testType);
+            testType.IsActive = false;
             _db.SaveChanges();
             return true;
         }
@@ -225,6 +237,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             return _db.Consumables
                 .Include(c => c.Supplier)
+                .Where(c => c.IsActive)
                 .Select(c => new Consumable
                 {
                     Id = c.Id,
@@ -232,7 +245,8 @@ namespace NMB_HlabSystem_Backend_.Services
                     ReorderLevel = c.ReorderLevel,
                     QuantityOnHand = c.QuantityOnHand,
                     SupplierId = c.SupplierId,
-                    SupplierName = c.Supplier.SupplierName
+                    SupplierName = c.Supplier.SupplierName,
+                    IsActive = c.IsActive
                 })
                 .OrderBy(c => c.ConsumableName)
                 .ToList();
@@ -242,7 +256,7 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public Consumable CreateConsumable(string name, int reorderLevel, int quantityOnHand, int supplierId)
         {
-            if (_db.Consumables.Any(x => x.ConsumableName == name))
+            if (_db.Consumables.Any(x => x.IsActive && x.ConsumableName == name))
                 throw new InvalidOperationException("A consumable with that name already exists.");
 
             var consumable = new Consumable
@@ -250,7 +264,8 @@ namespace NMB_HlabSystem_Backend_.Services
                 ConsumableName = name,
                 ReorderLevel = reorderLevel,
                 QuantityOnHand = quantityOnHand,
-                SupplierId = supplierId
+                SupplierId = supplierId,
+                IsActive = true
             };
 
             _db.Consumables.Add(consumable);
@@ -262,7 +277,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == id);
             if (consumable == null) return null;
-            if (_db.Consumables.Any(x => x.Id != id && x.ConsumableName == name))
+            if (_db.Consumables.Any(x => x.IsActive && x.Id != id && x.ConsumableName == name))
                 throw new InvalidOperationException("A consumable with that name already exists.");
 
             consumable.ConsumableName = name;
@@ -279,7 +294,7 @@ namespace NMB_HlabSystem_Backend_.Services
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == id);
             if (consumable == null) return false;
 
-            _db.Consumables.Remove(consumable);
+            consumable.IsActive = false;
             _db.SaveChanges();
             return true;
         }
@@ -305,7 +320,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             return _db.Consumables
                 .Include(c => c.Supplier)
-                .Where(c => c.QuantityOnHand <= c.ReorderLevel * 1.1m)
+                .Where(c => c.IsActive && c.QuantityOnHand <= c.ReorderLevel * 1.1m)
                 .OrderBy(c => c.QuantityOnHand)
                 .ToList();
         }
@@ -313,20 +328,22 @@ namespace NMB_HlabSystem_Backend_.Services
         // --------------------------------------------------------
         // SUPPLIERS
         // --------------------------------------------------------
-        public IEnumerable<Supplier> GetSuppliers() => _db.Suppliers.OrderBy(s => s.SupplierName).ToList();
+        public IEnumerable<Supplier> GetSuppliers() =>
+            _db.Suppliers.Where(s => s.IsActive).OrderBy(s => s.SupplierName).ToList();
 
         public Supplier? GetSupplier(int id) => _db.Suppliers.FirstOrDefault(s => s.Id == id);
 
         public Supplier CreateSupplier(string supplierName, string contactPerson, string emailAddress)
         {
-            if (_db.Suppliers.Any(x => x.SupplierName == supplierName))
+            if (_db.Suppliers.Any(x => x.IsActive && x.SupplierName == supplierName))
                 throw new InvalidOperationException("A supplier with that name already exists.");
 
             var supplier = new Supplier
             {
                 SupplierName = supplierName,
                 ContactPerson = contactPerson,
-                EmailAddress = emailAddress
+                EmailAddress = emailAddress,
+                IsActive = true
             };
 
             _db.Suppliers.Add(supplier);
@@ -338,7 +355,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var supplier = _db.Suppliers.FirstOrDefault(s => s.Id == id);
             if (supplier == null) return null;
-            if (_db.Suppliers.Any(x => x.Id != id && x.SupplierName == supplierName))
+            if (_db.Suppliers.Any(x => x.IsActive && x.Id != id && x.SupplierName == supplierName))
                 throw new InvalidOperationException("A supplier with that name already exists.");
 
             supplier.SupplierName = supplierName;
@@ -353,9 +370,9 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var supplier = _db.Suppliers.FirstOrDefault(s => s.Id == id);
             if (supplier == null) return false;
-            if (_db.Consumables.Any(c => c.SupplierId == id)) return false;
+            if (_db.Consumables.Any(c => c.IsActive && c.SupplierId == id)) return false;
 
-            _db.Suppliers.Remove(supplier);
+            supplier.IsActive = false;
             _db.SaveChanges();
             return true;
         }
@@ -363,13 +380,14 @@ namespace NMB_HlabSystem_Backend_.Services
         // --------------------------------------------------------
         // ORDERS
         // --------------------------------------------------------
-        public IEnumerable<Order> GetOrders() => _db.Orders.Include(o => o.Items).OrderByDescending(o => o.OrderDate).ToList();
+        public IEnumerable<Order> GetOrders() =>
+            _db.Orders.Include(o => o.Items).Where(o => o.IsActive).OrderByDescending(o => o.OrderDate).ToList();
 
         public Order? GetOrder(int id) => _db.Orders.Include(o => o.Items).FirstOrDefault(o => o.Id == id);
 
         public Order CreateOrder(int supplierId, IEnumerable<(int ConsumableId, int Quantity)> items, string? orderNumber = null)
         {
-            if (!_db.Suppliers.Any(s => s.Id == supplierId))
+            if (!_db.Suppliers.Any(s => s.IsActive && s.Id == supplierId))
                 throw new InvalidOperationException("The selected supplier does not exist.");
 
             var order = new Order
@@ -377,7 +395,8 @@ namespace NMB_HlabSystem_Backend_.Services
                 SupplierId = supplierId,
                 OrderNumber = string.IsNullOrWhiteSpace(orderNumber) ? $"ORD-{DateTime.Today:yyyyMMdd}-{new Random().Next(1000, 9999)}" : orderNumber,
                 OrderDate = DateTime.Today,
-                Status = "Ordered"
+                Status = "Ordered",
+                IsActive = true
             };
 
             foreach (var item in items)
@@ -400,7 +419,16 @@ namespace NMB_HlabSystem_Backend_.Services
             var order = _db.Orders.Include(o => o.Items).FirstOrDefault(o => o.Id == id);
             if (order == null) return false;
 
-            _db.Orders.Remove(order);
+            order.Status = "Cancelled";
+            order.IsActive = false;
+            order.DateCancelled ??= DateTime.Today;
+
+            foreach (var item in order.Items.Where(i => i.Status != "Cancelled"))
+            {
+                item.Status = "Cancelled";
+                item.DateCancelled ??= DateTime.Today;
+            }
+
             _db.SaveChanges();
             return true;
         }
@@ -461,7 +489,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             return _db.Users
         .Include(u => u.DoctorProfile)
-        .Where(u => u.DoctorProfile != null)
+        .Where(u => u.IsActive && u.DoctorProfile != null)
         .Select(u => new DoctorUser
         {
             Id = u.Id,
@@ -473,7 +501,23 @@ namespace NMB_HlabSystem_Backend_.Services
         }).ToList();
         }
 
-        public DoctorUser? GetDoctor(int id) => GetDoctors().FirstOrDefault(d => d.Id == id);
+        public DoctorUser? GetDoctor(int id)
+        {
+            return _db.Users
+                .Include(u => u.DoctorProfile)
+                .Where(u => u.Id == id && u.DoctorProfile != null)
+                .Select(u => new DoctorUser
+                {
+                    Id = u.Id,
+                    Name = u.FirstName,
+                    Surname = u.Surname,
+                    EmailAddress = u.Email,
+                    ContactNumber = u.Phone,
+                    HpcsaNumber = u.DoctorProfile!.HPCSANumber,
+                    Specialty = u.DoctorProfile.Specialization
+                })
+                .FirstOrDefault();
+        }
 
         public DoctorUser? CreateDoctor(string name, string surname, string hpcsaNumber, string specialization, string emailAddress, string contactNumber)
         {
@@ -537,7 +581,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var user = _db.Users.FirstOrDefault(u => u.Id == id);
             if (user == null) return false;
-            _db.Users.Remove(user);
+            user.IsActive = false;
             _db.SaveChanges();
             return true;
         }
@@ -546,7 +590,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             return _db.Users
         .Include(u => u.LabTechnicianProfile)
-        .Where(u => u.LabTechnicianProfile != null)
+        .Where(u => u.IsActive && u.LabTechnicianProfile != null)
         .Select(u => new LabTechnicianUser
         {
             Id = u.Id,
@@ -559,7 +603,23 @@ namespace NMB_HlabSystem_Backend_.Services
         }).ToList();
         }
 
-        public LabTechnicianUser? GetLabTechnician(int id) => GetLabTechnicians().FirstOrDefault(t => t.Id == id);
+        public LabTechnicianUser? GetLabTechnician(int id)
+        {
+            return _db.Users
+                .Include(u => u.LabTechnicianProfile)
+                .Where(u => u.Id == id && u.LabTechnicianProfile != null)
+                .Select(u => new LabTechnicianUser
+                {
+                    Id = u.Id,
+                    Name = u.FirstName,
+                    Surname = u.Surname,
+                    EmailAddress = u.Email,
+                    ContactNumber = u.Phone,
+                    SouthAfricanIdNumber = u.SAIdNumber,
+                    EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber
+                })
+                .FirstOrDefault();
+        }
 
         public LabTechnicianUser CreateLabTechnician(string name, string surname, string southAfricanIdNumber, string employeeNumber, string emailAddress, string contactNumber, IEnumerable<int> assignedTestTypeIds)
         {
@@ -609,7 +669,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var user = _db.Users.FirstOrDefault(u => u.Id == id);
             if (user == null) return false;
-            _db.Users.Remove(user);
+            user.IsActive = false;
             _db.SaveChanges();
             return true;
         }

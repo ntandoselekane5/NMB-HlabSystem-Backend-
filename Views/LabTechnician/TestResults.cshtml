@@ -1,0 +1,134 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@model IEnumerable<StubTestResult>
+@{
+    var active = ViewData["ActivePage"]?.ToString() ?? "TestResults";
+    var isVerifyQueue = active == "VerifyTests";
+    ViewData["Title"] = isVerifyQueue ? "Verify Results" : active == "ReviewTests" ? "Rejected Results" : "All Results";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    var results = Model.ToList();
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">@ViewData["Title"]</h2>
+        <p class="tech-page-subtitle">
+            @if (isVerifyQueue)
+            {
+                <text>Results captured by the team and waiting on a peer review. You cannot verify results you captured yourself.</text>
+            }
+            else if (active == "ReviewTests")
+            {
+                <text>Results a verifier sent back to you. The re-capture queue shows the full history behind each one.</text>
+            }
+            else
+            {
+                <text>Every result recorded against the test types you are assigned to.</text>
+            }
+        </p>
+    </div>
+    @if (active == "ReviewTests")
+    {
+        <a href="~/LabTechnician/RejectedForRecapture" class="btn tech-btn-primary">
+            <i class="bi bi-arrow-repeat me-1"></i>Open re-capture queue
+        </a>
+    }
+</div>
+
+@if (!results.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center py-5">
+            <i class="bi bi-inbox fs-1 text-muted"></i>
+            <p class="text-muted mt-2 mb-0">No results in this list.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover tech-table mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Request</th>
+                    <th>Patient</th>
+                    <th>Test</th>
+                    <th>Result</th>
+                    <th>Captured</th>
+                    <th>Status</th>
+                    <th class="text-end pe-3">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in results)
+                {
+                    var status = r.ResultStatus?.StatusName ?? "";
+                    <tr>
+                        <td class="ps-3 fw-semibold">@r.TestRequest?.RequestNumber</td>
+                        <td>
+                            <div>@r.TestRequest?.PatientName</div>
+                            <div class="small text-muted">@r.TestRequest?.PatientNumber · @r.TestRequest?.PatientAge yrs</div>
+                        </td>
+                        <td>
+                            <div>@r.TestRequest?.TestType?.TestName</div>
+                            <div class="small text-muted">@r.TestRequest?.TestType?.TestCategory?.CategoryName</div>
+                        </td>
+                        <td>
+                            <code>@r.ResultData</code> @r.TestRequest?.TestType?.UnitOfMeasurement
+                            @if (r.AttemptNumber > 1)
+                            {
+                                <div class="small text-muted">Attempt #@r.AttemptNumber</div>
+                            }
+                        </td>
+                        <td class="small">
+                            <div>@r.CapturedBy</div>
+                            <div class="text-muted">@r.CapturedAt?.ToString("dd MMM HH:mm")</div>
+                        </td>
+                        <td>
+                            @if (status == "Verified")
+                            {
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success">Verified</span>
+                                <div class="small text-muted mt-1">
+                                    by @r.VerifiedBy · @r.VerifiedAt?.ToString("dd MMM HH:mm")
+                                </div>
+                            }
+                            else if (status == "To Be Reviewed")
+                            {
+                                <span class="badge bg-warning text-dark">To be reviewed</span>
+                                <div class="small text-muted mt-1">
+                                    returned by @r.VerifiedBy · @r.VerifiedAt?.ToString("dd MMM HH:mm")
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">Captured</span>
+                            }
+                        </td>
+                        <td class="text-end pe-3">
+                            <div class="d-flex justify-content-end align-items-center gap-2">
+                                @if (status == "Captured")
+                                {
+                                    <a class="btn btn-sm btn-outline-primary tech-action-btn"
+                                       href="~/LabTechnician/VerifyResultForm?resultId=@r.TestResultId">Verify</a>
+                                }
+                                @if (status == "To Be Reviewed")
+                                {
+                                    <a class="btn btn-sm btn-warning tech-action-btn"
+                                       href="~/LabTechnician/RecaptureForm?testResultId=@r.TestResultId">Re-capture</a>
+                                    <a class="btn btn-sm btn-outline-secondary tech-action-btn"
+                                       href="~/LabTechnician/RejectionHistory?resultId=@r.TestResultId">History</a>
+                                }
+                                @if (status == "Verified")
+                                {
+                                    <span class="text-success small">
+                                        <i class="bi bi-check-circle me-1"></i>by @r.VerifiedBy
+                                    </span>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+

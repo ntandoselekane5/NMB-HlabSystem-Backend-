@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Models.LabWorkflow;
 using System.Security.Claims;
 
 namespace NMB_HlabSystem_Backend_.Data
@@ -40,6 +41,21 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<PatientTestResult> PatientTestResults => Set<PatientTestResult>();
         public DbSet<ResultConsent> ResultConsents => Set<ResultConsent>();
+        public DbSet<DoctorPatientCare> DoctorPatientCares => Set<DoctorPatientCare>();
+        public DbSet<ConsentAccessRequest> ConsentAccessRequests => Set<ConsentAccessRequest>();
+
+        // Lab technician workflow
+        public DbSet<RequestStatus> RequestStatuses => Set<RequestStatus>();
+        public DbSet<ProgressStatus> ProgressStatuses => Set<ProgressStatus>();
+        public DbSet<ResultStatus> ResultStatuses => Set<ResultStatus>();
+        public DbSet<LabTestRequest> LabTestRequests => Set<LabTestRequest>();
+        public DbSet<LabSample> LabSamples => Set<LabSample>();
+        public DbSet<LabRequestItem> LabRequestItems => Set<LabRequestItem>();
+        public DbSet<LabTestResult> LabTestResults => Set<LabTestResult>();
+        public DbSet<LabRejectionLog> LabRejectionLogs => Set<LabRejectionLog>();
+        public DbSet<LabRequestTimelineEvent> LabRequestTimelineEvents => Set<LabRequestTimelineEvent>();
+        public DbSet<LabTechnicianNotification> LabTechnicianNotifications => Set<LabTechnicianNotification>();
+        public DbSet<LabResultDelivery> LabResultDeliveries => Set<LabResultDelivery>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => SaveChangesAsync(true, cancellationToken);
@@ -200,6 +216,34 @@ namespace NMB_HlabSystem_Backend_.Data
                 .HasForeignKey(rc => rc.DoctorUserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            modelBuilder.Entity<DoctorPatientCare>(e =>
+            {
+                e.HasKey(x => new { x.DoctorUserId, x.PatientUserId });
+                e.HasOne(x => x.DoctorProfile).WithMany()
+                    .HasForeignKey(x => x.DoctorUserId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.PatientProfile).WithMany()
+                    .HasForeignKey(x => x.PatientUserId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => x.PatientUserId);
+            });
+
+            modelBuilder.Entity<ConsentAccessRequest>(e =>
+            {
+                e.HasIndex(x => new { x.DoctorUserId, x.PatientUserId, x.Status });
+                e.HasOne(x => x.DoctorProfile).WithMany()
+                    .HasForeignKey(x => x.DoctorUserId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.PatientProfile).WithMany()
+                    .HasForeignKey(x => x.PatientUserId).OnDelete(DeleteBehavior.Cascade);
+                e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            });
+
+            modelBuilder.Entity<SampleType>()
+                .Property(s => s.TubeColour).HasMaxLength(40);
+
+            modelBuilder.Entity<DoctorProfile>()
+                .Property(d => d.City).HasMaxLength(80);
+            modelBuilder.Entity<DoctorProfile>()
+                .Property(d => d.PostalCode).HasMaxLength(20);
+
             // 2. Fix the Decimal Precision Warnings for TestType
             modelBuilder.Entity<TestType>()
                 .Property(t => t.NormalRangeMin)
@@ -208,6 +252,142 @@ namespace NMB_HlabSystem_Backend_.Data
             modelBuilder.Entity<TestType>()
                 .Property(t => t.NormalRangeMax)
                 .HasPrecision(18, 2);
+
+            // ---------- Lab technician workflow ----------
+            modelBuilder.Entity<RequestStatus>(e =>
+            {
+                e.HasIndex(x => x.StatusName).IsUnique();
+                e.Property(x => x.Id).ValueGeneratedNever();
+            });
+            modelBuilder.Entity<ProgressStatus>(e =>
+            {
+                e.HasIndex(x => x.StatusName).IsUnique();
+                e.Property(x => x.Id).ValueGeneratedNever();
+            });
+            modelBuilder.Entity<ResultStatus>(e =>
+            {
+                e.HasIndex(x => x.StatusName).IsUnique();
+                e.Property(x => x.Id).ValueGeneratedNever();
+            });
+
+            modelBuilder.Entity<LabTestRequest>(e =>
+            {
+                e.HasIndex(x => x.RequestNumber).IsUnique();
+                e.HasIndex(x => new { x.DoctorUserId, x.RequestDate });
+                e.HasIndex(x => x.PatientUserId);
+                e.HasIndex(x => x.RequestStatusId);
+
+                e.HasOne(x => x.PatientUser)
+                    .WithMany()
+                    .HasForeignKey(x => x.PatientUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.DoctorUser)
+                    .WithMany()
+                    .HasForeignKey(x => x.DoctorUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.RequestStatus)
+                    .WithMany()
+                    .HasForeignKey(x => x.RequestStatusId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<LabSample>(e =>
+            {
+                e.HasIndex(x => x.Barcode)
+                    .IsUnique()
+                    .HasFilter("[Barcode] IS NOT NULL AND [Barcode] <> N''");
+
+                e.HasOne(x => x.TestRequest)
+                    .WithMany(r => r.Samples)
+                    .HasForeignKey(x => x.TestRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LabRequestItem>(e =>
+            {
+                e.HasIndex(x => x.ProgressStatusId);
+                e.HasIndex(x => x.AssignedLabTechnicianUserId);
+
+                e.HasOne(x => x.TestRequest)
+                    .WithMany(r => r.RequestItems)
+                    .HasForeignKey(x => x.TestRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                e.HasOne(x => x.TestType)
+                    .WithMany()
+                    .HasForeignKey(x => x.TestTypeId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Sample)
+                    .WithMany(s => s.RequestItems)
+                    .HasForeignKey(x => x.SampleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.ProgressStatus)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProgressStatusId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.AssignedLabTechnician)
+                    .WithMany()
+                    .HasForeignKey(x => x.AssignedLabTechnicianUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<LabTestResult>(e =>
+            {
+                e.HasIndex(x => x.RequestItemId);
+
+                e.HasOne(x => x.RequestItem)
+                    .WithMany(i => i.TestResults)
+                    .HasForeignKey(x => x.RequestItemId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                e.HasOne(x => x.ResultStatus)
+                    .WithMany()
+                    .HasForeignKey(x => x.ResultStatusId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<LabRejectionLog>(e =>
+            {
+                e.HasOne(x => x.TestResult)
+                    .WithMany(r => r.RejectionLogs)
+                    .HasForeignKey(x => x.TestResultId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LabRequestTimelineEvent>(e =>
+            {
+                e.HasOne(x => x.TestRequest)
+                    .WithMany(r => r.TimelineEvents)
+                    .HasForeignKey(x => x.TestRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LabTechnicianNotification>(e =>
+            {
+                e.HasOne(x => x.LabTechnician)
+                    .WithMany()
+                    .HasForeignKey(x => x.LabTechnicianUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LabResultDelivery>(e =>
+            {
+                e.HasOne(x => x.TestRequest)
+                    .WithMany(r => r.ResultDeliveries)
+                    .HasForeignKey(x => x.TestRequestId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<LabTechnicianProfile>()
+                .HasOne(p => p.TestType)
+                .WithMany(t => t.Technicians)
+                .HasForeignKey(p => p.TestTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

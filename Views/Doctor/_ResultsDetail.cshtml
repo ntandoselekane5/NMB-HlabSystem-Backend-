@@ -1,0 +1,241 @@
+@model DocRequest
+@*
+    Expanded detail for one request — shown under a clickable row on Results.
+*@
+@{
+    var patient = DoctorData.PatientOf(Model.PatientId);
+    var abnormal = Model.Items.Count(i => i.IsAbnormal);
+    var verified = Model.Items.Count(i => i.Status == ItemStatus.Verified);
+    var reportUrl = Url.Action("ResultReport", "Doctor", new { id = Model.RequestId });
+}
+
+<div class="dc-record__body" data-rp-scope>
+    <div class="dc-record__meta-grid">
+        <div>
+            <span class="dc-meta-label">Patient no.</span>
+            <span class="dc-meta-value mono">@patient.SaIdNumber</span>
+        </div>
+        <div>
+            <span class="dc-meta-label">Contact</span>
+            <span class="dc-meta-value">@patient.Email</span>
+        </div>
+        <div>
+            <span class="dc-meta-label">Verified</span>
+            <span class="dc-meta-value">@verified of @Model.Items.Count results</span>
+        </div>
+        <div class="dc-record__notes">
+            <span class="dc-meta-label">Clinical notes</span>
+            <span class="dc-meta-value dc-meta-value--italic">
+                @(string.IsNullOrWhiteSpace(Model.ClinicalNotes) ? "None" : Model.ClinicalNotes)
+            </span>
+        </div>
+    </div>
+
+    <div class="dc-record__sheet-head">
+        <div>
+            <h3 class="dc-record__sheet-title">Test results</h3>
+        </div>
+        <div class="dc-segmented" role="group" aria-label="Filter results">
+            <button type="button" class="is-active" data-rp-filter="all">All (@Model.Items.Count)</button>
+            <button type="button" data-rp-filter="abnormal">Needs attention (@abnormal)</button>
+        </div>
+    </div>
+
+    <div class="rs-legend" aria-hidden="true">
+        <span class="rs-legend__item"><span class="rs-dot rs-dot--ok"></span> Normal</span>
+        <span class="rs-legend__item"><span class="rs-dot rs-dot--low"></span> Below normal</span>
+        <span class="rs-legend__item"><span class="rs-dot rs-dot--high"></span> Above normal</span>
+        <span class="rs-legend__item"><span class="rs-dot rs-dot--critical"></span> Critical</span>
+    </div>
+
+    <div class="table-scroll">
+        <table class="results-sheet">
+            <thead>
+                <tr>
+                    <th scope="col" class="rs-col-status">At a glance</th>
+                    <th scope="col">Test</th>
+                    <th scope="col">Your result</th>
+                    <th scope="col">Compared to normal</th>
+                    <th scope="col">Lab note</th>
+                </tr>
+            </thead>
+            <tbody data-rp-body>
+                @foreach (var item in Model.Items)
+                {
+                    var tt = DoctorData.TestTypeOf(item.TestTypeId);
+                    var abnormalKey = item.IsAbnormal ? "true" : "false";
+                    var rowClass = item.IsAbnormal ? "row-abnormal" : "";
+
+                    string statusTone;
+                    string statusLabel;
+                    if (!item.HasResult)
+                    {
+                        statusTone = "muted";
+                        statusLabel = "Pending";
+                    }
+                    else if (item.Flag == "Critical")
+                    {
+                        statusTone = "critical";
+                        statusLabel = "Critical";
+                    }
+                    else if (item.Flag == "L")
+                    {
+                        statusTone = "low";
+                        statusLabel = "Below normal";
+                    }
+                    else if (item.IsAbnormal)
+                    {
+                        statusTone = "high";
+                        statusLabel = "Above normal";
+                    }
+                    else
+                    {
+                        statusTone = "ok";
+                        statusLabel = "Normal";
+                    }
+
+                    double? meterPct = null;
+                    if (item.HasResult && tt != null && tt.RefHigh > tt.RefLow &&
+                        double.TryParse(item.ResultValue, System.Globalization.NumberStyles.Any,
+                            System.Globalization.CultureInfo.InvariantCulture, out var numVal))
+                    {
+                        const double zoneStart = 12;
+                        const double zoneEnd = 88;
+                        if (numVal < tt.RefLow)
+                        {
+                            var drop = Math.Min(1, (tt.RefLow - numVal) / Math.Max(tt.RefLow, 0.001));
+                            meterPct = zoneStart - drop * (zoneStart - 2);
+                        }
+                        else if (numVal > tt.RefHigh)
+                        {
+                            var rise = Math.Min(1, (numVal - tt.RefHigh) / Math.Max(tt.RefHigh, 0.001));
+                            meterPct = zoneEnd + rise * (98 - zoneEnd);
+                        }
+                        else
+                        {
+                            meterPct = zoneStart + (numVal - tt.RefLow) / (tt.RefHigh - tt.RefLow) * (zoneEnd - zoneStart);
+                        }
+                    }
+
+                    <tr class="@rowClass" data-abnormal="@abnormalKey">
+                        <td class="rs-col-status">
+                            <div class="rs-status rs-status--@statusTone">
+                                <span class="rs-status__badge">@statusLabel</span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="cell-stack">
+                                <span class="primary">@tt?.TestName</span>
+                                <span class="secondary">@DoctorData.CategoryNameOf(tt?.CategoryId ?? 0)</span>
+                            </span>
+                        </td>
+                        <td>
+                            @if (item.HasResult)
+                            {
+                                <div class="rs-result">
+                                    <span class="rs-result__value @(item.IsAbnormal ? "is-abnormal" : "")">@item.ResultValue</span>
+                                    <span class="rs-result__unit">@tt?.Unit</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="td-sm">Awaiting result</span>
+                            }
+                        </td>
+                        <td>
+                            @if (tt != null && tt.RefHigh > 0)
+                            {
+                                <div class="rs-compare">
+                                    <div class="rs-meter" title="Where this result sits against the normal range">
+                                        <span class="rs-meter__track">
+                                            <span class="rs-meter__band"></span>
+                                            @if (meterPct.HasValue)
+                                            {
+                                                <span class="rs-meter__marker rs-meter__marker--@statusTone" style="left:@meterPct.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                                            }
+                                        </span>
+                                        <span class="rs-meter__labels">
+                                            <span>@tt.RefLow.ToString("0.##")</span>
+                                            <span>normal</span>
+                                            <span>@tt.RefHigh.ToString("0.##")</span>
+                                        </span>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="td-sm">—</span>
+                            }
+                        </td>
+                        <td class="rs-note">
+                            @if (item.HasResult)
+                            {
+                                @(string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "None" : item.TechnicianNotes)
+                            }
+                            else
+                            {
+                                <span class="td-sm">Awaiting laboratory comment</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ReleaseNote))
+    {
+        <div class="info-strip info-strip--ok" style="margin:16px 0 0">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+            <span><strong>Your note to the patient:</strong> @Model.ReleaseNote</span>
+        </div>
+    }
+
+    <div class="dc-record__foot">
+        <span class="td-sm">
+            @if (Model.Status == RequestStatus.Released)
+            {
+                <text>Released to @patient.Email on @Model.ReleasedAt?.ToString("dd MMM yyyy, HH:mm")</text>
+            }
+            else if (RequestStatus.CanRelease(Model.Status))
+            {
+                <text>The patient cannot see these results until you notify them.</text>
+            }
+            else
+            {
+                <text>Results are still being processed by the laboratory.</text>
+            }
+        </span>
+        <span class="dc-record__actions">
+            <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="@reportUrl">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6" /></svg>
+                PDF report
+            </a>
+            @if (Model.IsInterim)
+            {
+                <button type="button" class="btn btn-sm btn-ghost"
+                        data-dc-modal="@Url.Action("EmailForm", "Doctor", new { id = Model.RequestId })"
+                        data-dc-title="E-mail interim PDF"
+                        data-dc-eyebrow="@Model.RequestNumber">
+                    E-mail PDF
+                </button>
+            }
+            <button type="button" class="btn btn-sm btn-ghost"
+                    data-dc-drawer="@Url.Action("RequestDetail", "Doctor", new { id = Model.RequestId })"
+                    data-dc-title="@Model.RequestNumber"
+                    data-dc-eyebrow="Test request">
+                Full history
+            </button>
+            @if (RequestStatus.CanRelease(Model.Status))
+            {
+                <button type="button" class="btn btn-sm"
+                        data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"
+                        data-dc-title="Notify patient"
+                        data-dc-size="lg"
+                        data-dc-eyebrow="@Model.RequestNumber">
+                    Notify
+                </button>
+            }
+        </span>
+    </div>
+</div>

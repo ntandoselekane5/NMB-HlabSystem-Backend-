@@ -1,0 +1,131 @@
+@model List<DocAlert>
+@{
+    ViewData["Title"] = "Abnormal Alerts";
+    ViewData["ActiveNav"] = "alerts";
+    ViewData["Crumb"] = "Abnormal Alerts";
+    Layout = "_DoctorLayout";
+
+    var days = (int)(ViewBag.Days ?? 5);
+    var query = ViewBag.Query as string ?? "";
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Alerts</span>
+        <h1 class="doctor-title">Abnormal Alerts</h1>
+        <p class="doctor-sub">
+            Abnormal and critical results for requests you ordered. Open the full request, or notify the patient when ready.
+        </p>
+    </div>
+</div>
+
+<div class="dc-toolbar">
+    <label class="dc-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <span class="dc-visually-hidden">Search alerts</span>
+        <input type="search"
+               id="alertSearch"
+               value="@query"
+               placeholder="Search by Patient Name or 13-digit ID Number..."
+               autocomplete="off" />
+    </label>
+    <button type="button" class="btn btn-sm" id="alertSearchBtn">Search</button>
+    <button type="button" class="btn btn-sm btn-ghost" id="alertClearBtn">Clear</button>
+
+    <span class="dc-toolbar__spacer"></span>
+
+    <div class="dc-segmented" data-dc-tabs="alerts" data-dc-target="#alertResults" role="group" aria-label="Alert time range">
+        <button type="button" class="@(days == 5 ? "is-active" : "")" data-dc-href="@Url.Action("AlertCards", new { days = 5 })" data-dc-load="@Url.Action("AlertCards", new { days = 5, q = query })">Last 5 days</button>
+        <button type="button" class="@(days == 14 ? "is-active" : "")" data-dc-href="@Url.Action("AlertCards", new { days = 14 })" data-dc-load="@Url.Action("AlertCards", new { days = 14, q = query })">14 days</button>
+        <button type="button" class="@(days == 30 ? "is-active" : "")" data-dc-href="@Url.Action("AlertCards", new { days = 30 })" data-dc-load="@Url.Action("AlertCards", new { days = 30, q = query })">30 days</button>
+        <button type="button" class="@(days == 365 ? "is-active" : "")" data-dc-href="@Url.Action("AlertCards", new { days = 365 })" data-dc-load="@Url.Action("AlertCards", new { days = 365, q = query })">This year</button>
+        <button type="button" data-dc-href="@Url.Action("AlertCards", new { days = 365, severity = "critical" })" data-dc-load="@Url.Action("AlertCards", new { days = 365, severity = "critical", q = query })">Critical only</button>
+    </div>
+
+    <div class="dc-inline-dates">
+        <label for="alertFrom" class="dc-visually-hidden">From date</label>
+        <input type="date" id="alertFrom" value="@(((DateTime)ViewBag.From).ToString("yyyy-MM-dd"))" />
+        <span>to</span>
+        <label for="alertTo" class="dc-visually-hidden">To date</label>
+        <input type="date" id="alertTo" value="@(((DateTime)ViewBag.To).ToString("yyyy-MM-dd"))" />
+        <button type="button" class="btn btn-sm btn-ghost" id="alertApply">Apply</button>
+    </div>
+</div>
+
+<div id="alertResults">
+    <partial name="_AlertCards" model="Model" />
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var url = "@Url.Action("AlertCards")";
+            var from = document.getElementById("alertFrom");
+            var to = document.getElementById("alertTo");
+            var search = document.getElementById("alertSearch");
+
+            function currentQ() {
+                return (search.value || "").trim();
+            }
+
+            function withQ(href) {
+                var q = currentQ();
+                if (!q) return href;
+                return href + (href.indexOf("?") >= 0 ? "&" : "?") + "q=" + encodeURIComponent(q);
+            }
+
+            function syncTabs() {
+                Array.prototype.forEach.call(
+                    document.querySelectorAll('[data-dc-tabs="alerts"] [data-dc-load]'),
+                    function (b) {
+                        var base = b.getAttribute("data-dc-href") || b.getAttribute("data-dc-load");
+                        b.setAttribute("data-dc-href", base);
+                        b.setAttribute("data-dc-load", withQ(base));
+                    });
+            }
+
+            function loadCurrent() {
+                syncTabs();
+                var active = document.querySelector('[data-dc-tabs="alerts"] button.is-active');
+                if (active) {
+                    DC.load(active.getAttribute("data-dc-load"), "#alertResults");
+                    return;
+                }
+                if (!from.value || !to.value) {
+                    DC.load(withQ(url + "?days=5"), "#alertResults");
+                    return;
+                }
+                DC.load(withQ(url + "?from=" + from.value + "&to=" + to.value), "#alertResults");
+            }
+
+            document.getElementById("alertSearchBtn").addEventListener("click", loadCurrent);
+            search.addEventListener("keydown", function (e) {
+                if (e.key === "Enter") { e.preventDefault(); loadCurrent(); }
+            });
+            document.getElementById("alertClearBtn").addEventListener("click", function () {
+                search.value = "";
+                loadCurrent();
+            });
+
+            document.querySelector('[data-dc-tabs="alerts"]').addEventListener("click", function () {
+                syncTabs();
+            }, true);
+
+            document.getElementById("alertApply").addEventListener("click", function () {
+                if (!from.value || !to.value) {
+                    DC.toast("Choose both a start and an end date.", "error");
+                    return;
+                }
+                if (from.value > to.value) {
+                    DC.toast("The start date has to come before the end date.", "error");
+                    return;
+                }
+                Array.prototype.forEach.call(
+                    document.querySelectorAll('[data-dc-tabs="alerts"] button'),
+                    function (b) { b.classList.remove("is-active"); });
+
+                DC.load(withQ(url + "?from=" + from.value + "&to=" + to.value), "#alertResults");
+            });
+        })();
+    </script>
+}

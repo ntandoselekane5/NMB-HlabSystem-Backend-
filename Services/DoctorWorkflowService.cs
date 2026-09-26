@@ -1,0 +1,1390 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using NMB_HlabSystem_Backend_.Data;
+using NMB_HlabSystem_Backend_.Doctor;
+using NMB_HlabSystem_Backend_.DTOs;
+using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Models.LabWorkflow;
+using DocRequestStatus = NMB_HlabSystem_Backend_.Doctor.RequestStatus;
+
+namespace NMB_HlabSystem_Backend_.Services;
+
+/// <summary>
+/// EF-backed doctor workflow over shared LabTestRequest tables and User/PatientProfile.
+/// Resolves the signed-in doctor from cookie claims (no demo-doctor).
+/// </summary>
+public class DoctorWorkflowService : IDoctorWorkflowService
+{
+    private readonly ApplicationDbContext _db;
+    private readonly IHttpContextAccessor _http;
+    private readonly IEmailService? _email;
+    private readonly PasswordHasher<User> _hasher = new();
+
+    private User? _doctorUser;
+    private DoctorProfile? _doctorProfile;
+    private List<DocTestCategory>? _categories;
+    private List<DocTestType>? _testTypes;
+    private List<string>? _conditionNames;
+    private List<string>? _allergyNames;
+    private List<string>? _medicationNames;
+    private int _eventSeq;
+
+    public DoctorWorkflowService(
+        ApplicationDbContext db,
+        IHttpContextAccessor http,
+        IEmailService? email = null)
+    {
+        _db = db;
+        _http = http;
+        _email = email;
+    }
+
+    public DocPatient Nobody { get; } = new() { PatientId = 0, Name = "Unknown", Surname = "" };
+
+    // ── Profile ─────────────────────────────────────────────
+
+    public string DoctorName
+    {
+        get
+        {
+            EnsureDoctor();
+            var u = _doctorUser!;
+            var full = $"{u.FirstName} {u.Surname}".Trim();
+            return full.StartsWith("Dr", StringComparison.OrdinalIgnoreCase) ? full : $"Dr. {full}";
+        }
+        set
+        {
+            EnsureDoctor();
+            var cleaned = (value ?? "").Replace("Dr.", "", StringComparison.OrdinalIgnoreCase).Trim();
+            var parts = cleaned.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 1) _doctorUser!.FirstName = parts[0];
+            if (parts.Length >= 2) _doctorUser!.Surname = parts[1];
+            _db.SaveChanges();
+        }
+    }
+
+    public string DoctorRole
+    {
+        get { EnsureDoctor(); return _doctorProfile!.Specialization ?? ""; }
+        set { EnsureDoctor(); _doctorProfile!.Specialization = value?.Trim() ?? _doctorProfile.Specialization; _db.SaveChanges(); }
+    }
+
+    public string DoctorEmail
+    {
+        get { EnsureDoctor(); return _doctorUser!.Email; }
+        set { EnsureDoctor(); _doctorUser!.Email = value?.Trim() ?? _doctorUser.Email; _db.SaveChanges(); }
+    }
+
+    public string DoctorPhone
+    {
+        get { EnsureDoctor(); return _doctorUser!.Phone ?? ""; }
+        set { EnsureDoctor(); _doctorUser!.Phone = value?.Trim() ?? _doctorUser.Phone; _db.SaveChanges(); }
+    }
+
+    public string DoctorHpcsa
+    {
+        get { EnsureDoctor(); return _doctorProfile!.HPCSANumber ?? ""; }
+        set { /* HPCSA is identity — keep read-only from portal */ }
+    }
+
+    public string DoctorPractice
+    {
+        get { EnsureDoctor(); return _doctorProfile!.Department ?? ""; }
+        set { EnsureDoctor(); _doctorProfile!.Department = value?.Trim() ?? _doctorProfile.Department; _db.SaveChanges(); }
+    }
+
+    public string DoctorCity
+    {
+        get { EnsureDoctor(); return _doctorProfile!.City ?? ""; }
+        set { EnsureDoctor(); _doctorProfile!.City = value?.Trim(); _db.SaveChanges(); }
+    }
+
+    public string DoctorPostalCode
+    {
+        get { EnsureDoctor(); return _doctorProfile!.PostalCode ?? ""; }
+        set { EnsureDoctor(); _doctorProfile!.PostalCode = value?.Trim(); _db.SaveChanges(); }
+    }
+
+    public string DoctorInitials =>
+        string.Concat(
+            DoctorName.Replace("Dr.", "", StringComparison.OrdinalIgnoreCase).Trim()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Take(2)
+                .Select(p => p[0]))
+        .ToUpperInvariant();
+
+    public int CurrentDoctorId
+    {
+        get
+        {
+            EnsureDoctor();
+            return _doctorUser!.Id;
+        }
+    }
+
+    public void UpdateProfile(
+        string? name,
+        string? email,
+        string? phone,
+        string? practice,
+        string? city,
+        string? postalCode)
+    {
+        EnsureDoctor();
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var cleaned = name.Replace("Dr.", "", StringComparison.OrdinalIgnoreCase).Trim();
+            var parts = cleaned.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 1) _doctorUser!.FirstName = parts[0];
+            if (parts.Length >= 2) _doctorUser!.Surname = parts[1];
+            else if (parts.Length == 1) _doctorUser!.Surname = _doctorUser.Surname;
+        }
+        if (!string.IsNullOrWhiteSpace(email)) _doctorUser!.Email = email.Trim();
+        if (phone != null) _doctorUser!.Phone = phone.Trim();
+        if (practice != null) _doctorProfile!.Department = practice.Trim();
+        if (city != null) _doctorProfile!.City = city.Trim();
+        if (postalCode != null) _doctorProfile!.PostalCode = postalCode.Trim();
+        _db.SaveChanges();
+    }
+
+    public bool ChangePassword(string currentPassword, string newPassword)
+    {
+        EnsureDoctor();
+        var user = _doctorUser!;
+        var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword);
+        if (verify == PasswordVerificationResult.Failed)
+            return false;
+
+        user.PasswordHash = _hasher.HashPassword(user, newPassword);
+        user.LastPasswordChangeAt = DateTime.UtcNow;
+        user.MustChangePassword = false;
+        _db.SaveChanges();
+        return true;
+    }
+
+    // ── Catalogue ───────────────────────────────────────────
+
+    public List<DocTestCategory> Categories
+    {
+        get
+        {
+            if (_categories != null) return _categories;
+            _categories = _db.TestCategories
+                .AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.Id)
+                .Select(c => new DocTestCategory
+                {
+                    CategoryId = c.Id,
+                    Name = c.CategoryName,
+                    Description = c.Description ?? ""
+                })
+                .ToList();
+            return _categories;
+        }
+    }
+
+    public List<DocTestType> TestTypes
+    {
+        get
+        {
+            if (_testTypes != null) return _testTypes;
+            _testTypes = _db.TestTypes
+                .AsNoTracking()
+                .Include(t => t.SampleType)
+                .Where(t => t.IsActive)
+                .OrderBy(t => t.Id)
+                .Select(t => new DocTestType
+                {
+                    TestTypeId = t.Id,
+                    CategoryId = t.CategoryId,
+                    TestName = t.TestName,
+                    SampleType = t.SampleType != null ? t.SampleType.Name : "",
+                    TubeColour = t.SampleType != null ? (t.SampleType.TubeColour ?? "") : "",
+                    Unit = t.UnitOfMeasurement,
+                    RefLow = (double)t.NormalRangeMin,
+                    RefHigh = (double)t.NormalRangeMax,
+                    TurnaroundMinutes = t.TurnaroundTimeMinutes
+                })
+                .ToList();
+            return _testTypes;
+        }
+    }
+
+    public IReadOnlyList<string> ConditionNames =>
+        _conditionNames ??= _db.MedicalConditions.AsNoTracking()
+            .Where(c => !c.IsArchived)
+            .OrderBy(c => c.Name)
+            .Select(c => c.Name)
+            .ToList();
+
+    public IReadOnlyList<string> AllergyNames =>
+        _allergyNames ??= _db.Allergies.AsNoTracking()
+            .Where(a => !a.IsArchived)
+            .OrderBy(a => a.Name)
+            .Select(a => a.Name)
+            .ToList();
+
+    public IReadOnlyList<string> MedicationNames =>
+        _medicationNames ??= _db.Medications.AsNoTracking()
+            .Where(m => !m.IsArchived)
+            .OrderBy(m => m.Name)
+            .Select(m => m.Name)
+            .ToList();
+
+    // ── Patients ────────────────────────────────────────────
+
+    public DocPatient PatientOf(int id) =>
+        MapPatient(LoadPatientUser(id)) ?? Nobody;
+
+    public DocPatient? PatientOf(DocRequest r) =>
+        r == null ? null : PatientOf(r.PatientId) is { PatientId: > 0 } p ? p : null;
+
+    public string PatientNameOf(DocRequest r) => PatientOf(r)?.FullName ?? "Unknown";
+
+    public IEnumerable<DocPatient> AssignedPatients(int? doctorId = null)
+    {
+        var id = doctorId ?? CurrentDoctorId;
+
+        // Prefer explicit care assignments; also include historical order patients (backfill).
+        var assignedIds = _db.DoctorPatientCares.AsNoTracking()
+            .Where(c => c.DoctorUserId == id)
+            .Select(c => c.PatientUserId);
+
+        var orderedIds = _db.LabTestRequests.AsNoTracking()
+            .Where(r => r.DoctorUserId == id)
+            .Select(r => r.PatientUserId);
+
+        var patientIds = assignedIds.Union(orderedIds).Distinct().ToList();
+
+        // Backfill missing care rows so new creates and old orders stay consistent.
+        foreach (var pid in patientIds)
+            EnsureCareAssignment(id, pid, save: false);
+        if (_db.ChangeTracker.HasChanges())
+            _db.SaveChanges();
+
+        if (patientIds.Count == 0)
+            return Enumerable.Empty<DocPatient>();
+
+        return _db.Users.AsNoTracking()
+            .Include(u => u.PatientProfile)
+            .Where(u => patientIds.Contains(u.Id) && u.Role == UserRole.Patient && u.IsActive)
+            .OrderBy(u => u.Surname)
+            .ThenBy(u => u.FirstName)
+            .AsEnumerable()
+            .Select(u => MapPatient(u)!)
+            .Where(p => p != null)!;
+    }
+
+    public IEnumerable<DocPatient> SearchPatients(string query, int take = 20)
+    {
+        var q = (query ?? "").Trim();
+        if (q.Length == 0) return Enumerable.Empty<DocPatient>();
+
+        var lower = q.ToLowerInvariant();
+        return _db.Users.AsNoTracking()
+            .Include(u => u.PatientProfile)
+            .Where(u => u.Role == UserRole.Patient && u.IsActive &&
+                        (u.SAIdNumber.StartsWith(q) ||
+                         u.FirstName.ToLower().Contains(lower) ||
+                         u.Surname.ToLower().Contains(lower) ||
+                         u.Email.ToLower().Contains(lower)))
+            .OrderBy(u => u.Surname)
+            .ThenBy(u => u.FirstName)
+            .Take(take)
+            .AsEnumerable()
+            .Select(u => MapPatient(u)!)
+            .Where(p => p != null)!;
+    }
+
+    public DocPatient? FindPatientBySaId(string saIdOrPrefix)
+    {
+        var q = (saIdOrPrefix ?? "").Trim();
+        if (q.Length == 0) return null;
+
+        var user = _db.Users.AsNoTracking()
+            .Include(u => u.PatientProfile)
+            .Where(u => u.Role == UserRole.Patient && u.IsActive && u.SAIdNumber.StartsWith(q))
+            .OrderBy(u => u.SAIdNumber.Length)
+            .ThenBy(u => u.SAIdNumber)
+            .FirstOrDefault();
+
+        return MapPatient(user);
+    }
+
+    public bool PatientEmailInUse(string email, int? exceptPatientId = null)
+    {
+        var e = (email ?? "").Trim().ToLowerInvariant();
+        return _db.Users.Any(u =>
+            u.Email.ToLower() == e &&
+            (exceptPatientId == null || u.Id != exceptPatientId));
+    }
+
+    public bool PatientSaIdInUse(string saId, int? exceptPatientId = null)
+    {
+        var s = (saId ?? "").Trim();
+        return _db.Users.Any(u =>
+            u.SAIdNumber == s &&
+            (exceptPatientId == null || u.Id != exceptPatientId));
+    }
+
+    public int NextPatientId() => 0; // IDs come from identity insert
+
+    public DocPatient SavePatient(DocPatient patient)
+    {
+        if (patient == null) throw new ArgumentNullException(nameof(patient));
+
+        User entity;
+        var isNew = patient.PatientId <= 0;
+
+        if (isNew)
+        {
+            var tempPassword = string.IsNullOrWhiteSpace(patient.TempPassword)
+                ? GenerateTempPassword()
+                : patient.TempPassword!;
+
+            entity = new User
+            {
+                Username = DeriveUsername(patient.Email, patient.Name, patient.Surname),
+                FirstName = patient.Name?.Trim() ?? "",
+                Surname = patient.Surname?.Trim() ?? "",
+                SAIdNumber = patient.SaIdNumber?.Trim() ?? "",
+                DateOfBirth = patient.DateOfBirth,
+                Phone = patient.Cellphone?.Trim() ?? "",
+                Address = "Not provided",
+                Email = patient.Email?.Trim() ?? "",
+                Role = UserRole.Patient,
+                IsActive = true,
+                MustChangePassword = true,
+                CreatedAt = DateTime.UtcNow,
+                PatientProfile = new PatientProfile
+                {
+                    EmergencyContactName = "Pending",
+                    EmergencyContactPhone = patient.Cellphone?.Trim() ?? "0000000000"
+                }
+            };
+            entity.PasswordHash = _hasher.HashPassword(entity, tempPassword);
+            patient.TempPassword = tempPassword;
+            patient.MustChangePassword = true;
+            _db.Users.Add(entity);
+        }
+        else
+        {
+            entity = _db.Users
+                .Include(u => u.PatientProfile)
+                .FirstOrDefault(u => u.Id == patient.PatientId && u.Role == UserRole.Patient)
+                ?? throw new InvalidOperationException($"Patient {patient.PatientId} was not found.");
+
+            entity.FirstName = patient.Name?.Trim() ?? "";
+            entity.Surname = patient.Surname?.Trim() ?? "";
+            entity.SAIdNumber = patient.SaIdNumber?.Trim() ?? "";
+            entity.DateOfBirth = patient.DateOfBirth;
+            entity.Phone = patient.Cellphone?.Trim() ?? "";
+            entity.Email = patient.Email?.Trim() ?? "";
+        }
+
+        _db.SaveChanges();
+
+        SyncMedicalHistory(entity.Id, patient.Conditions, patient.Allergies, patient.Medications);
+        EnsureCareAssignment(CurrentDoctorId, entity.Id, save: false);
+        _db.SaveChanges();
+
+        // Email temp password for new patients (best-effort).
+        if (isNew && !string.IsNullOrWhiteSpace(patient.TempPassword) && _email != null)
+        {
+            try
+            {
+                _email.SendAsync(
+                    entity.Email,
+                    "Your NMB H-Lab patient account",
+                    $"<p>Hello {entity.FirstName},</p>" +
+                    $"<p>Dr. {_doctorUser!.Surname} registered you on the Haematology Lab System.</p>" +
+                    $"<p>Username: <strong>{entity.Email}</strong><br/>Temporary password: <strong>{patient.TempPassword}</strong></p>" +
+                    "<p>Please sign in and change your password immediately.</p>").GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // SMTP may be unavailable in local/dev — registration still succeeds.
+            }
+        }
+
+        var mapped = MapPatient(LoadPatientUser(entity.Id))!;
+        mapped.TempPassword = patient.TempPassword;
+        mapped.MustChangePassword = patient.MustChangePassword || entity.MustChangePassword;
+        return mapped;
+    }
+
+    public string? RequestConsent(int patientId)
+    {
+        EnsureDoctor();
+        var patient = PatientOf(patientId);
+        if (patient.PatientId <= 0) return "Patient not found.";
+
+        EnsureCareAssignment(CurrentDoctorId, patientId);
+
+        if (HasResultConsent(patientId))
+            return $"{patient.FullName} has already shared one or more results with you.";
+
+        var pending = _db.ConsentAccessRequests
+            .FirstOrDefault(r => r.DoctorUserId == CurrentDoctorId
+                                 && r.PatientUserId == patientId
+                                 && r.Status == "Pending");
+
+        if (pending == null)
+        {
+            pending = new ConsentAccessRequest
+            {
+                DoctorUserId = CurrentDoctorId,
+                PatientUserId = patientId,
+                RequestedAtUtc = DateTime.UtcNow,
+                Status = "Pending",
+                Message = $"{DoctorName} requested access to your published lab results."
+            };
+            _db.ConsentAccessRequests.Add(pending);
+            _db.SaveChanges();
+        }
+
+        if (_email != null)
+        {
+            try
+            {
+                _email.SendAsync(
+                    patient.Email,
+                    "Lab result sharing request",
+                    $"<p>Hello {patient.Name},</p>" +
+                    $"<p><strong>{DoctorName}</strong> asked you to share your published lab results.</p>" +
+                    "<p>Sign in to the patient portal and open <strong>Consent</strong> to approve or decline.</p>").GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // Non-fatal if mail is not configured.
+            }
+        }
+
+        return $"Consent request sent to {patient.FullName}. They can approve sharing from the patient portal.";
+    }
+
+    public string? RetractConsentRequest(int patientId)
+    {
+        EnsureDoctor();
+        var patient = PatientOf(patientId);
+        if (patient.PatientId <= 0) return "Patient not found.";
+
+        var pending = _db.ConsentAccessRequests
+            .Where(r => r.DoctorUserId == CurrentDoctorId
+                        && r.PatientUserId == patientId
+                        && r.Status == "Pending")
+            .ToList();
+
+        if (pending.Count == 0)
+            return "There is no pending consent request to retract. Existing shared results are managed by the patient.";
+
+        foreach (var row in pending)
+            row.Status = "Cancelled";
+        _db.SaveChanges();
+        return $"Pending consent request for {patient.FullName} was cancelled.";
+    }
+
+    // ── Catalogue helpers ───────────────────────────────────
+
+    public DocTestType? TestTypeOf(int id) =>
+        TestTypes.FirstOrDefault(t => t.TestTypeId == id);
+
+    public string CategoryNameOf(int categoryId) =>
+        Categories.FirstOrDefault(c => c.CategoryId == categoryId)?.Name ?? "Uncategorised";
+
+    public string CategoryOfTest(int testTypeId) =>
+        CategoryNameOf(TestTypeOf(testTypeId)?.CategoryId ?? 0);
+
+    public bool IsKnownTestType(int testTypeId) =>
+        TestTypes.Any(t => t.TestTypeId == testTypeId);
+
+    public bool IsKnownUrgency(string? urgency) =>
+        urgency is Urgency.Routine or Urgency.Urgent or Urgency.Stat;
+
+    public string TubeColourLabel(string? colour) => colour switch
+    {
+        "Blue" => "Light Blue",
+        "Gold" => "Gold / Yellow",
+        _ => colour ?? ""
+    };
+
+    public List<(string SampleType, string TubeColour, List<string> Tests)> RequiredSamples(
+        IEnumerable<int> testTypeIds)
+    {
+        return testTypeIds
+            .Select(TestTypeOf)
+            .Where(t => t != null)
+            .GroupBy(t => (t!.SampleType, t.TubeColour))
+            .Select(g => (g.Key.SampleType, g.Key.TubeColour, g.Select(t => t!.TestName).ToList()))
+            .OrderBy(g => g.SampleType)
+            .ToList();
+    }
+
+    public List<string> SuggestTests(DocPatient patient)
+    {
+        var tips = new List<string>();
+        var text = string.Join(" ",
+                patient.Conditions.Concat(patient.Medications).Concat(patient.Allergies))
+            .ToLowerInvariant();
+
+        if (text.Contains("iron") || text.Contains("anaemia") || text.Contains("anemia") ||
+            text.Contains("ferrous"))
+            tips.Add("Consider Haemoglobin, MCV and Serum Ferritin for the anaemia / iron picture.");
+
+        if (text.Contains("warfarin") || text.Contains("atrial") || text.Contains("inr"))
+            tips.Add("On anticoagulation — PT and INR are usually indicated.");
+
+        if (text.Contains("kidney") || text.Contains("ckd") || text.Contains("renal"))
+            tips.Add("Kidney disease — a Full Blood Count (Hb, WCC, platelets) helps monitor anaemia and infection risk.");
+
+        if (text.Contains("diabetes"))
+            tips.Add("Diabetes with infection risk — Full Blood Count and differential can be useful.");
+
+        if (text.Contains("pregnant") || text.Contains("pregnancy"))
+            tips.Add("Antenatal screen — FBC (Hb, platelets) is commonly requested.");
+
+        if (text.Contains("asthma") || text.Contains("rash") || text.Contains("eosinophil"))
+            tips.Add("Allergy / atopic background — consider eosinophil count or a peripheral film if indicated.");
+
+        if (patient.Allergies.Any())
+            tips.Add("Note recorded allergies before requesting contrast-related or drug-linked assays.");
+
+        if (!tips.Any())
+            tips.Add("No specific flags on file — choose tests that match the clinical question in your notes.");
+
+        return tips;
+    }
+
+    // ── Requests ────────────────────────────────────────────
+
+    public IEnumerable<DocRequest> ForDoctor(int? doctorId = null)
+    {
+        var id = doctorId ?? CurrentDoctorId;
+        return LoadRequestQuery()
+            .Where(r => r.DoctorUserId == id)
+            .OrderByDescending(r => r.RequestDate)
+            .AsEnumerable()
+            .Select(MapRequest);
+    }
+
+    public DocRequest? RequestOf(int id)
+    {
+        var entity = LoadRequestQuery().FirstOrDefault(r => r.TestRequestId == id);
+        return entity == null ? null : MapRequest(entity);
+    }
+
+    public DocRequest? RequestOfForDoctor(int id, int? doctorId = null)
+    {
+        var docId = doctorId ?? CurrentDoctorId;
+        var entity = LoadRequestQuery()
+            .FirstOrDefault(r => r.TestRequestId == id && r.DoctorUserId == docId);
+        return entity == null ? null : MapRequest(entity);
+    }
+
+    public IEnumerable<DocRequest> RequestsForPatient(int patientId) =>
+        ForDoctor().Where(r => r.PatientId == patientId).OrderByDescending(r => r.RequestDate);
+
+    public DocRequest? LatestRequestForPatient(int patientId) =>
+        RequestsForPatient(patientId)
+            .FirstOrDefault(r => r.Status != DocRequestStatus.Cancelled);
+
+    public HashSet<int> RecentTestTypeIds(int patientId)
+    {
+        var latest = LatestRequestForPatient(patientId);
+        return latest == null
+            ? new HashSet<int>()
+            : latest.Items.Select(i => i.TestTypeId).ToHashSet();
+    }
+
+    public bool BarcodeInUse(string barcode, int? exceptRequestId = null)
+    {
+        var code = (barcode ?? "").Trim();
+        if (code.Length == 0) return false;
+
+        var upper = code.ToUpperInvariant();
+        return _db.LabSamples.Any(s =>
+            s.Barcode != null &&
+            s.Barcode.ToUpper() == upper &&
+            (exceptRequestId == null || s.TestRequestId != exceptRequestId));
+    }
+
+    public string NextRequestNumber()
+    {
+        var numbers = _db.LabTestRequests
+            .AsNoTracking()
+            .Select(r => r.RequestNumber)
+            .ToList();
+
+        var maxSeq = 1000;
+        foreach (var n in numbers)
+        {
+            if (string.IsNullOrEmpty(n) || n.Length <= 3) continue;
+            if (!n.StartsWith("REQ", StringComparison.OrdinalIgnoreCase)) continue;
+            if (int.TryParse(n.Substring(3), out var seq) && seq > maxSeq)
+                maxSeq = seq;
+        }
+
+        return "REQ" + (maxSeq + 1).ToString("00000");
+    }
+
+    public string RequestingDoctorName(DocRequest r) =>
+        r.DoctorId == CurrentDoctorId
+            ? DoctorName
+            : $"Doctor #{r.DoctorId}";
+
+    public void WireRequestGraph(DocRequest r)
+    {
+        if (r.DoctorId <= 0) r.DoctorId = CurrentDoctorId;
+
+        var sampleSeq = r.Samples.Where(s => s.SampleId > 0).Select(s => s.SampleId).DefaultIfEmpty(0).Max();
+        var itemSeq = r.Items.Where(i => i.RequestItemId > 0).Select(i => i.RequestItemId).DefaultIfEmpty(0).Max();
+        var eventSeq = r.Timeline.Where(e => e.EventId > 0).Select(e => e.EventId).DefaultIfEmpty(0).Max();
+
+        foreach (var s in r.Samples)
+        {
+            if (s.SampleId <= 0) s.SampleId = ++sampleSeq;
+            s.RequestId = r.RequestId;
+            if (string.IsNullOrWhiteSpace(s.TubeColour))
+            {
+                s.TubeColour = TestTypes
+                    .FirstOrDefault(t => t.SampleType == s.SampleType)
+                    ?.TubeColour ?? "";
+            }
+        }
+
+        foreach (var i in r.Items)
+        {
+            if (i.RequestItemId <= 0) i.RequestItemId = ++itemSeq;
+            i.RequestId = r.RequestId;
+            if (i.SampleId == null || i.SampleId <= 0)
+            {
+                var tt = TestTypeOf(i.TestTypeId);
+                var sample = r.Samples.FirstOrDefault(s =>
+                    tt != null && s.SampleType == tt.SampleType);
+                i.SampleId = sample?.SampleId;
+            }
+        }
+
+        foreach (var e in r.Timeline)
+        {
+            if (e.EventId <= 0) e.EventId = ++eventSeq;
+            e.RequestId = r.RequestId;
+        }
+
+        _eventSeq = Math.Max(_eventSeq, eventSeq);
+    }
+
+    public DocRequest RegisterRequest(SubmitRequestDto dto)
+    {
+        if (dto == null) throw new ArgumentNullException(nameof(dto));
+
+        var tests = (dto.TestTypeIds ?? new List<int>())
+            .Where(IsKnownTestType)
+            .Distinct()
+            .ToList();
+        var codes = (dto.SampleBarcodes ?? new List<string>())
+            .Select(c => (c ?? "").Trim().ToUpperInvariant())
+            .Where(c => c.Length > 0)
+            .ToList();
+        var required = RequiredSamples(tests);
+        var urgency = IsKnownUrgency(dto.Urgency) ? dto.Urgency! : Urgency.Routine;
+
+        var request = new DocRequest
+        {
+            PatientId = dto.PatientId,
+            DoctorId = CurrentDoctorId,
+            RequestDate = DateTime.Now,
+            UpdatedAt = DateTime.Now,
+            Status = DocRequestStatus.Submitted,
+            UrgencyLevel = urgency,
+            ClinicalNotes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
+            RequestNumber = NextRequestNumber(),
+            Items = tests
+                .Select(id => new DocRequestItem
+                {
+                    TestTypeId = id,
+                    Status = ItemStatus.Submitted
+                })
+                .ToList(),
+            Samples = codes
+                .Select((code, i) => new DocSample
+                {
+                    Barcode = code,
+                    SampleType = i < required.Count
+                        ? required[i].SampleType
+                        : (required.FirstOrDefault().SampleType ?? "EDTA whole blood"),
+                    TubeColour = i < required.Count ? required[i].TubeColour : ""
+                })
+                .ToList()
+        };
+
+        Log(request,
+            "Request submitted",
+            DoctorName,
+            $"{tests.Count} test(s), {codes.Count} sample(s), {Urgency.Label(request.UrgencyLevel)} priority.");
+
+        return RegisterRequest(request);
+    }
+
+    public DocRequest RegisterRequest(DocRequest r)
+    {
+        if (r == null) throw new ArgumentNullException(nameof(r));
+
+        if (r.DoctorId <= 0) r.DoctorId = CurrentDoctorId;
+        if (string.IsNullOrWhiteSpace(r.RequestNumber))
+            r.RequestNumber = NextRequestNumber();
+        if (r.UpdatedAt == default) r.UpdatedAt = r.RequestDate == default ? DateTime.Now : r.RequestDate;
+        if (r.RequestDate == default) r.RequestDate = DateTime.Now;
+        if (string.IsNullOrWhiteSpace(r.Status))
+            r.Status = DocRequestStatus.Submitted;
+
+        WireRequestGraph(r);
+
+        var now = DateTime.Now;
+        var entity = new LabTestRequest
+        {
+            RequestNumber = r.RequestNumber,
+            PatientUserId = r.PatientId,
+            DoctorUserId = r.DoctorId,
+            RequestDate = r.RequestDate,
+            UpdatedAt = r.UpdatedAt,
+            Urgency = r.UrgencyLevel,
+            ClinicalNotes = r.ClinicalNotes,
+            RequestStatusId = FromDoctorRequestStatus(r.Status),
+            CancellationReason = r.CancellationReason,
+            CancelledAt = r.CancelledAt,
+            CancelledBy = r.CancelledBy,
+            ReleasedAt = r.ReleasedAt,
+            ReleaseNote = r.ReleaseNote,
+            ReleaseMode = r.ReleaseMode
+        };
+
+        var sampleMap = new Dictionary<int, LabSample>();
+        foreach (var s in r.Samples)
+        {
+            var sampleEntity = new LabSample
+            {
+                Barcode = string.IsNullOrWhiteSpace(s.Barcode) ? null : s.Barcode.Trim().ToUpperInvariant(),
+                SampleTypeName = s.SampleType,
+                TubeColour = s.TubeColour,
+                ReceivedAt = s.ReceivedAt
+            };
+            entity.Samples.Add(sampleEntity);
+            sampleMap[s.SampleId] = sampleEntity;
+        }
+
+        foreach (var i in r.Items)
+        {
+            var tt = TestTypeOf(i.TestTypeId);
+            var tat = tt?.TurnaroundMinutes ?? 60;
+            LabSample? linked = null;
+            if (i.SampleId is int sid && sampleMap.TryGetValue(sid, out var mapped))
+                linked = mapped;
+
+            entity.RequestItems.Add(new LabRequestItem
+            {
+                TestTypeId = i.TestTypeId,
+                Sample = linked,
+                ProgressStatusId = FromDoctorItemStatus(i.Status),
+                DueDate = r.RequestDate.AddMinutes(tat),
+                ResultValue = i.ResultValue,
+                IsAbnormal = i.IsAbnormal,
+                Flag = i.Flag,
+                TechnicianNotes = i.TechnicianNotes,
+                PerformedBy = i.PerformedBy,
+                VerifiedBy = i.VerifiedBy,
+                CompletedAt = i.CompletedAt,
+                VerifiedAt = i.VerifiedAt
+            });
+        }
+
+        foreach (var e in r.Timeline.OrderBy(t => t.At))
+        {
+            entity.TimelineEvents.Add(new LabRequestTimelineEvent
+            {
+                At = e.At == default ? now : e.At,
+                Label = e.Label,
+                ByName = e.By,
+                Detail = e.Detail
+            });
+        }
+
+        _db.LabTestRequests.Add(entity);
+        _db.SaveChanges();
+
+        EnsureCareAssignment(entity.DoctorUserId, entity.PatientUserId);
+
+        var saved = LoadRequestQuery().First(x => x.TestRequestId == entity.TestRequestId);
+        return MapRequest(saved);
+    }
+
+    public void Log(DocRequest r, string label, string? by = null, string? detail = null)
+    {
+        var evt = new DocEvent
+        {
+            EventId = ++_eventSeq,
+            RequestId = r.RequestId,
+            At = DateTime.Now,
+            Label = label,
+            By = by,
+            Detail = detail
+        };
+        r.Timeline.Add(evt);
+        r.UpdatedAt = evt.At;
+
+        if (r.RequestId > 0)
+        {
+            var entity = _db.LabTestRequests.FirstOrDefault(x => x.TestRequestId == r.RequestId);
+            if (entity != null)
+            {
+                entity.UpdatedAt = evt.At;
+                _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+                {
+                    TestRequestId = r.RequestId,
+                    At = evt.At,
+                    Label = label,
+                    ByName = by,
+                    Detail = detail
+                });
+                _db.SaveChanges();
+                evt.EventId = _db.LabRequestTimelineEvents
+                    .Where(e => e.TestRequestId == r.RequestId)
+                    .OrderByDescending(e => e.EventId)
+                    .Select(e => e.EventId)
+                    .First();
+            }
+        }
+    }
+
+    public void CancelItems(DocRequest r)
+    {
+        foreach (var item in r.Items)
+        {
+            if (item.Status != ItemStatus.Cancelled)
+                item.Status = ItemStatus.Cancelled;
+        }
+    }
+
+    public DocRequest? CancelRequest(CancelRequestDto dto)
+    {
+        if (dto == null) throw new ArgumentNullException(nameof(dto));
+
+        var entity = _db.LabTestRequests
+            .Include(r => r.RequestItems)
+            .FirstOrDefault(r => r.TestRequestId == dto.RequestId && r.DoctorUserId == CurrentDoctorId);
+        if (entity == null) return null;
+
+        var currentStatus = ToDoctorRequestStatus(entity.RequestStatusId);
+        if (!DocRequestStatus.CanCancel(currentStatus))
+            return RequestOfForDoctor(entity.TestRequestId);
+
+        var now = DateTime.Now;
+        entity.RequestStatusId = StatusMapper.RequestCancelled;
+        entity.CancellationReason = (dto.CancellationReason ?? "").Trim();
+        entity.CancelledAt = now;
+        entity.CancelledBy = DoctorName;
+        entity.UpdatedAt = now;
+
+        _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+        {
+            TestRequestId = entity.TestRequestId,
+            At = now,
+            Label = "Request cancelled",
+            ByName = DoctorName,
+            Detail = entity.CancellationReason
+        });
+
+        _db.SaveChanges();
+        return RequestOfForDoctor(entity.TestRequestId);
+    }
+
+    public DocRequest? ReleaseResults(ReleaseResultsDto dto)
+    {
+        if (dto == null) throw new ArgumentNullException(nameof(dto));
+
+        var entity = _db.LabTestRequests
+            .Include(r => r.RequestItems)
+            .ThenInclude(i => i.TestType)
+            .ThenInclude(t => t!.Category)
+            .FirstOrDefault(r => r.TestRequestId == dto.RequestId && r.DoctorUserId == CurrentDoctorId);
+        if (entity == null) return null;
+
+        var currentStatus = ToDoctorRequestStatus(entity.RequestStatusId);
+        if (!DocRequestStatus.CanRelease(currentStatus))
+            return RequestOfForDoctor(entity.TestRequestId);
+
+        var now = DateTime.Now;
+        var mode = dto.ReleaseMode == "appointment" ? "appointment" : "results";
+        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+
+        entity.RequestStatusId = StatusMapper.RequestReleased;
+        entity.ReleasedAt = now;
+        entity.ReleaseMode = mode;
+        entity.ReleaseNote = note;
+        entity.UpdatedAt = now;
+
+        // Ensure PatientTestResult rows are published (Lab Tech may already have done this on verify).
+        foreach (var item in entity.RequestItems)
+        {
+            var testName = item.TestType?.TestName ?? "Lab result";
+            var category = item.TestType?.Category?.CategoryName ?? "General";
+            var published = _db.PatientTestResults.FirstOrDefault(p =>
+                p.PatientUserId == entity.PatientUserId
+                && p.Name == testName
+                && p.ResultDateUtc.Date == DateTime.UtcNow.Date);
+
+            if (published == null)
+            {
+                _db.PatientTestResults.Add(new PatientTestResult
+                {
+                    PatientUserId = entity.PatientUserId,
+                    Name = testName,
+                    Category = category,
+                    ResultDateUtc = DateTime.UtcNow,
+                    IsPublished = true
+                });
+            }
+            else
+            {
+                published.IsPublished = true;
+                published.Category = category;
+                published.ResultDateUtc = DateTime.UtcNow;
+            }
+        }
+
+        _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+        {
+            TestRequestId = entity.TestRequestId,
+            At = now,
+            Label = mode == "appointment"
+                ? "Patient notified — appointment requested"
+                : "Patient notified of results",
+            ByName = DoctorName,
+            Detail = mode == "appointment"
+                ? "Patient asked to book a follow-up consultation."
+                : "Results released to the patient portal."
+        });
+
+        _db.SaveChanges();
+        return RequestOfForDoctor(entity.TestRequestId);
+    }
+
+    public void ApplyFlag(DocRequestItem item)
+    {
+        var tt = TestTypeOf(item.TestTypeId);
+        if (tt == null || tt.RefHigh == 0 && tt.RefLow == 0) return;
+        if (!double.TryParse(item.ResultValue, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
+            return;
+
+        if (v < tt.RefLow)
+        {
+            item.IsAbnormal = true;
+            item.Flag = v < tt.RefLow * 0.6 ? "Critical" : "L";
+        }
+        else if (v > tt.RefHigh)
+        {
+            item.IsAbnormal = true;
+            item.Flag = v > tt.RefHigh * 1.6 ? "Critical" : "H";
+        }
+        else
+        {
+            item.IsAbnormal = false;
+            item.Flag = null;
+        }
+    }
+
+    public List<DocAlert> Alerts(DateTime from, DateTime to, int? doctorId = null)
+    {
+        return ForDoctor(doctorId)
+            .Where(r => r.Status != DocRequestStatus.Cancelled)
+            .SelectMany(r => r.Items
+                .Where(i =>
+                    i.IsAbnormal &&
+                    i.HasResult &&
+                    i.CompletedAt.HasValue &&
+                    (i.VerifiedAt.HasValue ||
+                     i.Flag == "Critical" ||
+                     r.Status == DocRequestStatus.Completed ||
+                     r.Status == DocRequestStatus.Released))
+                .Select(i =>
+                {
+                    var tt = TestTypeOf(i.TestTypeId);
+                    var patient = PatientOf(r.PatientId);
+                    return new DocAlert
+                    {
+                        RequestId = r.RequestId,
+                        RequestItemId = i.RequestItemId,
+                        TestTypeId = i.TestTypeId,
+                        RequestNumber = r.RequestNumber,
+                        PatientId = r.PatientId,
+                        PatientName = patient.FullName,
+                        PatientSaId = patient.SaIdNumber,
+                        TestName = tt?.TestName ?? "Unknown test",
+                        Value = i.ResultValue ?? "",
+                        Unit = tt?.Unit ?? "",
+                        RefRange = tt?.RefRange ?? "",
+                        Flag = i.Flag ?? "H",
+                        CategoryName = CategoryNameOf(tt?.CategoryId ?? 0),
+                        UrgencyLevel = r.UrgencyLevel,
+                        RequestStatusKey = r.Status,
+                        TechnicianNotes = string.IsNullOrWhiteSpace(i.TechnicianNotes)
+                            ? "—"
+                            : i.TechnicianNotes,
+                        At = i.CompletedAt!.Value
+                    };
+                }))
+            .Where(a => a.At >= from && a.At <= to)
+            .OrderByDescending(a => a.At)
+            .ToList();
+    }
+
+    public IEnumerable<DocRequest> LabCancellations(int? doctorId = null) =>
+        ForDoctor(doctorId).Where(r =>
+            r.Status == DocRequestStatus.Cancelled &&
+            !string.IsNullOrWhiteSpace(r.CancelledBy) &&
+            !string.Equals(r.CancelledBy, DoctorName, StringComparison.OrdinalIgnoreCase));
+
+    public DashboardStatsDto GetDashboardStats()
+    {
+        var mine = ForDoctor().ToList();
+        var today = DateTime.Today;
+        return new DashboardStatsDto
+        {
+            SubmittedToday = mine.Count(r => r.RequestDate.Date == today),
+            AwaitingRelease = mine.Count(r => r.Status == DocRequestStatus.Completed),
+            InLab = mine.Count(r =>
+                r.Status == DocRequestStatus.SamplesReceived ||
+                r.Status == DocRequestStatus.InProgress),
+            AlertCount = Alerts(DateTime.Now.AddDays(-5), DateTime.Now).Count
+        };
+    }
+
+    // ── Status mapping ──────────────────────────────────────
+
+    public static string ToDoctorRequestStatus(int id) => id switch
+    {
+        StatusMapper.RequestPending => DocRequestStatus.Submitted,
+        StatusMapper.RequestSamplesReceived => DocRequestStatus.SamplesReceived,
+        StatusMapper.RequestSelected => DocRequestStatus.InProgress,
+        StatusMapper.RequestInProgress => DocRequestStatus.InProgress,
+        StatusMapper.RequestCompleted => DocRequestStatus.Completed,
+        StatusMapper.RequestReleased => DocRequestStatus.Released,
+        StatusMapper.RequestCancelled => DocRequestStatus.Cancelled,
+        _ => DocRequestStatus.Submitted
+    };
+
+    public static int FromDoctorRequestStatus(string? status) => status switch
+    {
+        DocRequestStatus.Submitted => StatusMapper.RequestPending,
+        DocRequestStatus.SamplesReceived => StatusMapper.RequestSamplesReceived,
+        DocRequestStatus.InProgress => StatusMapper.RequestInProgress,
+        DocRequestStatus.Completed => StatusMapper.RequestCompleted,
+        DocRequestStatus.Released => StatusMapper.RequestReleased,
+        DocRequestStatus.Cancelled => StatusMapper.RequestCancelled,
+        _ => StatusMapper.RequestPending
+    };
+
+    public static string ToDoctorItemStatus(int id) => id switch
+    {
+        StatusMapper.ProgressSubmitted => ItemStatus.Submitted,
+        StatusMapper.ProgressInProgress => ItemStatus.InProgress,
+        StatusMapper.ProgressCompleted => ItemStatus.Completed,
+        StatusMapper.ProgressVerified => ItemStatus.Verified,
+        StatusMapper.ProgressToBeReviewed => ItemStatus.ToBeReviewed,
+        _ => ItemStatus.Submitted
+    };
+
+    public static int FromDoctorItemStatus(string? status) => status switch
+    {
+        ItemStatus.Submitted => StatusMapper.ProgressSubmitted,
+        ItemStatus.InProgress => StatusMapper.ProgressInProgress,
+        ItemStatus.Completed => StatusMapper.ProgressCompleted,
+        ItemStatus.Verified => StatusMapper.ProgressVerified,
+        ItemStatus.ToBeReviewed => StatusMapper.ProgressToBeReviewed,
+        ItemStatus.Cancelled => StatusMapper.ProgressSubmitted,
+        _ => StatusMapper.ProgressSubmitted
+    };
+
+    // ── Internals ───────────────────────────────────────────
+
+    private void EnsureDoctor()
+    {
+        if (_doctorUser != null && _doctorProfile != null) return;
+
+        var idValue = _http.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(idValue, out var userId))
+            throw new InvalidOperationException("Doctor is not authenticated.");
+
+        _doctorUser = _db.Users
+            .Include(u => u.DoctorProfile)
+            .FirstOrDefault(u => u.Id == userId && u.Role == UserRole.Doctor && u.IsActive)
+            ?? throw new InvalidOperationException("Doctor profile was not found for the signed-in user.");
+
+        _doctorProfile = _doctorUser.DoctorProfile
+            ?? throw new InvalidOperationException("DoctorProfile row is missing for the signed-in user.");
+    }
+
+    private void EnsureCareAssignment(int doctorUserId, int patientUserId, bool save = true)
+    {
+        if (doctorUserId <= 0 || patientUserId <= 0) return;
+        var exists = _db.DoctorPatientCares.Any(c =>
+            c.DoctorUserId == doctorUserId && c.PatientUserId == patientUserId);
+        if (exists) return;
+
+        // PatientProfile must exist (FK).
+        if (!_db.PatientProfiles.Any(p => p.UserId == patientUserId)) return;
+        if (!_db.DoctorProfiles.Any(d => d.UserId == doctorUserId)) return;
+
+        _db.DoctorPatientCares.Add(new DoctorPatientCare
+        {
+            DoctorUserId = doctorUserId,
+            PatientUserId = patientUserId,
+            AssignedAtUtc = DateTime.UtcNow
+        });
+        if (save) _db.SaveChanges();
+    }
+
+    private IQueryable<LabTestRequest> LoadRequestQuery() =>
+        _db.LabTestRequests
+            .AsNoTracking()
+            .Include(r => r.Samples)
+            .Include(r => r.RequestItems)
+            .Include(r => r.TimelineEvents);
+
+    private User? LoadPatientUser(int id) =>
+        _db.Users.AsNoTracking()
+            .Include(u => u.PatientProfile)
+            .FirstOrDefault(u => u.Id == id && u.Role == UserRole.Patient);
+
+    private bool HasOrderedFor(int patientUserId) =>
+        _db.LabTestRequests.AsNoTracking()
+            .Any(r => r.PatientUserId == patientUserId && r.DoctorUserId == CurrentDoctorId);
+
+    private bool HasCareAssignment(int patientUserId) =>
+        _db.DoctorPatientCares.AsNoTracking()
+            .Any(c => c.PatientUserId == patientUserId && c.DoctorUserId == CurrentDoctorId);
+
+    private bool HasResultConsent(int patientUserId) =>
+        _db.ResultConsents.AsNoTracking()
+            .Any(c => c.PatientUserId == patientUserId && c.DoctorUserId == CurrentDoctorId);
+
+    private bool HasPendingConsentRequest(int patientUserId) =>
+        _db.ConsentAccessRequests.AsNoTracking()
+            .Any(c => c.PatientUserId == patientUserId
+                      && c.DoctorUserId == CurrentDoctorId
+                      && c.Status == "Pending");
+
+    private bool HasPublishedResults(int patientUserId) =>
+        _db.PatientTestResults.AsNoTracking()
+            .Any(r => r.PatientUserId == patientUserId && r.IsPublished);
+
+    private DocPatient? MapPatient(User? u)
+    {
+        if (u == null || u.Role != UserRole.Patient) return null;
+
+        var conditions = _db.PatientConditions.AsNoTracking()
+            .Where(pc => pc.UserId == u.Id)
+            .Select(pc => pc.Condition.Name)
+            .ToList();
+        var allergies = _db.PatientAllergies.AsNoTracking()
+            .Where(pa => pa.UserId == u.Id)
+            .Select(pa => pa.Allergy.Name)
+            .ToList();
+        var medications = _db.PatientMedications.AsNoTracking()
+            .Where(pm => pm.UserId == u.Id)
+            .Select(pm => pm.Medication.Name)
+            .ToList();
+
+        var isMine = HasCareAssignment(u.Id) || HasOrderedFor(u.Id);
+        var hasShared = HasResultConsent(u.Id);
+        var pending = HasPendingConsentRequest(u.Id);
+        var hasPublished = HasPublishedResults(u.Id);
+
+        string consentStatus;
+        if (hasShared)
+            consentStatus = AccessStatus.Active;
+        else if (pending)
+            consentStatus = AccessStatus.Awaiting;
+        else if (isMine && !hasPublished)
+            consentStatus = AccessStatus.Active; // treating relationship; nothing to share yet
+        else if (isMine)
+            consentStatus = AccessStatus.Locked; // published results exist but not shared
+        else
+            consentStatus = AccessStatus.Locked;
+
+        return new DocPatient
+        {
+            PatientId = u.Id,
+            AssignedDoctorId = isMine ? CurrentDoctorId : 0,
+            Name = u.FirstName,
+            Surname = u.Surname,
+            SaIdNumber = u.SAIdNumber,
+            DateOfBirth = u.DateOfBirth,
+            Cellphone = u.Phone,
+            Email = u.Email,
+            ConsentStatus = consentStatus,
+            CanOpenRecord = isMine, // clinical file for treating doctors; SA-ID order path assigns on submit
+            CreatedAt = u.CreatedAt,
+            MustChangePassword = u.MustChangePassword,
+            Conditions = conditions,
+            Allergies = allergies,
+            Medications = medications
+        };
+    }
+
+    private DocRequest MapRequest(LabTestRequest e)
+    {
+        var status = ToDoctorRequestStatus(e.RequestStatusId);
+        var requestCancelled = status == DocRequestStatus.Cancelled;
+
+        return new DocRequest
+        {
+            RequestId = e.TestRequestId,
+            RequestNumber = e.RequestNumber,
+            PatientId = e.PatientUserId,
+            DoctorId = e.DoctorUserId,
+            RequestDate = e.RequestDate,
+            UpdatedAt = e.UpdatedAt,
+            Status = status,
+            UrgencyLevel = e.Urgency,
+            ClinicalNotes = e.ClinicalNotes,
+            CancellationReason = e.CancellationReason,
+            CancelledAt = e.CancelledAt,
+            CancelledBy = e.CancelledBy,
+            ReleasedAt = e.ReleasedAt,
+            ReleaseNote = e.ReleaseNote,
+            ReleaseMode = e.ReleaseMode,
+            Samples = e.Samples
+                .OrderBy(s => s.SampleId)
+                .Select(s => new DocSample
+                {
+                    SampleId = s.SampleId,
+                    RequestId = e.TestRequestId,
+                    Barcode = s.Barcode ?? "",
+                    SampleType = s.SampleTypeName,
+                    TubeColour = s.TubeColour ?? "",
+                    ReceivedAt = s.ReceivedAt
+                })
+                .ToList(),
+            Items = e.RequestItems
+                .OrderBy(i => i.RequestItemId)
+                .Select(i => MapItem(i, e.TestRequestId, requestCancelled))
+                .ToList(),
+            Timeline = e.TimelineEvents
+                .OrderBy(t => t.At)
+                .ThenBy(t => t.EventId)
+                .Select(t => new DocEvent
+                {
+                    EventId = t.EventId,
+                    RequestId = e.TestRequestId,
+                    At = t.At,
+                    Label = t.Label,
+                    By = t.ByName,
+                    Detail = t.Detail
+                })
+                .ToList()
+        };
+    }
+
+    private static DocRequestItem MapItem(LabRequestItem i, int requestId, bool requestCancelled)
+    {
+        return new DocRequestItem
+        {
+            RequestItemId = i.RequestItemId,
+            RequestId = requestId,
+            TestTypeId = i.TestTypeId,
+            SampleId = i.SampleId,
+            Status = requestCancelled
+                ? ItemStatus.Cancelled
+                : ToDoctorItemStatus(i.ProgressStatusId),
+            ResultValue = i.ResultValue,
+            IsAbnormal = i.IsAbnormal,
+            Flag = i.Flag,
+            TechnicianNotes = i.TechnicianNotes,
+            PerformedBy = i.PerformedBy,
+            VerifiedBy = i.VerifiedBy,
+            CompletedAt = i.CompletedAt,
+            VerifiedAt = i.VerifiedAt
+        };
+    }
+
+    private void SyncMedicalHistory(
+        int userId,
+        List<string> conditions,
+        List<string> allergies,
+        List<string> medications)
+    {
+        var conditionNames = NormalizeCatalogue(conditions);
+        var allergyNames = NormalizeCatalogue(allergies);
+        var medicationNames = NormalizeCatalogue(medications);
+
+        var existingConditions = _db.PatientConditions.Where(x => x.UserId == userId).ToList();
+        _db.PatientConditions.RemoveRange(existingConditions);
+        foreach (var name in conditionNames)
+        {
+            var id = _db.MedicalConditions
+                .Where(c => !c.IsArchived && c.Name == name)
+                .Select(c => c.Id)
+                .FirstOrDefault();
+            if (id > 0)
+                _db.PatientConditions.Add(new PatientCondition { UserId = userId, ConditionId = id });
+        }
+
+        var existingAllergies = _db.PatientAllergies.Where(x => x.UserId == userId).ToList();
+        _db.PatientAllergies.RemoveRange(existingAllergies);
+        foreach (var name in allergyNames)
+        {
+            var id = _db.Allergies
+                .Where(a => !a.IsArchived && a.Name == name)
+                .Select(a => a.Id)
+                .FirstOrDefault();
+            if (id > 0)
+                _db.PatientAllergies.Add(new PatientAllergy { UserId = userId, AllergyId = id });
+        }
+
+        var existingMeds = _db.PatientMedications.Where(x => x.UserId == userId).ToList();
+        _db.PatientMedications.RemoveRange(existingMeds);
+        foreach (var name in medicationNames)
+        {
+            var id = _db.Medications
+                .Where(m => !m.IsArchived && m.Name == name)
+                .Select(m => m.Id)
+                .FirstOrDefault();
+            if (id > 0)
+                _db.PatientMedications.Add(new PatientMedication { UserId = userId, MedicationId = id });
+        }
+    }
+
+    private static List<string> NormalizeCatalogue(IEnumerable<string>? values) =>
+        (values ?? Enumerable.Empty<string>())
+            .Select(v => (v ?? "").Trim())
+            .Where(v => v.Length > 0 &&
+                        !v.Equals(AdminCatalogues.None, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static string DeriveUsername(string? email, string? name, string? surname)
+    {
+        var baseName = (email ?? "").Split('@')[0].Trim();
+        if (string.IsNullOrWhiteSpace(baseName))
+            baseName = $"{name}{surname}".Replace(" ", "");
+        if (string.IsNullOrWhiteSpace(baseName))
+            baseName = "patient";
+        if (baseName.Length > 40) baseName = baseName[..40];
+        return baseName + DateTime.UtcNow.ToString("HHmmss");
+    }
+
+    private static string GenerateTempPassword()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
+        var rng = Random.Shared;
+        return new string(Enumerable.Range(0, 12).Select(_ => chars[rng.Next(chars.Length)]).ToArray()) + "A1!";
+    }
+}

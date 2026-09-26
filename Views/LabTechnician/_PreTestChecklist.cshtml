@@ -1,0 +1,148 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@using NMB_HlabSystem_Backend_.Services
+@using NMB_HlabSystem_Backend_.ViewModels
+@inject ILabTechnicianWorkflowService Lab
+@model StubTestRequest
+@{
+    // Bench setup gate: the technician confirms every item is physically laid out before the
+    // capture form opens. Rendered once per test so each modal carries that test's own list.
+    var modalId = $"checklist_{Model.TestRequestId}";
+    var category = Model.TestType?.TestCategory?.CategoryName ?? "";
+    var consumables = Lab.ConsumablesForTestType(Model.TestTypeId);
+    var equipment = TestEquipment.ForCategory(category);
+    var captureUrl = Url.Action("CaptureResultForm", "LabTechnician", new { requestId = Model.TestRequestId });
+}
+
+<div class="modal fade" id="@modalId" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" data-checklist>
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title">Pre-test checklist — @Model.TestType?.TestName</h5>
+                    <div class="small text-muted">
+                        @Model.RequestNumber · @Model.PatientName · @Model.PatientAge yrs · @Model.PatientGender
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted small">
+                    Work through the bench setup below. Every item must be ticked before you can start
+                    capturing this result — this is what prevents a run being wasted halfway through.
+                </p>
+
+                @* ── Sample identity ───────────────────────────── *@
+                <div class="tech-card mb-3">
+                    <div class="tech-card-header"><i class="bi bi-upc-scan me-2"></i>1. Confirm the sample</div>
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                            @{ ViewData["ShowText"] = true; }
+                            @await Html.PartialAsync("_SampleType", (string)Model.EffectiveSampleType)
+                            @{ ViewData["Large"] = true; }
+                            @await Html.PartialAsync("_Barcode", (string)Model.SampleBarcode)
+                            @{ ViewData["Large"] = false; }
+                            <span class="small text-muted">
+                                <i class="bi bi-thermometer-snow me-1"></i>@Model.EffectiveStorageLocation
+                            </span>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" data-check id="@(modalId)_id">
+                            <label class="form-check-label" for="@(modalId)_id">
+                                The barcode on the tube matches <span class="tech-barcode">@Model.SampleBarcode</span>
+                                and the patient name matches <strong>@Model.PatientName</strong>.
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                @* ── Consumables ───────────────────────────────── *@
+                <div class="tech-card mb-3">
+                    <div class="tech-card-header"><i class="bi bi-box-seam me-2"></i>2. Consumables at the bench</div>
+                    <div class="card-body">
+                        @if (!consumables.Any())
+                        {
+                            <p class="text-muted small mb-0">No consumables are recorded against this test.</p>
+                        }
+                        else
+                        {
+                            foreach (var req in consumables)
+                            {
+                                var stock = req.Consumable?.QuantityInStock ?? 0;
+                                var enough = stock >= req.QuantityRequired;
+                                var cid = $"{modalId}_c{req.RequirementId}";
+                                <div class="form-check d-flex align-items-start gap-2 mb-2">
+                                    <input class="form-check-input mt-1" type="checkbox" data-check id="@cid">
+                                    <label class="form-check-label flex-grow-1" for="@cid">
+                                        <span class="fw-semibold">@req.Consumable?.ConsumableName</span>
+                                        <span class="text-muted">— @req.QuantityRequired @req.Consumable?.Unit required</span>
+                                        @if (enough)
+                                        {
+                                            <span class="badge bg-success bg-opacity-10 text-success border border-success ms-1">
+                                                @stock @req.Consumable?.Unit in stock
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger ms-1">Out of stock</span>
+                                        }
+                                    </label>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+
+                @* ── Equipment and reagents ────────────────────── *@
+                <div class="tech-card mb-3">
+                    <div class="tech-card-header"><i class="bi bi-eyedropper me-2"></i>3. Equipment and reagents</div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            @await Html.PartialAsync("_EquipmentSetup", equipment)
+                        </div>
+                        @foreach (var item in equipment)
+                        {
+                            var eid = $"{modalId}_e{equipment.IndexOf(item)}";
+                            <div class="form-check d-flex align-items-start gap-2 mb-2">
+                                <input class="form-check-input mt-1" type="checkbox" data-check id="@eid">
+                                <label class="form-check-label flex-grow-1" for="@eid">
+                                    <span class="fw-semibold">@item.Name</span>
+                                    <span class="text-muted">— @item.Purpose</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @* ── Safety ────────────────────────────────────── *@
+                <div class="tech-card">
+                    <div class="tech-card-header"><i class="bi bi-shield-check me-2"></i>4. Safety</div>
+                    <div class="card-body">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" data-check id="@(modalId)_ppe">
+                            <label class="form-check-label" for="@(modalId)_ppe">
+                                Gloves, lab coat and eye protection are on.
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" data-check id="@(modalId)_bio">
+                            <label class="form-check-label" for="@(modalId)_bio">
+                                Sharps bin and biohazard waste container are within reach.
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer flex-wrap gap-2">
+                <div class="me-auto small text-muted" data-checklist-progress></div>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <a class="btn tech-btn-primary disabled" href="@captureUrl" data-checklist-proceed
+                   aria-disabled="true" tabindex="-1">
+                    <i class="bi bi-play-circle me-1"></i>Start capturing this result
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+

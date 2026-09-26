@@ -14,6 +14,7 @@ namespace NMB_HlabSystem_Backend_.Models
         public int Id { get; set; }
         public string CategoryName { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
 
         // Form Data (Ignored by SQL Database)
         [NotMapped]
@@ -39,6 +40,7 @@ namespace NMB_HlabSystem_Backend_.Models
         public decimal NormalRangeMin { get; set; }
         public decimal NormalRangeMax { get; set; }
         public int TurnaroundTimeMinutes { get; set; }
+        public bool IsActive { get; set; } = true;
 
         // Form & View Data (Ignored by SQL Database)
         [NotMapped]
@@ -58,6 +60,11 @@ namespace NMB_HlabSystem_Backend_.Models
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+
+        /// <summary>Cap colour hint for collection (EDTA purple, citrate blue, etc.).</summary>
+        [MaxLength(40)]
+        public string? TubeColour { get; set; }
 
         // Real SQL Relationship
         public ICollection<TestType> TestTypes { get; set; } = new List<TestType>();
@@ -69,6 +76,7 @@ namespace NMB_HlabSystem_Backend_.Models
         public string ConsumableName { get; set; } = string.Empty;
         public int ReorderLevel { get; set; }
         public int QuantityOnHand { get; set; }
+        public bool IsActive { get; set; } = true;
 
         // Foreign Key
         public int SupplierId { get; set; }
@@ -88,6 +96,7 @@ namespace NMB_HlabSystem_Backend_.Models
         public string SupplierName { get; set; } = string.Empty;
         public string ContactPerson { get; set; } = string.Empty;
         public string EmailAddress { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
 
         // Form Data (Ignored by SQL Database)
         [NotMapped]
@@ -111,6 +120,7 @@ namespace NMB_HlabSystem_Backend_.Models
         public string? CancellationReason { get; set; }
         public DateTime? DateCancelled { get; set; }
         public DateTime? DateCompleted { get; set; }
+        public bool IsActive { get; set; } = true;
 
         // Real SQL Relationship
         public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();

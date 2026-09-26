@@ -1,0 +1,126 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.TechnicianQueueViewModel
+@{
+    var f = Model.Filter;
+    var action = Model.QueueKey == "Receive" ? "ReceiveSamples" : "WaitingSelection";
+    var expanded = f.HasActiveFilters;
+}
+
+<div class="tech-card mb-3">
+    <button class="tech-card-header w-100 text-start border-0 d-flex justify-content-between align-items-center"
+            type="button" data-bs-toggle="collapse" data-bs-target="#queueFilters"
+            aria-expanded="@expanded.ToString().ToLower()">
+        <span><i class="bi bi-funnel me-2"></i>Filters &amp; sorting</span>
+        <span>
+            @if (f.HasActiveFilters)
+            {
+                <span class="badge bg-danger me-2">Active</span>
+            }
+            <i class="bi bi-chevron-down"></i>
+        </span>
+    </button>
+
+    <div class="collapse @(expanded ? "show" : "")" id="queueFilters">
+        <div class="card-body">
+            <form method="get" asp-action="@action">
+                <div class="row g-3">
+                    <div class="col-lg-4 col-md-6">
+                        <label class="form-label small">Search</label>
+                        <input type="text" name="SearchTerm" class="form-control form-control-sm"
+                               value="@f.SearchTerm" placeholder="Request #, patient, patient no., barcode or test" />
+                    </div>
+
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Urgency</label>
+                        <select name="UrgencyFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var u in f.AvailableUrgencies)
+                            {
+                                <option value="@u" selected="@(f.UrgencyFilter == u)">@u</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Category</label>
+                        <select name="CategoryFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var c in f.AvailableCategories)
+                            {
+                                <option value="@c" selected="@(f.CategoryFilter == c)">@c</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-6 col-6">
+                        <label class="form-label small">Test type</label>
+                        <select name="TestTypeFilter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            @foreach (var t in f.AvailableTestTypes)
+                            {
+                                <option value="@t" selected="@(f.TestTypeFilter == t)">@t</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-6 col-6">
+                        <label class="form-label small">Due within</label>
+                        <select name="DueWindow" class="form-select form-select-sm">
+                            <option value="">Any deadline</option>
+                            <option value="overdue" selected="@(f.DueWindow == "overdue")">Already overdue</option>
+                            <option value="2h" selected="@(f.DueWindow == "2h")">Next 2 hours</option>
+                            <option value="8h" selected="@(f.DueWindow == "8h")">Next 8 hours (this shift)</option>
+                            <option value="today" selected="@(f.DueWindow == "today")">Today</option>
+                            <option value="48h" selected="@(f.DueWindow == "48h")">Next 48 hours</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Sort by</label>
+                        <select name="SortBy" class="form-select form-select-sm">
+                            <option value="Priority" selected="@(f.SortBy == "Priority")">Priority</option>
+                            <option value="Due" selected="@(f.SortBy == "Due")">Due time</option>
+                            <option value="Requested" selected="@(f.SortBy == "Requested")">Requested</option>
+                            <option value="Patient" selected="@(f.SortBy == "Patient")">Patient</option>
+                            <option value="Turnaround" selected="@(f.SortBy == "Turnaround")">Turnaround time</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <label class="form-label small">Order</label>
+                        <select name="SortOrder" class="form-select form-select-sm">
+                            <option value="asc" selected="@(f.SortOrder != "desc")">Ascending</option>
+                            <option value="desc" selected="@(f.SortOrder == "desc")">Descending</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-4 col-md-6 d-flex align-items-end">
+                        <div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="InStockOnly" value="true"
+                                       id="inStockOnly" checked="@f.InStockOnly" />
+                                <label class="form-check-label small" for="inStockOnly">
+                                    Only tests with consumables in stock
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="ShowUnqualified" value="true"
+                                       id="showUnqualified" checked="@f.ShowUnqualified" />
+                                <label class="form-check-label small" for="showUnqualified">
+                                    Include test types I am not assigned to
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-4 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-sm tech-btn-primary">
+                            <i class="bi bi-funnel-fill me-1"></i>Apply filters
+                        </button>
+                        <a asp-action="@action" class="btn btn-sm btn-outline-secondary">Reset</a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+

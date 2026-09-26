@@ -1,0 +1,49 @@
+@model DocRequest
+@{
+    var patient = DoctorData.PatientOf(Model.PatientId);
+    var blocked = ViewBag.BlockedMessage as string;
+}
+
+@if (!string.IsNullOrWhiteSpace(blocked))
+{
+    <div class="info-strip info-strip--danger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+        <span>@blocked</span>
+    </div>
+    <div class="dc-panel__foot">
+        <button type="button" class="btn" data-dc-close>Close</button>
+    </div>
+}
+else
+{
+<form asp-controller="Doctor" asp-action="EmailResults" method="post" data-dc-ajax>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="requestId" value="@Model.RequestId" />
+
+    <div class="info-strip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><path d="M22 6l-10 7L2 6" /></svg>
+        <span>
+            A PDF of the completed tests on <strong>@Model.RequestNumber</strong> will be e-mailed to <strong>@patient.Email</strong>
+            as an interim report. Remaining tests are still being processed in the laboratory.
+            This does not make the full report available in the patient portal — use <strong>Notify</strong> when every test is done.
+        </span>
+    </div>
+
+    <div class="form-group">
+        <label for="emailNote">
+            Message to the patient <span class="req-star">*</span>
+            <span class="label-hint">appears in the e-mail with the PDF</span>
+        </label>
+        <textarea id="emailNote" name="note" rows="4" required minlength="5"
+                  placeholder="e.g. Please find your latest haematology results attached. Call the rooms if anything is unclear."></textarea>
+    </div>
+
+    <div class="dc-panel__foot">
+        <button type="button" class="btn btn-ghost" data-dc-close>Not now</button>
+        <button type="submit" class="btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
+            E-mail PDF
+        </button>
+    </div>
+</form>
+}

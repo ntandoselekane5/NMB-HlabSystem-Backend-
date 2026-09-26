@@ -1,0 +1,52 @@
+@{
+    // The topbar reads Crumb / CrumbHref / CrumbLeaf straight from ViewData.
+    var activeNav = ViewData["ActiveNav"]?.ToString() ?? "";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] ?? "Doctor Portal") · NMB-HLabSys</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" />
+    <link rel="stylesheet" href="~/css/doctor-ui.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body>
+    <a class="dc-skip" href="#doctorMain">Skip to main content</a>
+
+    <div class="doctor-app">
+        <partial name="_DoctorSidebar" model="activeNav" />
+
+        <div class="doctor-main-wrapper">
+            <partial name="_DoctorTopBar" />
+
+            <main class="doctor-main" id="doctorMain" tabindex="-1">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    @* Server-side flash messages become toasts on load, so feedback always
+       arrives the same way regardless of whether the action was AJAX. *@
+    @if (TempData["Flash"] != null)
+    {
+        <span data-dc-flash="@TempData["Flash"]" data-dc-flash-tone="ok" hidden></span>
+    }
+    @if (TempData["FlashError"] != null)
+    {
+        <span data-dc-flash="@TempData["FlashError"]" data-dc-flash-tone="error" hidden></span>
+    }
+
+    <div class="dc-toast-host" id="dcToastHost" aria-live="polite" aria-atomic="false"></div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/doctor-ui.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

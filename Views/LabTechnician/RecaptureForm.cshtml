@@ -1,0 +1,269 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.RecaptureFormViewModel
+@{
+    ViewData["Title"] = "Re-capture Result";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "ReviewTests";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Re-capture — @Model.RequestNumber</h2>
+        <p class="tech-page-subtitle">
+            The left column shows everything the original capture was based on, unchanged.
+            Enter the repeat result on the right.
+        </p>
+    </div>
+    <a href="~/LabTechnician/RejectedForRecapture" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Back to queue
+    </a>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        @await Html.PartialAsync("_PatientContext", Model.OriginalContext)
+
+        <div class="tech-card mt-3">
+            <div class="tech-card-header">
+                <i class="bi bi-chat-left-quote me-2"></i>Rejection details
+            </div>
+            <div class="card-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <span class="tech-meta-label">Rejected by</span>
+                        <span class="tech-meta-value">@Model.RejectedBy</span>
+                    </div>
+                    <div class="col-6">
+                        <span class="tech-meta-label">Rejected at</span>
+                        <span class="tech-meta-value">@(Model.RejectedAt?.ToString("dd MMM HH:mm") ?? "—")</span>
+                    </div>
+                </div>
+
+                <div class="alert alert-warning">
+                    <span class="tech-meta-label">Verification notes</span>
+                    @(string.IsNullOrWhiteSpace(Model.RejectionNotes) ? "(No notes recorded)" : Model.RejectionNotes)
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <span class="tech-meta-label">Original result</span>
+                        <code class="fs-6">@Model.PreviousResultData @Model.UnitOfMeasurement</code>
+                    </div>
+                    <div class="col-12">
+                        <span class="tech-meta-label">Original technician notes</span>
+                        <span class="tech-meta-value">
+                            @(string.IsNullOrWhiteSpace(Model.PreviousTechnicianNotes) ? "(none)" : Model.PreviousTechnicianNotes)
+                        </span>
+                    </div>
+                    <div class="col-12">
+                        <span class="tech-meta-label">Originally captured by</span>
+                        <span class="tech-meta-value">
+                            @Model.PreviousCapturedBy
+                            @(Model.PreviousCapturedAt.HasValue ? $"on {Model.PreviousCapturedAt.Value:dd MMM HH:mm}" : "")
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tech-card mt-3">
+            <div class="tech-card-header">
+                <i class="bi bi-box-seam me-2"></i>Consumables required
+            </div>
+            <div class="card-body">
+                @await Html.PartialAsync("_ConsumableList", Model.RequiredConsumables)
+            </div>
+        </div>
+
+        <div class="tech-card mt-3">
+            <div class="tech-card-header">
+                <i class="bi bi-eyedropper me-2"></i>Bench setup
+            </div>
+            <div class="card-body">
+                @await Html.PartialAsync("_EquipmentSetup", Model.Equipment)
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-vial me-2"></i>Test &amp; sample
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Test</span>
+                        <span class="tech-meta-value fw-semibold">@Model.TestName</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Normal range</span>
+                        <span class="tech-meta-value">@Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Urgency</span>
+                        @if (Model.Urgency == "STAT")
+                        {
+                            <span class="badge bg-danger">STAT</span>
+                        }
+                        else if (Model.Urgency == "Urgent")
+                        {
+                            <span class="badge bg-warning text-dark">Urgent</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Routine</span>
+                        }
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Sample type</span>
+                        <span class="tech-meta-value">@await Html.PartialAsync("_SampleType", (string)Model.SampleType)</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Barcode</span>
+                        <span class="tech-meta-value">@await Html.PartialAsync("_Barcode", (string)Model.SampleBarcode)</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Storage location</span>
+                        <span class="tech-meta-value">@Model.StorageLocation</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Bench time</span>
+                        <span class="tech-meta-value">@Model.TurnaroundDisplay</span>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="tech-meta-label">Due</span>
+                        <span class="tech-meta-value">@(Model.DueDate?.ToString("ddd HH:mm") ?? "—")</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.AttemptHistory.Any())
+        {
+            <div class="tech-card mb-3">
+                <div class="tech-card-header">
+                    <i class="bi bi-clock-history me-2"></i>Previous attempts
+                </div>
+                <div class="card-body p-0 table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Attempt</th>
+                                <th>Result</th>
+                                <th>Technician notes</th>
+                                <th>Captured by</th>
+                                <th>Verifier verdict</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var attempt in Model.AttemptHistory)
+                            {
+                                <tr>
+                                    <td class="ps-3">#@attempt.AttemptNumber</td>
+                                    <td><code>@attempt.ResultData</code></td>
+                                    <td class="small text-muted">
+                                        @(string.IsNullOrWhiteSpace(attempt.TechnicianNotes) ? "(none)" : attempt.TechnicianNotes)
+                                    </td>
+                                    <td class="small">
+                                        @attempt.CapturedBy
+                                        @if (attempt.CapturedAt.HasValue)
+                                        {
+                                            <div class="text-muted">@attempt.CapturedAt.Value.ToString("dd MMM HH:mm")</div>
+                                        }
+                                    </td>
+                                    <td class="small">
+                                        <span class="badge bg-warning text-dark">@attempt.Outcome</span>
+                                        @if (!string.IsNullOrWhiteSpace(attempt.VerificationNotes))
+                                        {
+                                            <div class="text-muted mt-1">@attempt.VerifiedBy: @attempt.VerificationNotes</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <div class="tech-card">
+            <div class="tech-card-header">
+                <i class="bi bi-pencil-square me-2"></i>New result
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Obtain a fresh sample and follow the collection procedure before entering a repeat result,
+                    so the issue that caused the rejection is not repeated.
+                </div>
+
+                <form method="post" asp-action="SubmitRecapture" asp-controller="LabTechnician">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="TestResultId" />
+                    <input type="hidden" asp-for="TestRequestId" />
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">
+                            New result value <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control form-control-lg"
+                               asp-for="NewResultData" id="newResultData"
+                               inputmode="decimal" data-numeric-result
+                               placeholder="e.g., 7.2" required
+                               data-min="@Model.MinNormalDisplay" data-max="@Model.MaxNormalDisplay" />
+                        <div id="rangeAlert" class="alert alert-danger mt-2 d-none">
+                            <strong>Out of range</strong> — this value falls outside @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement.
+                        </div>
+                        <div class="form-text">
+                            Normal range: @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement.
+                            Previous attempt read <code>@Model.PreviousResultData</code>.
+                        </div>
+                        <span asp-validation-for="NewResultData" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Technician notes</label>
+                        <textarea class="form-control" rows="3" asp-for="NewTechnicianNotes"
+                                  placeholder="New sample obtained, collection technique, sample condition..."></textarea>
+                        <div class="form-text">Note what changed since the rejected attempt.</div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn tech-btn-primary"
+                                data-tech-confirm
+                                data-confirm-title="Submit the re-captured result?"
+                                data-confirm-body="This replaces the rejected value for @Model.TestName on @Model.RequestNumber and sends it back for verification."
+                                data-confirm-consequence="The earlier attempt stays on record in the capture history and remains visible to the verifier."
+                                data-confirm-action="Yes, submit re-capture"
+                                data-confirm-variant="tech-btn-primary">
+                            <i class="bi bi-check-circle me-1"></i>Submit re-captured result
+                        </button>
+                        <a href="~/LabTechnician/RejectedForRecapture" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        (function () {
+            const input = document.getElementById('newResultData');
+            const alertBox = document.getElementById('rangeAlert');
+            if (!input) return;
+            const min = parseFloat(input.dataset.min);
+            const max = parseFloat(input.dataset.max);
+            function check() {
+                const val = parseFloat((input.value || '').replace(',', '.').replace(/[^\d.]/g, ''));
+                const bad = !isNaN(val) && (val < min || val > max);
+                alertBox.classList.toggle('d-none', !bad);
+                input.classList.toggle('border-danger', bad);
+            }
+            input.addEventListener('input', check);
+            check();
+        })();
+    </script>
+}
+

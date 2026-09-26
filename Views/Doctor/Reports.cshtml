@@ -1,0 +1,94 @@
+@model List<DocRequest>
+@{
+    ViewData["Title"] = "Reports";
+    ViewData["ActiveNav"] = "reports";
+    ViewData["Crumb"] = "Reports";
+    Layout = "_DoctorLayout";
+
+    var from = (DateTime)ViewBag.From;
+    var to = (DateTime)ViewBag.To;
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Reports</span>
+        <h1 class="doctor-title">Reports</h1>
+        <p class="doctor-sub">
+            Every test request you submitted in a date range, broken down by test category.
+            Update the preview, then download a real PDF or open the printable layout.
+        </p>
+    </div>
+</div>
+
+<section class="panel-card">
+    <h3>Choose a period</h3>
+
+    <div class="filter-bar">
+        <span class="filter-bar-label">Quick range:</span>
+        <button type="button" class="filter-btn" data-range="7">Last 7 days</button>
+        <button type="button" class="filter-btn is-active" data-range="30">Last 30 days</button>
+        <button type="button" class="filter-btn" data-range="90">Last 90 days</button>
+        <button type="button" class="filter-btn" data-range="365">Last 12 months</button>
+    </div>
+
+    <div class="form-row cols-3">
+        <div class="form-group">
+            <label for="reportFrom">From</label>
+            <input type="date" id="reportFrom" value="@from.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="form-group">
+            <label for="reportTo">To</label>
+            <input type="date" id="reportTo" value="@to.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="form-group" style="display:flex;align-items:flex-end">
+            <button type="button" class="btn btn-block" id="reportApply">Update preview</button>
+        </div>
+    </div>
+</section>
+
+<div id="reportPreview">
+    <partial name="_ReportPreview" model="Model" />
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var url = "@Url.Action("ReportPreview")";
+            var from = document.getElementById("reportFrom");
+            var to = document.getElementById("reportTo");
+
+            function fmt(d) {
+                return d.getFullYear() + "-" +
+                    String(d.getMonth() + 1).padStart(2, "0") + "-" +
+                    String(d.getDate()).padStart(2, "0");
+            }
+
+            function refresh() {
+                if (from.value > to.value) {
+                    DC.toast("The start date has to come before the end date.", "error");
+                    return;
+                }
+                DC.load(url + "?from=" + from.value + "&to=" + to.value, "#reportPreview");
+            }
+
+            document.querySelectorAll("[data-range]").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    document.querySelectorAll("[data-range]").forEach(function (b) { b.classList.remove("is-active"); });
+                    btn.classList.add("is-active");
+
+                    var today = new Date();
+                    var start = new Date();
+                    start.setDate(today.getDate() - (+btn.dataset.range));
+                    from.value = fmt(start);
+                    to.value = fmt(today);
+                    refresh();
+                });
+            });
+
+            document.getElementById("reportApply").addEventListener("click", function () {
+                document.querySelectorAll("[data-range]").forEach(function (b) { b.classList.remove("is-active"); });
+                refresh();
+            });
+        })();
+    </script>
+}

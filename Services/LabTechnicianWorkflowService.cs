@@ -1,0 +1,1244 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using NMB_HlabSystem_Backend_.Data;
+using NMB_HlabSystem_Backend_.DTOs;
+using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Models.LabWorkflow;
+
+namespace NMB_HlabSystem_Backend_.Services;
+
+/// <summary>
+/// EF-backed lab technician workflow. Maps <see cref="LabRequestItem"/> rows onto
+/// <see cref="StubTestRequest"/> / <see cref="StubTestResult"/> so existing views can stay on Stub* shapes.
+/// Request-level status lives only on <see cref="LabTestRequest.RequestStatusId"/>.
+/// </summary>
+public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
+{
+    private readonly ApplicationDbContext _db;
+
+    public LabTechnicianWorkflowService(ApplicationDbContext db) => _db = db;
+
+    // ── Technician resolution ────────────────────────────────
+
+    public LabTechnicianProfile? GetTechnician(string? userId = null)
+    {
+        if (!int.TryParse(userId, out var id)) return null;
+        return _db.LabTechnicianProfiles
+            .Include(t => t.User)
+            .Include(t => t.TestType)
+            .FirstOrDefault(t => t.UserId == id);
+    }
+
+    public List<int> AssignedTestTypeIds(string? userExternalKey = null)
+    {
+        if (!int.TryParse(userExternalKey, out var id)) return new List<int>();
+
+        var fromNav = _db.TestTypes
+            .Where(t => t.IsActive && t.Technicians.Any(tech => tech.UserId == id))
+            .Select(t => t.Id)
+            .Distinct()
+            .ToList();
+
+        if (fromNav.Count > 0) return fromNav;
+
+        var profile = GetTechnician(userExternalKey);
+        if (profile?.TestTypeId is int tt) return new List<int> { tt };
+
+        return new List<int>();
+    }
+
+    public bool IsQualifiedFor(string? userExternalKey, int testTypeId) =>
+        AssignedTestTypeIds(userExternalKey).Contains(testTypeId);
+
+    // ── Work-line queries ────────────────────────────────────
+
+    public List<StubTestRequest> RequestsForTechnician(string? userExternalKey = null)
+    {
+        var assigned = AssignedTestTypeIds(userExternalKey);
+        return LoadItems(q => q.Where(i => assigned.Contains(i.TestTypeId)))
+            .Select(MapToStub)
+            .Select(Hydrate)
+            .ToList();
+    }
+
+    public List<StubTestRequest> AllRequests() =>
+        LoadItems()
+            .Select(MapToStub)
+            .Select(Hydrate)
+            .ToList();
+
+    public List<StubTestRequest> LinesForRequest(string requestNumber)
+    {
+        if (string.IsNullOrWhiteSpace(requestNumber)) return new List<StubTestRequest>();
+
+        return LoadItems(q => q.Where(i => i.TestRequest.RequestNumber == requestNumber))
+            .Select(MapToStub)
+            .Select(Hydrate)
+            .ToList();
+    }
+
+    public StubTestRequest? GetWorkLine(int requestItemId)
+    {
+        var item = LoadItems(q => q.Where(i => i.RequestItemId == requestItemId)).FirstOrDefault();
+        return item == null ? null : Hydrate(MapToStub(item));
+    }
+
+    public StubTestRequest Hydrate(StubTestRequest line)
+    {
+        line.TestType ??= TestTypeById(line.TestTypeId);
+        line.RequestStatus ??= RequestStatusById(line.RequestStatusLookupId);
+        line.TestProgressStatus ??= ProgressStatusById(line.TestProgressStatusLookupId);
+
+        if (line.TestResults.Count == 0)
+        {
+            line.TestResults = _db.LabTestResults
+                .AsNoTracking()
+                .Include(r => r.ResultStatus)
+                .Where(r => r.RequestItemId == line.TestRequestId)
+                .AsEnumerable()
+                .Select(r => MapResult(r, line))
+                .ToList();
+        }
+        else
+        {
+            foreach (var tr in line.TestResults)
+            {
+                tr.ResultStatus ??= ResultStatusById(tr.ResultStatusLookupId);
+                tr.TestRequest = line;
+            }
+        }
+
+        return line;
+    }
+
+    public List<StubTestResult> ResultsForTechnician(string? userExternalKey = null)
+    {
+        var assigned = AssignedTestTypeIds(userExternalKey);
+        return LoadItems(q => q.Where(i => assigned.Contains(i.TestTypeId)))
+            .SelectMany(i =>
+            {
+                var line = Hydrate(MapToStub(i));
+                return line.TestResults;
+            })
+            .ToList();
+    }
+
+    public StubTestResult? GetResult(int testResultId)
+    {
+        var entity = _db.LabTestResults
+            .AsNoTracking()
+            .Include(r => r.ResultStatus)
+            .Include(r => r.RequestItem)
+            .FirstOrDefault(r => r.TestResultId == testResultId);
+
+        if (entity == null) return null;
+
+        var line = GetWorkLine(entity.RequestItemId);
+        var mapped = MapResult(entity, line);
+        if (line != null && mapped.TestTypeId == 0)
+            mapped.TestTypeId = line.TestTypeId;
+        return mapped;
+    }
+
+    // ── SyncRequestStatus (header only) ──────────────────────
+
+    public void SyncRequestStatus(string requestNumber)
+    {
+        var request = _db.LabTestRequests
+            .Include(r => r.RequestItems)
+            .Include(r => r.Samples)
+            .FirstOrDefault(r => r.RequestNumber == requestNumber);
+
+        if (request == null) return;
+
+        if (StatusMapper.IsTerminalRequestStatus(request.RequestStatusId))
+            return;
+
+        var items = request.RequestItems.ToList();
+        if (items.Count == 0) return;
+
+        var anySampleReceived = request.Samples.Any(s => s.ReceivedAt.HasValue)
+            || items.Any(i =>
+            {
+                if (i.SampleId == null) return false;
+                var sample = request.Samples.FirstOrDefault(s => s.SampleId == i.SampleId)
+                             ?? _db.LabSamples.Local.FirstOrDefault(s => s.SampleId == i.SampleId)
+                             ?? _db.LabSamples.Find(i.SampleId);
+                return sample?.ReceivedAt.HasValue == true;
+            });
+
+        if (!anySampleReceived)
+        {
+            var sampleIds = items.Where(i => i.SampleId.HasValue).Select(i => i.SampleId!.Value).Distinct().ToList();
+            if (sampleIds.Count > 0)
+                anySampleReceived = _db.LabSamples.Any(s => sampleIds.Contains(s.SampleId) && s.ReceivedAt != null);
+        }
+
+        string status;
+        if (!anySampleReceived)
+            status = StatusNames.Pending;
+        else if (items.TrueForAll(i => StatusMapper.IsCapturedProgress(i.ProgressStatusId)))
+            status = StatusNames.Completed;
+        else if (items.Exists(i => StatusMapper.IsCapturedProgress(i.ProgressStatusId)))
+            status = StatusNames.InProgress;
+        else if (items.Exists(i => StatusMapper.IsStartedProgress(i.ProgressStatusId)))
+            status = StatusNames.Selected;
+        else
+            status = StatusNames.SamplesReceived;
+
+        request.RequestStatusId = StatusMapper.RequestStatusId(status);
+        request.UpdatedAt = DateTime.UtcNow;
+        _db.SaveChanges();
+    }
+
+    // ── Sample receive / barcode ─────────────────────────────
+
+    public SelectTestResultDto ConfirmReceiveSamples(ConfirmReceiveDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.RequestNumber))
+            return SelectTestResultDto.Fail("Request number is required.");
+
+        var request = _db.LabTestRequests
+            .Include(r => r.RequestItems)
+            .ThenInclude(i => i.Sample)
+            .Include(r => r.Samples)
+            .FirstOrDefault(r => r.RequestNumber == dto.RequestNumber);
+
+        if (request == null)
+            return SelectTestResultDto.Fail("Request not found.");
+
+        var idGroups = dto.IdGroups ?? Array.Empty<string>();
+        var barcodes = dto.Barcodes ?? Array.Empty<string>();
+
+        if (idGroups.Length == 0)
+            return SelectTestResultDto.Fail("No sample containers were submitted. Open the request and confirm again.");
+
+        var received = 0;
+        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? "Lab Technician" : dto.TechnicianName;
+
+        for (var i = 0; i < idGroups.Length; i++)
+        {
+            var barcode = i < barcodes.Length ? barcodes[i]?.Trim() : null;
+
+            foreach (var idText in (idGroups[i] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!int.TryParse(idText, out var itemId)) continue;
+
+                var item = request.RequestItems.FirstOrDefault(x => x.RequestItemId == itemId);
+                if (item == null) continue;
+
+                var sample = item.Sample
+                             ?? request.Samples.FirstOrDefault(s => s.SampleId == item.SampleId)
+                             ?? EnsureSampleForItem(request, item);
+
+                if (!string.IsNullOrWhiteSpace(barcode))
+                    sample.Barcode = barcode;
+
+                if (!sample.ReceivedAt.HasValue)
+                {
+                    sample.ReceivedAt = DateTime.Now;
+                    sample.ReceivedBy = techName;
+                    item.ProgressStatusId = StatusMapper.ProgressSubmitted;
+                    received++;
+                }
+            }
+        }
+
+        SyncRequestStatus(dto.RequestNumber);
+
+        return SelectTestResultDto.Ok(
+            received > 0
+                ? $"{received} sample(s) booked in for {dto.RequestNumber} by {techName} at {DateTime.Now:dd MMM HH:mm}. They now appear in the Waiting Selection queue."
+                : $"Barcodes updated for {dto.RequestNumber}.",
+            $"#{dto.RequestNumber}");
+    }
+
+    public SelectTestResultDto UpdateBarcode(int requestItemId, string barcode)
+    {
+        if (string.IsNullOrWhiteSpace(barcode))
+            return SelectTestResultDto.Fail("Barcode cannot be blank.");
+
+        var item = _db.LabRequestItems
+            .Include(i => i.Sample)
+            .Include(i => i.TestRequest)
+            .ThenInclude(r => r.Samples)
+            .FirstOrDefault(i => i.RequestItemId == requestItemId);
+
+        if (item == null)
+            return SelectTestResultDto.Fail("Test line not found.");
+
+        var sample = item.Sample ?? EnsureSampleForItem(item.TestRequest, item);
+        sample.Barcode = barcode.Trim();
+        _db.SaveChanges();
+
+        return SelectTestResultDto.Ok($"Barcode updated to {sample.Barcode}.");
+    }
+
+    // ── Select / capture / verify / recapture ─────────────────
+
+    public SelectTestResultDto SelectTest(int requestItemId, string? techExternalKey = null)
+    {
+        var tech = GetTechnician(techExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var item = _db.LabRequestItems
+            .Include(i => i.TestType)
+            .ThenInclude(t => t.SampleType)
+            .Include(i => i.Sample)
+            .Include(i => i.AssignedLabTechnician)
+            .ThenInclude(t => t!.User)
+            .Include(i => i.TestRequest)
+            .FirstOrDefault(i => i.RequestItemId == requestItemId);
+
+        if (item == null)
+            return SelectTestResultDto.Fail("Test line not found.");
+
+        var userId = tech.UserId.ToString();
+        if (!IsQualifiedFor(userId, item.TestTypeId))
+            return SelectTestResultDto.Fail("You are not assigned to this test type, so you cannot take it on.");
+
+        if (item.AssignedLabTechnicianUserId.HasValue || item.SelectedAt.HasValue)
+        {
+            var own = item.AssignedLabTechnicianUserId == tech.UserId;
+            return SelectTestResultDto.Fail(own
+                ? "This test is already on your workload."
+                : "This test has already been taken on by another technician.");
+        }
+
+        var shortStock = ShortStockedConsumables(item.TestTypeId);
+        if (shortStock.Count > 0)
+        {
+            var names = string.Join(", ", shortStock.ConvertAll(s => s.Consumable?.ConsumableName ?? "consumable"));
+            return SelectTestResultDto.Fail($"Cannot select this test - out of stock: {names}. Contact the lab manager to reorder.");
+        }
+
+        if (item.Sample?.ReceivedAt == null)
+            return SelectTestResultDto.Fail("The sample for this test has not been booked in yet. Receive it first.");
+
+        item.AssignedLabTechnicianUserId = tech.UserId;
+        item.ProgressStatusId = StatusMapper.ProgressInProgress;
+        item.SelectedAt = DateTime.Now;
+
+        DeductConsumables(item.TestTypeId);
+        SyncRequestStatus(item.TestRequest.RequestNumber);
+
+        var testName = item.TestType?.TestName ?? "Test";
+        return SelectTestResultDto.Ok(
+            $"{testName} ({item.TestRequest.RequestNumber}) added to your workload. Started at {item.SelectedAt:HH:mm}, consumables deducted.",
+            $"#{item.TestRequest.RequestNumber}");
+    }
+
+    public SelectTestResultDto CaptureResult(CaptureResultDto dto)
+    {
+        if (!TryNormalizeNumericResult(dto.ResultData, out var normalized))
+            return SelectTestResultDto.Fail("Result value must be numeric (for example 6.8 or 12,5).");
+
+        var tech = GetTechnician(dto.TechnicianExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var item = _db.LabRequestItems
+            .Include(i => i.TestType)
+            .ThenInclude(t => t.SampleType)
+            .Include(i => i.Sample)
+            .Include(i => i.TestResults)
+            .Include(i => i.AssignedLabTechnician)
+            .ThenInclude(t => t!.User)
+            .Include(i => i.TestRequest)
+            .ThenInclude(r => r.PatientUser)
+            .FirstOrDefault(i => i.RequestItemId == dto.RequestItemId);
+
+        if (item == null)
+            return SelectTestResultDto.Fail("Test line not found.");
+
+        if (item.AssignedLabTechnicianUserId != tech.UserId)
+            return SelectTestResultDto.Fail("This test is not on your workload. Select it first.");
+
+        if (item.ProgressStatusId is not (StatusMapper.ProgressInProgress or StatusMapper.ProgressToBeReviewed))
+            return SelectTestResultDto.Fail("Results can only be captured while the test is in progress or awaiting re-capture.");
+
+        if (item.Sample?.ReceivedAt == null)
+            return SelectTestResultDto.Fail("The sample for this test has not been booked in yet.");
+
+        var openStatuses = new[] { StatusMapper.ResultCaptured, StatusMapper.ResultVerified };
+        if (item.TestResults.Any(r => openStatuses.Contains(r.ResultStatusId)))
+            return SelectTestResultDto.Fail("A result is already on file for this test. Use re-capture only after a peer rejection.");
+
+        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? TechDisplayName(tech) : dto.TechnicianName;
+        var patientUser = item.TestRequest.PatientUser;
+        var patientUserId = item.TestRequest.PatientUserId;
+        var medical = GetPatientMedicalSnapshots(patientUserId);
+        var attempt = item.TestResults.Count == 0 ? 1 : item.TestResults.Max(r => r.AttemptNumber) + 1;
+
+        var result = new LabTestResult
+        {
+            RequestItemId = item.RequestItemId,
+            ResultData = normalized,
+            Notes = dto.Notes ?? "",
+            CapturedBy = techName,
+            CapturedAt = DateTime.Now,
+            ResultStatusId = StatusMapper.ResultCaptured,
+            AttemptNumber = attempt,
+            ContextClinicalNotes = item.TestRequest.ClinicalNotes,
+            ContextConditions = medical.conditions,
+            ContextAllergies = medical.allergies,
+            ContextMedications = medical.medications,
+            ContextPatientSummary = PatientSummary(patientUser),
+            ContextSampleBarcode = item.Sample?.Barcode,
+            ContextSampleType = item.Sample?.SampleTypeName ?? item.TestType?.SampleType?.Name
+        };
+
+        _db.LabTestResults.Add(result);
+
+        item.ProgressStatusId = StatusMapper.ProgressCompleted;
+        item.CompletedAt = result.CapturedAt;
+        item.ResultValue = normalized;
+        item.TechnicianNotes = dto.Notes;
+        item.PerformedBy = techName;
+        ApplyFlag(item);
+
+        SyncRequestStatus(item.TestRequest.RequestNumber);
+        _db.Entry(item.TestRequest).Reload();
+        var closed = item.TestRequest.RequestStatusId == StatusMapper.RequestCompleted;
+
+        return SelectTestResultDto.Ok(
+            closed
+                ? $"Results captured at {item.CompletedAt:HH:mm}. That was the last outstanding test, so {item.TestRequest.RequestNumber} is now Completed and awaiting verification."
+                : $"Results captured at {item.CompletedAt:HH:mm}. Awaiting peer verification.",
+            $"#{item.TestRequest.RequestNumber}");
+    }
+
+    public SelectTestResultDto ApproveResult(VerifyResultDto dto)
+    {
+        var tech = GetTechnician(dto.TechnicianExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var result = _db.LabTestResults
+            .Include(r => r.RequestItem)
+            .ThenInclude(i => i.TestRequest)
+            .Include(r => r.RequestItem)
+            .ThenInclude(i => i.TestType)
+            .ThenInclude(t => t!.Category)
+            .FirstOrDefault(r => r.TestResultId == dto.TestResultId);
+
+        if (result == null)
+            return SelectTestResultDto.Fail("Result not found.");
+
+        if (result.ResultStatusId != StatusMapper.ResultCaptured)
+            return SelectTestResultDto.Fail("Only captured results awaiting verification can be approved.");
+
+        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? TechDisplayName(tech) : dto.TechnicianName;
+        if (string.Equals(result.CapturedBy, techName, StringComparison.OrdinalIgnoreCase))
+            return SelectTestResultDto.Fail("You cannot verify your own results. A different technician must approve.");
+
+        if (!IsQualifiedFor(tech.UserId.ToString(), result.RequestItem.TestTypeId))
+            return SelectTestResultDto.Fail("You are not assigned to this test type, so you cannot verify its results.");
+
+        result.ResultStatusId = StatusMapper.ResultVerified;
+        result.VerifiedBy = techName;
+        result.VerifiedAt = DateTime.Now;
+
+        var item = result.RequestItem;
+        item.ProgressStatusId = StatusMapper.ProgressVerified;
+        item.VerifiedBy = techName;
+        item.VerifiedAt = result.VerifiedAt;
+        item.ResultValue = result.ResultData;
+        ApplyFlag(item);
+
+        SyncRequestStatus(item.TestRequest.RequestNumber);
+
+        var patientUserId = item.TestRequest.PatientUserId;
+        var testName = item.TestType?.TestName ?? "Lab test";
+        var category = item.TestType?.Category?.CategoryName ?? "General";
+        var published = _db.PatientTestResults.FirstOrDefault(p =>
+            p.PatientUserId == patientUserId
+            && p.Name == testName
+            && p.ResultDateUtc.Date == DateTime.UtcNow.Date);
+
+        if (published == null)
+        {
+            _db.PatientTestResults.Add(new PatientTestResult
+            {
+                PatientUserId = patientUserId,
+                Name = testName,
+                Category = category,
+                ResultDateUtc = DateTime.UtcNow,
+                IsPublished = true
+            });
+        }
+        else
+        {
+            published.IsPublished = true;
+            published.Category = category;
+            published.ResultDateUtc = DateTime.UtcNow;
+        }
+
+        _db.SaveChanges();
+
+        if (AllTestsVerified(item.TestRequest.RequestNumber))
+        {
+            return SelectTestResultDto.Ok(
+                $"Result verified. All tests on {item.TestRequest.RequestNumber} are now verified.",
+                $"#{item.TestRequest.RequestNumber}");
+        }
+
+        return SelectTestResultDto.Ok("Result verified successfully.", $"#VR-{dto.TestResultId}");
+    }
+
+    public SelectTestResultDto RejectResult(VerifyResultDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.ValidationNotes))
+            return SelectTestResultDto.Fail("Rejection notes are required.");
+
+        var tech = GetTechnician(dto.TechnicianExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var result = _db.LabTestResults
+            .Include(r => r.RequestItem)
+            .ThenInclude(i => i.TestRequest)
+            .FirstOrDefault(r => r.TestResultId == dto.TestResultId);
+
+        if (result == null)
+            return SelectTestResultDto.Fail("Result not found.");
+
+        if (result.ResultStatusId != StatusMapper.ResultCaptured)
+            return SelectTestResultDto.Fail("Only captured results awaiting verification can be rejected.");
+
+        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? TechDisplayName(tech) : dto.TechnicianName;
+        if (string.Equals(result.CapturedBy, techName, StringComparison.OrdinalIgnoreCase))
+            return SelectTestResultDto.Fail("You cannot reject your own results.");
+
+        if (!IsQualifiedFor(tech.UserId.ToString(), result.RequestItem.TestTypeId))
+            return SelectTestResultDto.Fail("You are not assigned to this test type, so you cannot review its results.");
+
+        _db.LabRejectionLogs.Add(new LabRejectionLog
+        {
+            TestResultId = result.TestResultId,
+            RejectedBy = techName,
+            RejectionNotes = dto.ValidationNotes.Trim(),
+            PreviousResultData = result.ResultData,
+            PreviousTechnicianNotes = result.Notes,
+            RejectedAt = DateTime.Now
+        });
+
+        result.ResultStatusId = StatusMapper.ResultToBeReviewed;
+        result.VerificationNotes = dto.ValidationNotes.Trim();
+        result.VerifiedBy = techName;
+        result.VerifiedAt = DateTime.Now;
+
+        var item = result.RequestItem;
+        item.ProgressStatusId = StatusMapper.ProgressToBeReviewed;
+        item.CompletedAt = null;
+        item.VerifiedBy = null;
+        item.VerifiedAt = null;
+
+        SyncRequestStatus(item.TestRequest.RequestNumber);
+
+        return SelectTestResultDto.Ok(
+            $"{result.CapturedBy}'s result was sent back for re-capture.",
+            $"#RJ-{dto.TestResultId}");
+    }
+
+    public SelectTestResultDto SubmitRecapture(RecaptureDto dto)
+    {
+        if (!TryNormalizeNumericResult(dto.NewResultData, out var normalized))
+            return SelectTestResultDto.Fail("Result value must be numeric (for example 6.8 or 12,5).");
+
+        var tech = GetTechnician(dto.TechnicianExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var result = _db.LabTestResults
+            .Include(r => r.RequestItem)
+            .ThenInclude(i => i.TestRequest)
+            .Include(r => r.RequestItem)
+            .ThenInclude(i => i.TestType)
+            .FirstOrDefault(r => r.TestResultId == dto.TestResultId);
+
+        if (result == null)
+            return SelectTestResultDto.Fail("Result not found.");
+
+        if (result.ResultStatusId != StatusMapper.ResultToBeReviewed)
+            return SelectTestResultDto.Fail("Only rejected results can be re-captured.");
+
+        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? TechDisplayName(tech) : dto.TechnicianName;
+
+        _db.LabRejectionLogs.Add(new LabRejectionLog
+        {
+            TestResultId = result.TestResultId,
+            RejectedBy = result.VerifiedBy ?? "Verifier",
+            RejectionNotes = result.VerificationNotes ?? "",
+            PreviousResultData = result.ResultData,
+            PreviousTechnicianNotes = result.Notes,
+            RejectedAt = result.VerifiedAt ?? DateTime.Now
+        });
+
+        result.ResultData = normalized;
+        result.Notes = dto.NewNotes ?? "";
+        result.CapturedBy = techName;
+        result.CapturedAt = DateTime.Now;
+        result.AttemptNumber++;
+        result.VerifiedBy = null;
+        result.VerifiedAt = null;
+        result.VerificationNotes = null;
+        result.ResultStatusId = StatusMapper.ResultCaptured;
+
+        var item = result.RequestItem;
+        item.ProgressStatusId = StatusMapper.ProgressCompleted;
+        item.CompletedAt = result.CapturedAt;
+        item.ResultValue = normalized;
+        item.TechnicianNotes = dto.NewNotes;
+        item.PerformedBy = techName;
+        ApplyFlag(item);
+
+        SyncRequestStatus(item.TestRequest.RequestNumber);
+
+        return SelectTestResultDto.Ok(
+            "Result recaptured and marked Complete. Awaiting peer verification.",
+            $"#{item.TestRequest.RequestNumber}");
+    }
+
+    // ── Consumables ──────────────────────────────────────────
+
+    public List<StubTestConsumableRequirement> ConsumablesForTestType(int testTypeId)
+    {
+        var tt = _db.TestTypes.AsNoTracking()
+            .Include(t => t.Consumables)
+            .Include(t => t.Category)
+            .Include(t => t.SampleType)
+            .FirstOrDefault(t => t.Id == testTypeId);
+
+        if (tt == null) return new List<StubTestConsumableRequirement>();
+
+        var stubTt = MapTestType(tt);
+        return tt.Consumables.Select(c => new StubTestConsumableRequirement
+        {
+            RequirementId = c.Id,
+            TestTypeId = testTypeId,
+            ConsumableId = c.Id,
+            QuantityRequired = 1,
+            TestType = stubTt,
+            Consumable = new StubConsumable
+            {
+                ConsumableId = c.Id,
+                ConsumableName = c.ConsumableName,
+                Unit = "units",
+                QuantityInStock = c.QuantityOnHand,
+                MinimumThreshold = c.ReorderLevel
+            }
+        }).ToList();
+    }
+
+    public bool HasSufficientConsumables(int testTypeId) =>
+        ShortStockedConsumables(testTypeId).Count == 0;
+
+    public List<StubTestConsumableRequirement> ShortStockedConsumables(int testTypeId) =>
+        ConsumablesForTestType(testTypeId)
+            .FindAll(r => (r.Consumable?.QuantityInStock ?? 0) < r.QuantityRequired);
+
+    public void DeductConsumables(int testTypeId)
+    {
+        var tt = _db.TestTypes
+            .Include(t => t.Consumables)
+            .FirstOrDefault(t => t.Id == testTypeId);
+
+        if (tt == null) return;
+
+        foreach (var consumable in tt.Consumables)
+            consumable.QuantityOnHand = Math.Max(0, consumable.QuantityOnHand - 1);
+
+        _db.SaveChanges();
+    }
+
+    public List<StubConsumable> ConsumablesForTechnician(string? userExternalKey = null)
+    {
+        var assigned = AssignedTestTypeIds(userExternalKey);
+        if (assigned.Count == 0) return new List<StubConsumable>();
+
+        var consumableIds = _db.TestTypes
+            .AsNoTracking()
+            .Where(t => assigned.Contains(t.Id))
+            .SelectMany(t => t.Consumables.Select(c => c.Id))
+            .Distinct()
+            .ToList();
+
+        return _db.Consumables
+            .AsNoTracking()
+            .Where(c => consumableIds.Contains(c.Id))
+            .AsEnumerable()
+            .Select(c => new StubConsumable
+            {
+                ConsumableId = c.Id,
+                ConsumableName = c.ConsumableName,
+                Unit = "units",
+                QuantityInStock = c.QuantityOnHand,
+                MinimumThreshold = c.ReorderLevel
+            })
+            .ToList();
+    }
+
+    public List<ConsumableStockDto> ConsumableStock(string? userExternalKey = null) =>
+        ConsumablesForTechnician(userExternalKey)
+            .ConvertAll(c => new ConsumableStockDto
+            {
+                ConsumableId = c.ConsumableId,
+                ConsumableName = c.ConsumableName,
+                Unit = c.Unit,
+                QuantityInStock = c.QuantityInStock,
+                MinimumThreshold = c.MinimumThreshold
+            });
+
+    // ── Notifications ────────────────────────────────────────
+
+    public void GenerateNotificationsForTechnician(string? userExternalKey = null)
+    {
+        var tech = GetTechnician(userExternalKey);
+        if (tech == null) return;
+
+        var userId = tech.UserId.ToString();
+        var all = RequestsForTechnician(userId);
+        var completedId = StatusMapper.RequestCompleted;
+
+        var stale = _db.LabTechnicianNotifications
+            .Where(n => n.LabTechnicianUserId == tech.UserId && n.NotificationType != "Rejection")
+            .ToList();
+        _db.LabTechnicianNotifications.RemoveRange(stale);
+
+        foreach (var req in all.Where(r =>
+                     (r.Urgency == "STAT" || r.Urgency == "Urgent") && r.RequestStatusLookupId != completedId))
+        {
+            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
+            {
+                LabTechnicianUserId = tech.UserId,
+                Title = $"{req.Urgency} Request: {req.RequestNumber}",
+                Message = $"{req.PatientName} - {req.TestType?.TestName ?? "Test"}",
+                NotificationType = "Urgent",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedRequestItemId = req.TestRequestId
+            });
+        }
+
+        foreach (var req in all.Where(r =>
+                     r.DueDate.HasValue
+                     && r.DueDate.Value <= DateTime.Now.AddDays(2)
+                     && r.DueDate.Value > DateTime.Now
+                     && r.RequestStatusLookupId != completedId))
+        {
+            var hoursRemaining = (req.DueDate!.Value - DateTime.Now).TotalHours;
+            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
+            {
+                LabTechnicianUserId = tech.UserId,
+                Title = "Test Approaching TAT Limit",
+                Message = $"{req.RequestNumber} due in {(int)hoursRemaining} hours.",
+                NotificationType = "TAT",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedRequestItemId = req.TestRequestId
+            });
+        }
+
+        foreach (var req in all.Where(r =>
+                     r.DueDate.HasValue
+                     && r.DueDate.Value < DateTime.Now
+                     && r.RequestStatusLookupId != completedId))
+        {
+            var hoursOverdue = (DateTime.Now - req.DueDate!.Value).TotalHours;
+            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
+            {
+                LabTechnicianUserId = tech.UserId,
+                Title = "Overdue Test",
+                Message = $"{req.RequestNumber} is now {(int)hoursOverdue} hours overdue.",
+                NotificationType = "Overdue",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedRequestItemId = req.TestRequestId
+            });
+        }
+
+        _db.SaveChanges();
+    }
+
+    public List<StubNotification> UnreadNotificationsForTechnician(string? userExternalKey = null) =>
+        ListStubNotifications(userExternalKey, unreadOnly: true);
+
+    public List<StubNotification> AllNotificationsForTechnician(string? userExternalKey = null) =>
+        ListStubNotifications(userExternalKey, unreadOnly: false);
+
+    public List<NotificationDto> ListNotifications(string? userExternalKey = null, bool unreadOnly = false)
+    {
+        var tech = GetTechnician(userExternalKey);
+        if (tech == null) return new List<NotificationDto>();
+
+        var q = _db.LabTechnicianNotifications.AsNoTracking()
+            .Where(n => n.LabTechnicianUserId == tech.UserId);
+
+        if (unreadOnly) q = q.Where(n => !n.IsRead);
+
+        return q.OrderByDescending(n => n.CreatedAt)
+            .AsEnumerable()
+            .Select(n => new NotificationDto
+            {
+                NotificationId = n.NotificationId,
+                TechnicianUserId = tech.UserId.ToString(),
+                Title = n.Title,
+                Message = n.Message,
+                NotificationType = n.NotificationType,
+                CreatedAt = n.CreatedAt,
+                IsRead = n.IsRead,
+                RelatedRequestItemId = n.RelatedRequestItemId,
+                RelatedTestResultId = n.RelatedTestResultId
+            })
+            .ToList();
+    }
+
+    public void MarkNotificationAsRead(int notificationId)
+    {
+        var n = _db.LabTechnicianNotifications.Find(notificationId);
+        if (n == null) return;
+        n.IsRead = true;
+        _db.SaveChanges();
+    }
+
+    // ── Delivery / rejections / dashboard ────────────────────
+
+    public bool AllTestsVerified(string requestNumber)
+    {
+        var items = _db.LabRequestItems
+            .AsNoTracking()
+            .Where(i => i.TestRequest.RequestNumber == requestNumber)
+            .ToList();
+
+        return items.Count > 0 && items.TrueForAll(i => i.ProgressStatusId == StatusMapper.ProgressVerified);
+    }
+
+    public StubResultDelivery RecordDelivery(DeliveryDto delivery)
+    {
+        var request = _db.LabTestRequests.FirstOrDefault(r => r.RequestNumber == delivery.RequestNumber);
+        if (request == null)
+            throw new InvalidOperationException($"Request {delivery.RequestNumber} not found.");
+
+        var existing = _db.LabResultDeliveries.Where(d => d.RequestNumber == delivery.RequestNumber).ToList();
+        _db.LabResultDeliveries.RemoveRange(existing);
+
+        var entity = new LabResultDelivery
+        {
+            TestRequestId = request.TestRequestId,
+            RequestNumber = delivery.RequestNumber,
+            PatientName = delivery.PatientName,
+            Recipient = delivery.Recipient,
+            Subject = delivery.Subject,
+            Body = delivery.Body,
+            AttachmentName = delivery.AttachmentName,
+            Attachment = delivery.Attachment,
+            SentAt = delivery.SentAt == default ? DateTime.Now : delivery.SentAt,
+            SentBy = delivery.SentBy,
+            TestCount = delivery.TestCount
+        };
+
+        _db.LabResultDeliveries.Add(entity);
+        _db.SaveChanges();
+
+        return MapDelivery(entity);
+    }
+
+    public List<StubResultDelivery> GetDeliveries() =>
+        _db.LabResultDeliveries
+            .AsNoTracking()
+            .OrderByDescending(d => d.SentAt)
+            .AsEnumerable()
+            .Select(MapDelivery)
+            .ToList();
+
+    public StubResultDelivery? DeliveryFor(string requestNumber) =>
+        _db.LabResultDeliveries
+            .AsNoTracking()
+            .Where(d => d.RequestNumber == requestNumber)
+            .OrderByDescending(d => d.SentAt)
+            .AsEnumerable()
+            .Select(MapDelivery)
+            .FirstOrDefault();
+
+    public List<StubRejectionLog> GetRejectionLogs(int? testResultId = null)
+    {
+        var q = _db.LabRejectionLogs.AsNoTracking().AsQueryable();
+        if (testResultId.HasValue)
+            q = q.Where(l => l.TestResultId == testResultId.Value);
+
+        return q.OrderByDescending(l => l.RejectedAt)
+            .AsEnumerable()
+            .Select(l => new StubRejectionLog
+            {
+                RejectionLogId = l.RejectionLogId,
+                TestResultId = l.TestResultId,
+                RejectedBy = l.RejectedBy,
+                RejectionNotes = l.RejectionNotes,
+                PreviousResultData = l.PreviousResultData ?? "",
+                PreviousTechnicianNotes = l.PreviousTechnicianNotes ?? "",
+                RejectedAt = l.RejectedAt
+            })
+            .ToList();
+    }
+
+    public LabDashboardStatsDto GetDashboardStats(string? userExternalKey = null)
+    {
+        var key = NormalizeUserId(userExternalKey);
+        if (string.IsNullOrEmpty(key))
+            return new LabDashboardStatsDto();
+
+        var all = RequestsForTechnician(key);
+        var results = ResultsForTechnician(key);
+        var completedId = StatusMapper.RequestCompleted;
+        var inProgressId = StatusMapper.ProgressInProgress;
+        var capturedId = StatusMapper.ResultCaptured;
+        var reviewId = StatusMapper.ResultToBeReviewed;
+        var pendingId = StatusMapper.RequestPending;
+
+        return new LabDashboardStatsDto
+        {
+            SelectedByTechnician = all.Count(r =>
+                string.Equals(r.AssignedTechnicianUserId, key, StringComparison.OrdinalIgnoreCase)
+                && r.TestProgressStatusLookupId == inProgressId),
+            WaitingToBeSelected = all.Count(r =>
+                string.IsNullOrWhiteSpace(r.AssignedTechnicianUserId)
+                && r.SampleReceivedAt.HasValue
+                && r.TestProgressStatusLookupId == StatusMapper.ProgressSubmitted),
+            AwaitingSampleReceipt = all.Count(r =>
+                r.RequestStatusLookupId == pendingId || (!r.SampleReceivedAt.HasValue && r.RequestStatusLookupId != completedId)),
+            WaitingToBeVerified = results.Count(r => r.ResultStatusLookupId == capturedId),
+            WaitingToBeReviewed = results.Count(r => r.ResultStatusLookupId == reviewId),
+            UrgentTests = all.Count(r =>
+                (r.Urgency == "STAT" || r.Urgency == "Urgent") && r.RequestStatusLookupId != completedId),
+            OverdueTests = all.Count(r => r.IsOverdue && r.RequestStatusLookupId != completedId),
+            BlockedByStock = all.Count(r =>
+                string.IsNullOrWhiteSpace(r.AssignedTechnicianUserId)
+                && r.SampleReceivedAt.HasValue
+                && !HasSufficientConsumables(r.TestTypeId)),
+            UnreadNotificationCount = UnreadNotificationsForTechnician(key).Count,
+            QualifiedTestTypes = AssignedTestTypeIds(key)
+                .Select(TestTypeById)
+                .Where(t => t != null)
+                .Select(t => t!.TestName)
+                .ToList()
+        };
+    }
+
+    // ── Status helpers ───────────────────────────────────────
+
+    public int RequestStatusId(string name) => StatusMapper.RequestStatusId(name);
+    public int ProgressStatusId(string name) => StatusMapper.ProgressStatusId(name);
+    public int ResultStatusId(string name) => StatusMapper.ResultStatusId(name);
+
+    public StubRequestStatus? RequestStatusById(int? id) =>
+        id is null or 0 ? null : new StubRequestStatus { Id = id.Value, StatusName = StatusMapper.RequestStatusName(id.Value) ?? "" };
+
+    public StubProgressStatus? ProgressStatusById(int? id) =>
+        id is null or 0 ? null : new StubProgressStatus { Id = id.Value, StatusName = StatusMapper.ProgressStatusName(id.Value) ?? "" };
+
+    public StubResultStatus? ResultStatusById(int? id) =>
+        id is null or 0 ? null : new StubResultStatus { Id = id.Value, StatusName = StatusMapper.ResultStatusName(id.Value) ?? "" };
+
+    public StubTestType? TestTypeById(int id)
+    {
+        var t = _db.TestTypes.AsNoTracking()
+            .Include(tt => tt.Category)
+            .Include(tt => tt.SampleType)
+            .FirstOrDefault(tt => tt.Id == id);
+
+        return t == null ? null : MapTestType(t);
+    }
+
+    public void ApplyFlag(LabRequestItem item)
+    {
+        var tt = item.TestType ?? _db.TestTypes
+            .Include(t => t.Category)
+            .Include(t => t.SampleType)
+            .FirstOrDefault(t => t.Id == item.TestTypeId);
+
+        if (tt == null) return;
+        if (tt.NormalRangeMin == 0 && tt.NormalRangeMax == 0) return;
+        if (!double.TryParse(item.ResultValue, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
+            return;
+
+        var low = (double)tt.NormalRangeMin;
+        var high = (double)tt.NormalRangeMax;
+
+        if (v < low)
+        {
+            item.IsAbnormal = true;
+            item.Flag = v < low * 0.6 ? "Critical" : "L";
+        }
+        else if (v > high)
+        {
+            item.IsAbnormal = true;
+            item.Flag = v > high * 1.6 ? "Critical" : "H";
+        }
+        else
+        {
+            item.IsAbnormal = false;
+            item.Flag = null;
+        }
+    }
+
+    // ── Mapping / private helpers ────────────────────────────
+
+    private List<LabRequestItem> LoadItems(Func<IQueryable<LabRequestItem>, IQueryable<LabRequestItem>>? filter = null)
+    {
+        IQueryable<LabRequestItem> q = _db.LabRequestItems
+            .AsNoTracking()
+            .Include(i => i.TestRequest).ThenInclude(r => r.PatientUser)
+            .Include(i => i.TestRequest).ThenInclude(r => r.DoctorUser)
+            .Include(i => i.TestRequest).ThenInclude(r => r.RequestStatus)
+            .Include(i => i.TestType).ThenInclude(t => t.Category)
+            .Include(i => i.TestType).ThenInclude(t => t.SampleType)
+            .Include(i => i.Sample)
+            .Include(i => i.ProgressStatus)
+            .Include(i => i.AssignedLabTechnician).ThenInclude(t => t!.User)
+            .Include(i => i.TestResults).ThenInclude(tr => tr.ResultStatus);
+
+        if (filter != null)
+            q = filter(q);
+
+        return q.ToList();
+    }
+
+    private StubTestRequest MapToStub(LabRequestItem item)
+    {
+        var req = item.TestRequest;
+        var patientUser = req.PatientUser;
+        var sample = item.Sample;
+        var testType = item.TestType;
+        var medical = GetPatientMedicalSnapshots(req.PatientUserId);
+
+        var line = new StubTestRequest
+        {
+            TestRequestId = item.RequestItemId,
+            RequestNumber = req.RequestNumber,
+            PatientName = patientUser == null ? "" : $"{patientUser.FirstName} {patientUser.Surname}".Trim(),
+            Urgency = req.Urgency,
+            RequestDate = req.RequestDate,
+            DueDate = item.DueDate,
+            ClinicalNotes = req.ClinicalNotes ?? "",
+            AssignedTechnicianUserId = item.AssignedLabTechnicianUserId?.ToString() ?? "",
+            RequestingDoctorEmail = req.DoctorUser?.Email ?? "",
+            PatientConditionsSnapshot = medical.conditions,
+            PatientAllergiesSnapshot = medical.allergies,
+            PatientMedicationsSnapshot = medical.medications,
+            PatientNumber = patientUser?.SAIdNumber ?? "",
+            PatientAge = patientUser == null ? 0 : AgeFromDob(patientUser.DateOfBirth),
+            PatientGender = "",
+            SampleBarcode = sample?.Barcode ?? "",
+            SampleTypeName = sample?.SampleTypeName ?? testType?.SampleType?.Name ?? "",
+            StorageLocation = sample?.StorageLocation ?? "",
+            SampleReceivedAt = sample?.ReceivedAt,
+            SampleReceivedBy = sample?.ReceivedBy ?? "",
+            SelectedAt = item.SelectedAt,
+            CompletedAt = item.CompletedAt,
+            TestTypeId = item.TestTypeId,
+            RequestStatusLookupId = req.RequestStatusId,
+            TestProgressStatusLookupId = item.ProgressStatusId,
+            TestType = testType == null ? null : MapTestType(testType),
+            RequestStatus = RequestStatusById(req.RequestStatusId),
+            TestProgressStatus = ProgressStatusById(item.ProgressStatusId),
+            TestResults = item.TestResults?
+                .Select(r =>
+                {
+                    var mapped = MapResult(r, null);
+                    mapped.TestTypeId = item.TestTypeId;
+                    return mapped;
+                })
+                .ToList() ?? new List<StubTestResult>()
+        };
+
+        foreach (var tr in line.TestResults)
+            tr.TestRequest = line;
+
+        return line;
+    }
+
+    private StubTestResult MapResult(LabTestResult r, StubTestRequest? line) => new()
+    {
+        TestResultId = r.TestResultId,
+        TestRequestId = r.RequestItemId,
+        TestTypeId = line?.TestTypeId ?? r.RequestItem?.TestTypeId ?? 0,
+        ResultData = r.ResultData,
+        Notes = r.Notes ?? "",
+        CapturedBy = r.CapturedBy,
+        CapturedAt = r.CapturedAt,
+        VerifiedBy = r.VerifiedBy ?? "",
+        VerifiedAt = r.VerifiedAt,
+        ResultStatusLookupId = r.ResultStatusId,
+        VerificationNotes = r.VerificationNotes ?? "",
+        AttemptNumber = r.AttemptNumber,
+        ContextClinicalNotes = r.ContextClinicalNotes ?? "",
+        ContextConditions = r.ContextConditions ?? "",
+        ContextAllergies = r.ContextAllergies ?? "",
+        ContextMedications = r.ContextMedications ?? "",
+        ContextPatientSummary = r.ContextPatientSummary ?? "",
+        ContextSampleBarcode = r.ContextSampleBarcode ?? "",
+        ContextSampleType = r.ContextSampleType ?? "",
+        ResultStatus = ResultStatusById(r.ResultStatusId),
+        TestRequest = line
+    };
+
+    private LabSample EnsureSampleForItem(LabTestRequest request, LabRequestItem item)
+    {
+        if (item.Sample != null) return item.Sample;
+
+        if (item.SampleId.HasValue)
+        {
+            var existing = request.Samples.FirstOrDefault(s => s.SampleId == item.SampleId)
+                           ?? _db.LabSamples.Find(item.SampleId.Value);
+            if (existing != null)
+            {
+                item.Sample = existing;
+                return existing;
+            }
+        }
+
+        var testType = item.TestType ?? _db.TestTypes
+            .Include(t => t.SampleType)
+            .FirstOrDefault(t => t.Id == item.TestTypeId);
+
+        var created = new LabSample
+        {
+            TestRequestId = request.TestRequestId,
+            SampleTypeName = testType?.SampleType?.Name ?? "Whole Blood"
+        };
+
+        _db.LabSamples.Add(created);
+        _db.SaveChanges();
+        item.SampleId = created.SampleId;
+        item.Sample = created;
+        request.Samples.Add(created);
+        return created;
+    }
+
+    private List<StubNotification> ListStubNotifications(string? userExternalKey, bool unreadOnly)
+    {
+        var tech = GetTechnician(userExternalKey);
+        if (tech == null) return new List<StubNotification>();
+
+        var q = _db.LabTechnicianNotifications.AsNoTracking()
+            .Where(n => n.LabTechnicianUserId == tech.UserId);
+
+        if (unreadOnly) q = q.Where(n => !n.IsRead);
+
+        return q.OrderByDescending(n => n.CreatedAt)
+            .AsEnumerable()
+            .Select(n => new StubNotification
+            {
+                NotificationId = n.NotificationId,
+                TechnicianUserId = tech.UserId.ToString(),
+                Title = n.Title,
+                Message = n.Message,
+                NotificationType = n.NotificationType,
+                CreatedAt = n.CreatedAt,
+                IsRead = n.IsRead,
+                RelatedTestRequestId = n.RelatedRequestItemId,
+                RelatedTestResultId = n.RelatedTestResultId
+            })
+            .ToList();
+    }
+
+    private static StubResultDelivery MapDelivery(LabResultDelivery d) => new()
+    {
+        RequestNumber = d.RequestNumber,
+        PatientName = d.PatientName,
+        Recipient = d.Recipient,
+        Subject = d.Subject,
+        Body = d.Body ?? "",
+        AttachmentName = d.AttachmentName ?? "",
+        Attachment = d.Attachment ?? Array.Empty<byte>(),
+        SentAt = d.SentAt,
+        SentBy = d.SentBy,
+        TestCount = d.TestCount
+    };
+
+    private static StubTestType MapTestType(TestType t) => new()
+    {
+        TestTypeId = t.Id,
+        TestName = t.TestName,
+        UnitOfMeasurement = t.UnitOfMeasurement,
+        MinNormalRange = t.NormalRangeMin.ToString(CultureInfo.InvariantCulture),
+        MaxNormalRange = t.NormalRangeMax.ToString(CultureInfo.InvariantCulture),
+        TurnaroundTimeMinutes = t.TurnaroundTimeMinutes,
+        SampleTypeName = t.SampleType?.Name ?? "",
+        StorageLocation = "",
+        TestCategory = t.Category == null ? null : new StubTestCategory
+        {
+            TestCategoryId = t.Category.Id,
+            CategoryName = t.Category.CategoryName
+        }
+    };
+
+    private (string conditions, string allergies, string medications) GetPatientMedicalSnapshots(int patientUserId)
+    {
+        var conditions = _db.PatientConditions.AsNoTracking()
+            .Include(pc => pc.Condition)
+            .Where(pc => pc.UserId == patientUserId)
+            .Select(pc => pc.Condition.Name)
+            .ToList();
+
+        var allergies = _db.PatientAllergies.AsNoTracking()
+            .Include(pa => pa.Allergy)
+            .Where(pa => pa.UserId == patientUserId)
+            .Select(pa => pa.Allergy.Name)
+            .ToList();
+
+        var medications = _db.PatientMedications.AsNoTracking()
+            .Include(pm => pm.Medication)
+            .Where(pm => pm.UserId == patientUserId)
+            .Select(pm => pm.Medication.Name)
+            .ToList();
+
+        return (JoinNames(conditions), JoinNames(allergies), JoinNames(medications));
+    }
+
+    private static string NormalizeUserId(string? userId) =>
+        string.IsNullOrWhiteSpace(userId) ? "" : userId.Trim();
+
+    private static string TechDisplayName(LabTechnicianProfile tech) =>
+        tech.User == null ? "" : $"{tech.User.FirstName} {tech.User.Surname}".Trim();
+
+    private static string JoinNames(IEnumerable<string>? names) =>
+        names == null ? "" : string.Join("; ", names.Where(n => !string.IsNullOrWhiteSpace(n)));
+
+    private static string PatientSummary(User? patientUser)
+    {
+        if (patientUser == null) return "";
+        var age = AgeFromDob(patientUser.DateOfBirth);
+        var idNumber = patientUser.SAIdNumber ?? "";
+        return $"{patientUser.FirstName} {patientUser.Surname} ({idNumber}) — {age} yrs";
+    }
+
+    private static int AgeFromDob(DateTime dob)
+    {
+        var today = DateTime.Today;
+        var age = today.Year - dob.Year;
+        if (dob.Date > today.AddYears(-age)) age--;
+        return age < 0 ? 0 : age;
+    }
+
+    /// <summary>Accepts 6.8 / 12,5 style lab values and stores them with a dot decimal.</summary>
+    internal static bool TryNormalizeNumericResult(string? raw, out string normalized)
+    {
+        normalized = "";
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        var candidate = raw.Trim().Replace(',', '.');
+        if (!double.TryParse(candidate, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return false;
+
+        if (double.IsNaN(value) || double.IsInfinity(value)) return false;
+
+        normalized = value.ToString(CultureInfo.InvariantCulture);
+        return true;
+    }
+}

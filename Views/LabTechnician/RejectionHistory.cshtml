@@ -1,0 +1,60 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@model IEnumerable<StubRejectionLog>
+@{
+    ViewData["Title"] = "Rejection History";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "TestResults";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Rejection History</h2>
+        <p class="tech-page-subtitle">
+            Every time this result was sent back during verification, with the value and notes that were on record at the time.
+        </p>
+    </div>
+    <a href="~/LabTechnician/TestResults" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Back to results
+    </a>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center py-5">
+            <i class="bi bi-check-circle fs-1 text-success"></i>
+            <p class="text-muted mt-2 mb-0">This result has never been rejected.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover tech-table mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">When</th>
+                    <th>Rejected by</th>
+                    <th>Verification notes</th>
+                    <th>Result at the time</th>
+                    <th>Technician notes at the time</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var log in Model)
+                {
+                    <tr>
+                        <td class="ps-3">@log.RejectedAt.ToString("dd MMM yyyy HH:mm")</td>
+                        <td>@log.RejectedBy</td>
+                        <td>@log.RejectionNotes</td>
+                        <td><code>@log.PreviousResultData</code></td>
+                        <td class="small text-muted">
+                            @(string.IsNullOrWhiteSpace(log.PreviousTechnicianNotes) ? "(none)" : log.PreviousTechnicianNotes)
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+

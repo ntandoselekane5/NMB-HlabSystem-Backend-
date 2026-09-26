@@ -1,0 +1,229 @@
+@model List<DocRequest>
+@{
+    ViewData["Title"] = "Dashboard";
+    ViewData["ActiveNav"] = "dashboard";
+    ViewData["Crumb"] = "Dashboard";
+    Layout = "_DoctorLayout";
+
+    var needsYou = ViewBag.NeedsYou as List<DocRequest> ?? new List<DocRequest>();
+    var hour = DateTime.Now.Hour;
+    var greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Overview</span>
+        <h1 class="doctor-title">@greeting, @DoctorData.DoctorName.Replace("Dr. ", "Dr ")</h1>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn" asp-action="CreateRequest">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
+            New test request
+        </a>
+    </div>
+</div>
+
+@* ── Stats double as filtered shortcuts, so a number is never a dead end ── *@
+<section class="stats-grid">
+    <a class="stat-card accent-red" asp-action="Requests" asp-route-status="submitted">
+        <div class="stat-card-top">
+            <span class="stat-icon-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14" /></svg>
+            </span>
+            <span class="chip chip--pending">Today</span>
+        </div>
+        <div class="stat-value">@ViewBag.SubmittedToday</div>
+        <div class="stat-label">Submitted today</div>
+        <div class="stat-hint">
+            View submitted requests
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6" /></svg>
+        </div>
+    </a>
+
+    <a class="stat-card accent-blue" asp-action="Requests" asp-route-status="inlab">
+        <div class="stat-card-top">
+            <span class="stat-icon-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+            </span>
+            <span class="chip chip--progress">In lab</span>
+        </div>
+        <div class="stat-value">@ViewBag.InLab</div>
+        <div class="stat-label">Being processed</div>
+        <div class="stat-hint">
+            Track progress
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6" /></svg>
+        </div>
+    </a>
+
+    <a class="stat-card accent-teal" asp-action="Requests" asp-route-status="completed">
+        <div class="stat-card-top">
+            <span class="stat-icon-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 6L9 17l-5-5" /></svg>
+            </span>
+            <span class="chip chip--ready">Waiting on you</span>
+        </div>
+        <div class="stat-value">@ViewBag.AwaitingRelease</div>
+        <div class="stat-label">Ready to release</div>
+        <div class="stat-hint">
+            Review and release
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6" /></svg>
+        </div>
+    </a>
+
+    <a class="stat-card accent-crimson" asp-action="Alerts">
+        <div class="stat-card-top">
+            <span class="stat-icon-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+            </span>
+            <span class="chip chip--danger">Last 5 days</span>
+        </div>
+        <div class="stat-value">@ViewBag.AlertCount</div>
+        <div class="stat-label">Abnormal results</div>
+        <div class="stat-hint">
+            Review alerts
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6" /></svg>
+        </div>
+    </a>
+</section>
+
+<div class="dashboard-grid">
+
+    @* ── The work queue: what the doctor must act on ── *@
+    <section class="panel-card panel-card--flush">
+        <div class="card-head">
+            <div>
+                <h3>Waiting for you</h3>
+
+            </div>
+            @if (needsYou.Any())
+            {
+                <span class="chip chip--ready chip-lg">@needsYou.Count</span>
+            }
+        </div>
+
+        @if (needsYou.Any())
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Request</th>
+                            <th scope="col">Patient</th>
+                            <th scope="col">Findings</th>
+                            <th scope="col" class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in needsYou)
+                        {
+                            var patient = DoctorData.PatientOf(r.PatientId);
+                            <tr data-dc-row-drawer="@Url.Action("RequestDetail", new { id = r.RequestId })"
+                                data-dc-title="@r.RequestNumber"
+                                data-dc-eyebrow="Test request"
+                                class="@(r.HasAbnormal ? "row-abnormal" : "")">
+                                <td>
+                                    <span class="cell-stack">
+                                        <span class="req-number">@r.RequestNumber</span>
+                                        <span class="secondary">
+                                            <span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span>
+                                        </span>
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="cell-stack">
+                                        <span class="primary">@patient.FullName</span>
+                                        <span class="secondary">@patient.Age yrs</span>
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (r.HasAbnormal)
+                                    {
+                                        <span class="chip chip--danger">@r.AbnormalCount abnormal</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="chip chip--ok">All normal</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="row-actions">
+                                        <button type="button" class="btn btn-sm"
+                                                data-dc-modal="@Url.Action("ReleaseForm", new { id = r.RequestId })"
+                                                data-dc-title="Notify patient"
+                                                data-dc-size="lg"
+                                                data-dc-eyebrow="@r.RequestNumber">
+                                            Notify
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-foot">
+                <span>Click any row to see the full result sheet and history.</span>
+                <a asp-action="Results">Open results →</a>
+            </div>
+        }
+        else
+        {
+            <div class="dc-empty">
+                <span class="dc-empty__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 6L9 17l-5-5" /></svg>
+                </span>
+                <h4>You are all caught up</h4>
+                <p>No results are waiting for your review. You will be alerted here as soon as the lab verifies anything.</p>
+            </div>
+        }
+    </section>
+
+    <div>
+
+        @* ── Recent activity ── *@
+        <section class="panel-card panel-card--flush">
+            <div class="card-head">
+                <div><h3>Latest activity</h3></div>
+            </div>
+
+            @if (Model != null && Model.Any())
+            {
+                <div class="table-scroll">
+                    <table>
+                        <tbody>
+                            @foreach (var r in Model)
+                            {
+                                <tr data-dc-row-drawer="@Url.Action("RequestDetail", new { id = r.RequestId })"
+                                    data-dc-title="@r.RequestNumber"
+                                    data-dc-eyebrow="Test request">
+                                    <td>
+                                        <span class="cell-stack">
+                                            <span class="req-number">@r.RequestNumber</span>
+                                            <span class="secondary">@DoctorData.PatientNameOf(r)</span>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span>
+                                    </td>
+                                    <td class="td-sm text-end" title="@r.UpdatedAt.ToString("dd MMM yyyy HH:mm")">
+                                        @NMB_HlabSystem_Backend_.Controllers.DoctorController.Ago(r.UpdatedAt)
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-foot">
+                    <span></span>
+                    <a asp-action="Requests">All requests →</a>
+                </div>
+            }
+            else
+            {
+                <div class="dc-empty dc-empty--sm">
+                    <p style="margin-bottom:0">You have not submitted any requests yet.</p>
+                </div>
+            }
+        </section>
+    </div>
+</div>

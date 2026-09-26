@@ -1,0 +1,64 @@
+@model List<DocPatient>
+@{
+    ViewData["Title"] = "Patients";
+    ViewData["ActiveNav"] = "patients";
+    ViewData["Crumb"] = "Patients";
+    Layout = "_DoctorLayout";
+}
+
+<div class="page-header">
+    <div class="page-header__text">
+        <span class="page-tag"><span class="tag-dot"></span> Clinical</span>
+        <h1 class="doctor-title">Patients</h1>
+    </div>
+    <div class="page-header__actions">
+        <button type="button" class="btn"
+                data-dc-modal="@Url.Action("PatientForm")"
+                data-dc-title="Add a patient">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
+            Add New Patient
+        </button>
+    </div>
+</div>
+
+<div class="dc-toolbar">
+    <label class="dc-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <span class="dc-visually-hidden">Search patients</span>
+        <input type="search"
+               id="patientSearch"
+               placeholder="Search by name or SA ID number"
+               data-dc-filter="#patientRows"
+               data-dc-filter-count="#patientVisibleCount"
+               autocomplete="off"
+               autofocus />
+    </label>
+
+    <label class="dc-sort">
+        <span class="dc-visually-hidden">Sort by name</span>
+        <select id="patientSort"
+                data-dc-sort="#patientRows"
+                data-dc-sort-key="name"
+                aria-label="Sort by name">
+            <option value="asc" selected>Name A–Z</option>
+            <option value="desc">Name Z–A</option>
+        </select>
+    </label>
+
+    <span class="dc-toolbar__spacer"></span>
+
+    <span class="field-help" style="margin:0">
+        Click a row to create a test request for that patient. Click the patient name to edit their record.
+    </span>
+</div>
+
+<div class="table-wrap" id="patientRows" data-dc-page-size="5">
+    <partial name="_PatientRows" model="Model" />
+</div>
+
+<div class="info-strip" style="margin-top:18px">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+    <span>
+        New patients receive an auto-generated password by e-mail (their e-mail is the username) and can be ordered for immediately.
+    </span>
+</div>

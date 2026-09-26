@@ -1,0 +1,16 @@
+@* Sits inside the account menu. Confirmation is handled by DC.confirm so the
+   doctor never loses unsaved work to a stray click. *@
+<form method="post" asp-controller="Account" asp-action="Logout">
+    @Html.AntiForgeryToken()
+    <button type="submit" role="menuitem" class="is-danger"
+            data-dc-confirm="You will be signed out of the doctor portal."
+            data-dc-confirm-title="Log out?"
+            data-dc-confirm-ok="Log out"
+            data-dc-danger>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M15 5l5 7-5 7M20 12H9" />
+            <path d="M9 3H5a1 1 0 00-1 1v16a1 1 0 001 1h4" />
+        </svg>
+        Log out
+    </button>
+</form>

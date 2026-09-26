@@ -1,0 +1,84 @@
+@model List<DocRequest>
+@{
+    var from = (DateTime)(ViewBag.From ?? DateTime.Today.AddDays(-30));
+    var to = (DateTime)(ViewBag.To ?? DateTime.Today);
+
+    var byCategory = Model
+        .SelectMany(r => r.Items.Select(i => DoctorData.CategoryOfTest(i.TestTypeId)))
+        .GroupBy(c => c)
+        .OrderByDescending(g => g.Count())
+        .ToList();
+}
+
+<div class="dc-toolbar" style="margin-bottom:16px">
+    <span class="dc-result-count">
+        <strong>@Model.Count</strong> request@(Model.Count == 1 ? "" : "s")
+        · <strong>@Model.Sum(r => r.Items.Count)</strong> test@(Model.Sum(r => r.Items.Count) == 1 ? "" : "s")
+        between @from.ToString("dd MMM yyyy") and @to.ToString("dd MMM yyyy")
+    </span>
+    <span class="dc-toolbar__spacer"></span>
+    <a class="btn btn-sm" 
+       href="@Url.Action("DownloadRequestReport", "Doctor", new { from = from.ToString("yyyy-MM-dd"), to = to.ToString("yyyy-MM-dd") })">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" /></svg>
+        Download PDF
+    </a>
+    <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener"
+       href="@Url.Action("RequestReport", "Doctor", new { from = from.ToString("yyyy-MM-dd"), to = to.ToString("yyyy-MM-dd") })">
+        Printable view
+    </a>
+</div>
+
+@if (byCategory.Any())
+{
+    <div class="tag-list" style="margin-bottom:16px">
+        @foreach (var g in byCategory)
+        {
+            <span class="tag">@g.Key — @g.Count()</span>
+        }
+    </div>
+}
+
+<div class="table-wrap">
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Request</th>
+                    <th scope="col">Patient</th>
+                    <th scope="col">Requested</th>
+                    <th scope="col">Tests</th>
+                    <th scope="col">Urgency</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Any())
+                {
+                    foreach (var r in Model)
+                    {
+                        <tr data-dc-row-drawer="@Url.Action("RequestDetail", "Doctor", new { id = r.RequestId })"
+                            data-dc-title="@r.RequestNumber"
+                            data-dc-eyebrow="Test request">
+                            <td><span class="req-number">@r.RequestNumber</span></td>
+                            <td>@DoctorData.PatientNameOf(r)</td>
+                            <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                            <td class="td-sm">@r.Items.Count</td>
+                            <td><span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span></td>
+                            <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span></td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="6">
+                            <div class="dc-empty dc-empty--sm">
+                                <p style="margin-bottom:0">No requests were submitted in this date range.</p>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

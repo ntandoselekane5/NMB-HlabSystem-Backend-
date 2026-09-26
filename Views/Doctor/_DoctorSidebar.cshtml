@@ -1,0 +1,88 @@
+@model string
+@{
+    var active = Model ?? "";
+    bool IsActive(string key) => string.Equals(active, key, StringComparison.OrdinalIgnoreCase);
+
+    var alertCount = (int)(ViewData["AlertCount"] ?? 0);
+    var actionCount = (int)(ViewData["ActionNeededCount"] ?? 0);
+}
+<aside class="doctor-sidebar" id="doctorSidebar">
+
+    <a class="doctor-brand" asp-controller="Doctor" asp-action="Dashboard">
+        <span class="brand-icon" aria-hidden="true"><i class="bi bi-flask"></i></span>
+        <span class="brand-text">NMB-<span>HLab</span>Sys</span>
+    </a>
+
+    <nav class="doctor-nav" aria-label="Doctor portal">
+
+        <span class="nav-group-label">Overview</span>
+
+        <a class="@(IsActive("dashboard") ? "active" : "")" asp-controller="Doctor" asp-action="Dashboard">
+            <i class="bi bi-speedometer2" aria-hidden="true"></i>
+            Dashboard
+        </a>
+
+        <span class="nav-group-label">Patients</span>
+
+        <a class="@(IsActive("patients") ? "active" : "")" asp-controller="Doctor" asp-action="Patients">
+            <i class="bi bi-people" aria-hidden="true"></i>
+            My Patients
+        </a>
+        <span class="nav-group-label">Requests</span>
+        <a class="@(IsActive("requests") ? "active" : "")" asp-controller="Doctor" asp-action="Requests">
+            <i class="bi bi-file-medical" aria-hidden="true"></i>
+            Test Requests
+        </a>
+
+        <a class="@(IsActive("results") ? "active" : "")" asp-controller="Doctor" asp-action="Results">
+            <i class="bi bi-graph-up" aria-hidden="true"></i>
+            Results
+            @if (actionCount > 0)
+            {
+                <span class="nav-badge" title="@actionCount request(s) awaiting your release">@actionCount</span>
+            }
+        </a>
+
+        <a class="@(IsActive("alerts") ? "active" : "")" asp-controller="Doctor" asp-action="Alerts">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            Abnormal Alerts
+            @if (alertCount > 0)
+            {
+                <span class="nav-badge pulse-badge" id="alertsNavBadge" title="@alertCount abnormal result(s) in the last 5 days">@alertCount</span>
+            }
+        </a>
+
+        <span class="nav-group-label">Admin</span>
+
+        <a class="@(IsActive("reports") ? "active" : "")" asp-controller="Doctor" asp-action="Reports">
+            <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+            Reports
+        </a>
+        <a class="@(IsActive("settings") ? "active" : "")"
+           asp-controller="Doctor"
+           asp-action="Settings">
+            <i class="bi bi-gear" aria-hidden="true"></i>
+            Account settings
+        </a>
+    </nav>
+
+    <div class="sidebar-footer">
+        <div class="dc-menu-wrap">
+            <button type="button" class="sidebar-account" id="dcAccountBtn"
+                    aria-haspopup="true" aria-expanded="false" aria-controls="dcAccountMenu">
+                <span class="sidebar-avatar" aria-hidden="true">@ViewData["DoctorInitials"]</span>
+                <span class="sidebar-account-meta">
+                    <span class="sidebar-profile-name">@ViewData["DoctorDisplayName"]</span>
+                    <span class="sidebar-profile-role">@ViewData["DoctorRoleSubtitle"]</span>
+                </span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
+            </button>
+
+            <div class="dc-menu" id="dcAccountMenu" role="menu">
+                <partial name="_DoctorLogout" />
+            </div>
+        </div>
+    </div>
+</aside>
+
+<div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>

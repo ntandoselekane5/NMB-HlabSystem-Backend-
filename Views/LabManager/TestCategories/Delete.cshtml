@@ -65,11 +65,11 @@
 </style>
 
 <div class="mgr-delete-card">
-    <h5 class="mgr-delete-title">Delete Test Category</h5>
+    <h5 class="mgr-delete-title">Deactivate Test Category</h5>
 
     @if (ViewBag.CanDelete == false)
     {
-        <p class="mgr-delete-warning fw-bold">Cannot delete this category. It has @Model.TestTypeIds.Count linked test type(s). Remove or reassign them first.</p>
+        <p class="mgr-delete-warning fw-bold">Cannot deactivate this category. It has @Model.TestTypeIds.Count linked active test type(s). Deactivate or reassign them first.</p>
 
         <ul class="mgr-delete-list">
             <li class="mgr-delete-item"><span>Category Name</span><strong>@Model.CategoryName</strong></li>
@@ -82,7 +82,7 @@
     }
     else
     {
-        <p class="mgr-delete-warning">This action cannot be undone. Please confirm you want to delete the category below.</p>
+        <p class="mgr-delete-warning">This will archive the category. It will no longer appear in lists.</p>
 
         <ul class="mgr-delete-list">
             <li class="mgr-delete-item"><span>Category Name</span><strong>@Model.CategoryName</strong></li>
@@ -94,7 +94,7 @@
             <input type="hidden" name="id" value="@Model.Id" />
             <div class="mgr-actions">
                 <a asp-action="TestCategories" class="btn btn-outline-secondary">Cancel</a>
-                <button type="submit" class="btn mgr-btn-danger">Delete</button>
+                <button type="submit" class="btn mgr-btn-danger">Deactivate</button>
             </div>
         </form>
     }

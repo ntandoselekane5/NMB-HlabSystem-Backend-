@@ -1,0 +1,65 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.TechnicianQueueViewModel
+@{
+    ViewData["Title"] = "Waiting Selection";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "WaitingSelection";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Waiting Selection</h2>
+        <p class="tech-page-subtitle">@Model.Description</p>
+    </div>
+    <a href="~/LabTechnician/ReceiveSamples" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Receive Samples queue
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@Model.FilteredTests</div>
+            <div class="tech-stat-label">Tests shown</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-danger">@Model.UrgentCount</div>
+            <div class="tech-stat-label">STAT / Urgent</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value text-danger">@Model.OverdueCount</div>
+            <div class="tech-stat-label">Past due</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-value">@Model.BlockedCount</div>
+            <div class="tech-stat-label">Blocked (stock / scope)</div>
+        </div>
+    </div>
+</div>
+
+@if (Model.BlockedCount > 0)
+{
+    <div class="alert alert-warning d-flex align-items-start">
+        <i class="bi bi-exclamation-triangle-fill me-2 mt-1"></i>
+        <div>
+            <strong>@Model.BlockedCount test(s) cannot be started.</strong>
+            They are either outside the test types you are assigned to, or a required consumable is out of stock.
+            Expand a request to see the reason on each line.
+        </div>
+    </div>
+}
+
+@await Html.PartialAsync("_QueueFilters", Model)
+
+<p class="text-muted small">
+    Showing <strong>@Model.FilteredTests</strong> of <strong>@Model.TotalTests</strong> received tests available to select.
+    Check the bench time against the hours left in your shift before you take one on.
+</p>
+
+@await Html.PartialAsync("_RequestAccordion", Model)
+

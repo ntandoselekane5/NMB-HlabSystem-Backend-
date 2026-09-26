@@ -3,8 +3,14 @@
     ViewData["ActivePage"] = "TestRequests";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
 
+    // Prefer verified lab / published PatientTestResult when controller supplied it.
+    var realName = ViewBag.ResultName as string;
+    var realCategory = ViewBag.ResultCategory as string;
+    var realDate = ViewBag.ResultDate as DateTime?;
+    var realValue = ViewBag.ResultValue as string;
+
     // =========================
-    // STATIC DUMMY DATA
+    // STATIC DUMMY DATA (fallback)
     // =========================
     var report = new
     {
@@ -23,18 +29,18 @@
         SampleType = "Whole Blood",
         Collected = new DateTime(2026, 4, 5, 9, 15, 0),
         Received = new DateTime(2026, 4, 5, 9, 45, 0),
-        Reported = new DateTime(2026, 4, 5, 14, 30, 0),
-        LabSection = "Haematology",
+        Reported = realDate ?? new DateTime(2026, 4, 5, 14, 30, 0),
+        LabSection = realCategory ?? "Haematology",
 
-        TestName = "Full Blood Count",
-        Category = "Haematology",
-        RequestId = 12,
+        TestName = realName ?? "Full Blood Count",
+        Category = realCategory ?? "Haematology",
+        RequestId = ViewBag.ResultId ?? 12,
 
         Verified = true,
-        VerifiedBy = "Dr. Payal Shah",
-        VerifiedTitle = "Consultant Pathologist",
+        VerifiedBy = "Lab verification",
+        VerifiedTitle = "Verified result",
 
-        GeneratedOn = new DateTime(2026, 4, 5, 14, 31, 0)
+        GeneratedOn = realDate ?? new DateTime(2026, 4, 5, 14, 31, 0)
     };
 
     // Each result: Name, Result, Unit, RangeLow, RangeHigh, RangeText (for text ranges)

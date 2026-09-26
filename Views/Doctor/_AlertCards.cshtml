@@ -1,0 +1,108 @@
+@model List<DocAlert>
+@{
+    var from = (DateTime)(ViewBag.From ?? DateTime.Now.AddDays(-5));
+    var to = (DateTime)(ViewBag.To ?? DateTime.Now);
+    var query = ViewBag.Query as string ?? "";
+    var critical = Model?.Count(a => a.IsCritical) ?? 0;
+}
+
+<div class="dc-result-count" style="margin-bottom:14px">
+    Showing <strong>@(Model?.Count ?? 0)</strong> abnormal result@((Model?.Count ?? 0) == 1 ? "" : "s")
+    between @from.ToString("dd MMM yyyy") and @to.ToString("dd MMM yyyy")@(critical > 0 ? $" · {critical} critical" : "").
+</div>
+
+@if (Model != null && Model.Any())
+{
+    <div class="alert-list">
+        @foreach (var a in Model)
+        {
+            var canNotify = RequestStatus.CanRelease(a.RequestStatusKey);
+            var edgeClass = a.IsCritical
+                ? "is-critical"
+                : (a.UrgencyLevel == Urgency.Stat || a.UrgencyLevel == Urgency.Urgent)
+                    ? "is-urgent"
+                    : "is-flagged";
+            var badgeLabel = a.IsCritical
+                ? "Critical"
+                : Urgency.Label(a.UrgencyLevel);
+            var badgeClass = a.IsCritical
+                ? "chip chip--solid-danger no-dot"
+                : a.UrgencyLevel == Urgency.Stat
+                    ? "chip chip--solid-danger no-dot"
+                    : a.UrgencyLevel == Urgency.Urgent
+                        ? "chip chip--warn no-dot"
+                        : "chip chip--danger no-dot";
+
+            <article class="alert-card @edgeClass">
+                <div class="alert-card__main">
+                    <div class="alert-card__title-row">
+                        <svg class="alert-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+                        </svg>
+                        <h4 class="alert-card__test">@a.TestName</h4>
+                        <span class="@badgeClass">@badgeLabel</span>
+                    </div>
+
+                    <div class="alert-card__rows">
+                        <div>
+                            Patient: <strong>@a.PatientName</strong>
+                            <span class="alert-card__sep">|</span>
+                            Request: <strong class="mono">@a.RequestNumber</strong>
+                            <span class="alert-card__sep">|</span>
+                            Reported: @a.At.ToString("yyyy-MM-dd HH:mm")
+                        </div>
+                        <div>
+                            Result: <span class="alert-card__value">@a.Value @a.Unit</span>
+                            <span class="alert-card__sep">|</span>
+                            Normal Range: <span class="mono">@a.RefRange</span>
+                        </div>
+                        <div>
+                            Technician note: @(string.IsNullOrWhiteSpace(a.TechnicianNotes) || a.TechnicianNotes == "—" ? "None" : a.TechnicianNotes)
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert-card__actions">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost"
+                            data-dc-drawer="@Url.Action("RequestDetail", "Doctor", new { id = a.RequestId })"
+                            data-dc-title="@a.RequestNumber"
+                            data-dc-eyebrow="Test request">
+                        View Results
+                    </button>
+                    @if (canNotify)
+                    {
+                        <button type="button"
+                                class="btn btn-sm"
+                                data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = a.RequestId })"
+                                data-dc-title="Notify patient"
+                                data-dc-eyebrow="@a.RequestNumber"
+                                data-dc-size="lg">
+                            Notify Patient
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm" disabled title="Notify is available once the laboratory has completed this request.">
+                            Notify Patient
+                        </button>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+else
+{
+    <div class="panel-card">
+        <div class="dc-empty">
+            <span class="dc-empty__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 6L9 17l-5-5" /></svg>
+            </span>
+            <h4>@(string.IsNullOrWhiteSpace(query) ? "No abnormal results in this period" : $"No abnormal results found matching '{query}'")</h4>
+            <p>@(string.IsNullOrWhiteSpace(query)
+                ? "Every result the laboratory verified between these dates fell inside its reference range. Widen the range above to look further back."
+                : "Try a different name or ID, or clear the search to see every abnormal result in this date range.")</p>
+        </div>
+    </div>
+}

@@ -1,0 +1,94 @@
+﻿@using NMB_HlabSystem_Backend_.Data
+@model List<StubResultDelivery>
+@{
+    ViewData["Title"] = "Results Sent to Doctors";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "SentResults";
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Results Sent to Doctors</h2>
+        <p class="tech-page-subtitle">
+            When the last test on a request clears verification, the requesting doctor is e-mailed
+            the full report as a PDF automatically. Every send is logged here.
+        </p>
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="tech-card">
+        <div class="card-body text-center text-muted py-5">
+            <i class="bi bi-envelope fs-1 d-block mb-2"></i>
+            No results have been sent yet. A report goes out the moment every test on a request is verified.
+        </div>
+    </div>
+}
+else
+{
+    <div class="tech-card">
+        <div class="tech-card-header">
+            <i class="bi bi-envelope-check me-2"></i>@Model.Count report(s) delivered
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover tech-table tech-stack-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Request</th>
+                        <th>Patient</th>
+                        <th>Sent to</th>
+                        <th>Tests</th>
+                        <th>Sent</th>
+                        <th>Attachment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var delivery in Model)
+                    {
+                        <tr>
+                            <td data-label="Request"><strong>@delivery.RequestNumber</strong></td>
+                            <td data-label="Patient">@delivery.PatientName</td>
+                            <td data-label="Sent to">@delivery.Recipient</td>
+                            <td data-label="Tests">@delivery.TestCount verified</td>
+                            <td data-label="Sent">
+                                @delivery.SentAt.ToString("ddd dd MMM HH:mm")
+                                <span class="tech-meta-sub">Triggered by @delivery.SentBy</span>
+                            </td>
+                            <td data-label="Attachment">
+                                <a class="btn btn-sm btn-outline-secondary"
+                                   href="~/LabTechnician/SentResultPdf?requestNumber=@delivery.RequestNumber">
+                                    <i class="bi bi-file-earmark-pdf me-1"></i>@delivery.AttachmentName
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="tech-card mt-3">
+        <div class="tech-card-header"><i class="bi bi-eye me-2"></i>Most recent message</div>
+        <div class="card-body">
+            @{ var latest = Model.First(); }
+            <div class="mb-2">
+                <span class="tech-meta-label">To</span>
+                <span class="tech-meta-value">@latest.Recipient</span>
+            </div>
+            <div class="mb-2">
+                <span class="tech-meta-label">Subject</span>
+                <span class="tech-meta-value">@latest.Subject</span>
+            </div>
+            <div class="mb-3">
+                <span class="tech-meta-label">Message</span>
+                <span class="tech-meta-value">@latest.Body</span>
+            </div>
+            <a class="btn btn-sm tech-btn-primary"
+               href="~/LabTechnician/SentResultPdf?requestNumber=@latest.RequestNumber">
+                <i class="bi bi-paperclip me-1"></i>Open @latest.AttachmentName
+            </a>
+        </div>
+    </div>
+}
+

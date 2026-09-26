@@ -3,48 +3,52 @@
     ViewData["ActivePage"] = "TestRequests";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
 
-    // =========================
-    // DUMMY DATA (STATIC ONLY)
-    // =========================
-    // Status is one of only two values: "Completed" or "Pending".
-    // A result is only ever viewable once the status is "Completed".
-    var testRequests = new[]
+    // Prefer shared lab workflow / PatientTestResult data when present.
+    dynamic[] testRequests;
+    if (ViewBag.HasRealData == true && ViewBag.LabRequests != null)
     {
-        new {
-            Id = 1,
-            Date = new DateTime(2026, 1, 10),
-            TestName = "Full Blood Count",
-            Category = "Haematology",
-            Status = "Completed",
-            ResultId = 101
-        },
-        new {
-            Id = 2,
-            Date = new DateTime(2026, 2, 15),
-            TestName = "Glucose Test",
-            Category = "Chemical Pathology",
-            Status = "Completed",
-            ResultId = 102
-        },
-        new {
-            Id = 3,
-            Date = new DateTime(2026, 3, 2),
-            TestName = "Lipid Profile",
-            Category = "Biochemistry",
-            Status = "Pending",
-            ResultId = 0
-        },
-        new {
-            Id = 4,
-            Date = new DateTime(2026, 4, 5),
-            TestName = "Vitamin D Test",
-            Category = "Endocrinology",
-            Status = "Pending",
-            ResultId = 0
-        }
-    };
+        testRequests = ((IEnumerable<dynamic>)ViewBag.LabRequests).ToArray();
+    }
+    else
+    {
+        testRequests = new dynamic[]
+        {
+            new {
+                Id = 1,
+                Date = new DateTime(2026, 1, 10),
+                TestName = "Full Blood Count",
+                Category = "Haematology",
+                Status = "Completed",
+                ResultId = 101
+            },
+            new {
+                Id = 2,
+                Date = new DateTime(2026, 2, 15),
+                TestName = "Glucose Test",
+                Category = "Chemical Pathology",
+                Status = "Completed",
+                ResultId = 102
+            },
+            new {
+                Id = 3,
+                Date = new DateTime(2026, 3, 2),
+                TestName = "Lipid Profile",
+                Category = "Biochemistry",
+                Status = "Pending",
+                ResultId = 0
+            },
+            new {
+                Id = 4,
+                Date = new DateTime(2026, 4, 5),
+                TestName = "Vitamin D Test",
+                Category = "Endocrinology",
+                Status = "Pending",
+                ResultId = 0
+            }
+        };
+    }
 
-    var distinctTestNames = testRequests.Select(r => r.TestName).Distinct().OrderBy(n => n).ToList();
+    var distinctTestNames = testRequests.Select(r => (string)r.TestName).Distinct().OrderBy(n => n).ToList();
 }
 
 @section Styles {

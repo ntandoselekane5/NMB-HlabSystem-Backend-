@@ -1,0 +1,213 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.ReceiveSampleDetailViewModel
+@{
+    ViewData["Title"] = $"Receive {Model.RequestNumber}";
+    Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
+    ViewData["ActivePage"] = "ReceiveSamples";
+    var overdue = Model.EarliestDue.HasValue && Model.EarliestDue.Value < DateTime.Now;
+}
+
+<div class="tech-page-header">
+    <div>
+        <h2 class="tech-page-title">Receiving sheet — @Model.RequestNumber</h2>
+        <p class="tech-page-subtitle">
+            Collect the containers listed below from storage, check each barcode against the tube in your hand,
+            correct it if the label differs, then confirm receipt.
+        </p>
+    </div>
+    <a href="~/LabTechnician/ReceiveSamples" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Back to queue
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-label">Urgency</div>
+            <div class="mt-1">
+                @if (Model.Urgency == "STAT")
+                {
+                    <span class="badge bg-danger fs-6">STAT</span>
+                }
+                else if (Model.Urgency == "Urgent")
+                {
+                    <span class="badge bg-warning text-dark fs-6">Urgent</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary fs-6">Routine</span>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-label">Due</div>
+            <div class="tech-stat-value fs-5 @(overdue ? "text-danger" : "")" style="font-size:18px!important">
+                @(Model.EarliestDue?.ToString("ddd dd MMM HH:mm") ?? "—")
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-label">Containers to fetch</div>
+            <div class="tech-stat-value">@Model.Samples.Count</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="tech-stat">
+            <div class="tech-stat-label">Tests on request</div>
+            <div class="tech-stat-value">@Model.Tests.Count</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        @await Html.PartialAsync("_PatientContext", Model.Patient)
+    </div>
+
+    <div class="col-lg-8">
+        <div class="tech-card mb-3">
+            <div class="tech-card-header">
+                <i class="bi bi-thermometer-snow me-2"></i>Samples to retrieve from storage
+            </div>
+            <div class="card-body">
+                @if (Model.AlreadyReceived)
+                {
+                    <div class="alert alert-success py-2">
+                        <i class="bi bi-check-circle-fill me-1"></i>
+                        All samples on this request have already been booked in. You can still correct a barcode below.
+                    </div>
+                }
+
+                <form method="post" asp-action="ConfirmReceiveSamples">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestNumber" value="@Model.RequestNumber" />
+
+                    @foreach (var sample in Model.Samples)
+                    {
+                        <div class="border rounded-3 p-3 mb-3">
+                            <div class="row g-3 align-items-end">
+                                <div class="col-md-4">
+                                    <span class="tech-meta-label">Sample type</span>
+                                    <div class="d-flex align-items-center gap-2 mt-1">
+                                        @{ ViewData["ShowText"] = false; }
+                                        @await Html.PartialAsync("_SampleType", (string)sample.SampleType)
+                                        @{ ViewData["ShowText"] = true; }
+                                        <div>
+                                            <div class="tech-meta-value fw-semibold">@sample.SampleType</div>
+                                            <div class="small text-muted">
+                                                <i class="bi bi-geo-alt me-1"></i>@sample.StorageLocation
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-5">
+                                    <label class="form-label small mb-1">Barcode on the tube (editable)</label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @{ ViewData["ShowText"] = false; ViewData["Large"] = true; }
+                                        @await Html.PartialAsync("_Barcode", (string)sample.Barcode)
+                                        @{ ViewData["ShowText"] = true; ViewData["Large"] = false; }
+                                        <input type="text" name="barcodes" class="form-control tech-barcode"
+                                               value="@sample.Barcode" required />
+                                    </div>
+                                    <div class="form-text">Overwrite this if the physical label does not match.</div>
+                                </div>
+
+                                <div class="col-md-3">
+                                    @if (sample.Received)
+                                    {
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success">
+                                            Booked in @sample.ReceivedAt?.ToString("dd MMM HH:mm")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">Not yet received</span>
+                                    }
+                                </div>
+
+                                <div class="col-12">
+                                    <span class="tech-meta-label">Tests running off this container</span>
+                                    @foreach (var name in sample.TestNames)
+                                    {
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary me-1">@name</span>
+                                    }
+                                </div>
+                            </div>
+
+                            @* Ids travel as one grouped value per container so a corrected barcode
+                               reaches every test running off that tube. *@
+                            <input type="hidden" name="testRequestIdGroups" value="@string.Join(",", sample.TestRequestIds)" />
+                        </div>
+                    }
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn tech-btn-primary"
+                                data-tech-confirm
+                                data-confirm-title="Book these samples in?"
+                                data-confirm-body="Confirm you are physically holding every tube listed above and that each barcode matches its label."
+                                data-confirm-consequence="The request moves to the selection queue and the receipt is recorded against your name."
+                                data-confirm-action="Yes, book them in"
+                                data-confirm-variant="tech-btn-primary">
+                            <i class="bi bi-check2-circle me-1"></i>Confirm receipt of these samples
+                        </button>
+                        <a href="~/LabTechnician/ReceiveSamples" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="tech-card">
+            <div class="tech-card-header">
+                <i class="bi bi-list-check me-2"></i>What will need processing
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Test</th>
+                            <th>Category</th>
+                            <th class="text-center">Bench time</th>
+                            <th>Due</th>
+                            <th>Consumables</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var test in Model.Tests)
+                        {
+                            <tr>
+                                <td class="ps-3 fw-semibold">
+                                    @test.TestName
+                                    @if (!test.IsQualified)
+                                    {
+                                        <span class="badge bg-secondary ms-1">Not your scope</span>
+                                    }
+                                </td>
+                                <td>@test.Category</td>
+                                <td class="text-center">@test.TurnaroundDisplay</td>
+                                <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
+                                    @(test.DueDate?.ToString("ddd HH:mm") ?? "—")
+                                </td>
+                                <td>
+                                    @if (test.ConsumablesAvailable)
+                                    {
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success">In stock</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">
+                                            Out of stock: @string.Join(", ", test.ShortStocked.Select(s => s.ConsumableName))
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
