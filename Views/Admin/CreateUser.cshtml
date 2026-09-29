@@ -111,19 +111,56 @@
                     color: #a52a2a;
                 }
 
-        .pw-strength-bars {
-            display: flex;
-            gap: 4px;
-            margin-top: 6px;
+        .optional-tag {
+            font-weight: 400;
+            color: var(--text-light);
         }
 
-            .pw-strength-bars span {
-                flex: 1;
-                height: 4px;
-                background: var(--border);
-                border-radius: 2px;
-                transition: background .2s;
-            }
+        .test-type-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 10px 16px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 14px;
+            max-height: 260px;
+            overflow-y: auto;
+        }
+
+        .test-type-category {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--text-light);
+            margin-bottom: 4px;
+        }
+
+        .field label.test-type-option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 400;
+            font-size: 13px;
+            margin: 0 0 4px;
+            cursor: pointer;
+        }
+
+        .field .test-type-option input {
+            width: auto;
+            margin: 0;
+        }
+
+        .temp-password {
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 15px;
+            background: var(--bg);
+            border: 1px dashed var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            margin: 10px 0;
+            user-select: all;
+        }
 
         /* Role-specific blocks: hidden unless active for the selected role */
         .role-fields {
@@ -269,31 +306,10 @@ FORM
         <div class="form-section">
             <h4>Account Details</h4>
 
-            <div class="form-row">
-                <div class="field">
-                    <label for="username">Username <span class="req">*</span></label>
-                    <input id="username" type="text" placeholder="e.g. john.doe" required />
-                </div>
-                <div class="field">
-                    <label for="email">Email <span class="req">*</span></label>
-                    <input id="email" type="email" placeholder="e.g. john@email.com" required />
-                </div>
-            </div>
-
-            <div class="form-row">
-                <div class="field">
-                    <label for="password">Password <span class="req">*</span></label>
-                    <input id="password" type="password" placeholder="••••••••" required />
-                    <div class="pw-strength-bars" id="pwBars" aria-hidden="true">
-                        <span></span><span></span><span></span><span></span>
-                    </div>
-                    <div class="hint">At least 8 characters, with uppercase, a number, and a special character.</div>
-                </div>
-                <div class="field">
-                    <label for="confirmPassword">Confirm Password <span class="req">*</span></label>
-                    <input id="confirmPassword" type="password" placeholder="••••••••" required />
-                    <div class="hint error" id="pwMatchHint">Passwords don't match.</div>
-                </div>
+            <div class="field">
+                <label for="email">Email Address (username) <span class="req">*</span></label>
+                <input id="email" type="email" maxlength="256" placeholder="e.g. john@email.com" required />
+                <div class="hint">The user signs in with this e-mail address. A temporary password is generated and e-mailed to it, and must be changed at first sign-in.</div>
             </div>
 
             <div class="field">
@@ -388,11 +404,11 @@ FORM
                 </div>
                 <div class="form-row">
                     <div class="field">
-                        <label for="doctor_qualification">Qualification</label>
+                        <label for="doctor_qualification">Qualification <span class="optional-tag">(optional)</span></label>
                         <input id="doctor_qualification" type="text" placeholder="e.g. MBChB" />
                     </div>
                     <div class="field">
-                        <label for="doctor_department">Department</label>
+                        <label for="doctor_department">Department <span class="optional-tag">(optional)</span></label>
                         <input id="doctor_department" type="text" placeholder="e.g. Internal Medicine" />
                     </div>
                 </div>
@@ -442,7 +458,7 @@ FORM
                     </div>
                 </div>
                 <div class="field">
-                    <label for="labtech_shift">Shift</label>
+                    <label for="labtech_shift">Shift <span class="req">*</span></label>
                     <select id="labtech_shift">
                         <option value="">Select…</option>
                         @foreach (var shift in System.Enum.GetValues<NMB_HlabSystem_Backend_.Models.Shift>())
@@ -450,6 +466,24 @@ FORM
                             <option value="@((int)shift)">@shift</option>
                         }
                     </select>
+                </div>
+                <div class="field">
+                    <label>Test Types This Technician Can Perform <span class="req">*</span></label>
+                    <div class="test-type-grid" id="labtech_testTypes">
+                        @foreach (var group in ((IEnumerable<dynamic>)ViewBag.TestTypes).GroupBy(t => (string)t.Category))
+                        {
+                            <div class="test-type-group">
+                                <div class="test-type-category">@group.Key</div>
+                                @foreach (var t in group)
+                                {
+                                    <label class="test-type-option">
+                                        <input type="checkbox" name="testTypeIds" value="@t.Id" data-name="@t.Name" /> @t.Name
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="hint error" id="testTypeHint">Select at least one test type.</div>
                 </div>
             </div>
 
@@ -536,9 +570,13 @@ SUCCESS MODAL
 
         <h4>User Created</h4>
 
-        <p style="font-size:13px;color:var(--text-light);">
+        <p style="font-size:13px;color:var(--text-light);" id="successMessage">
             The account was saved successfully.
         </p>
+        <div id="tempPasswordBox" style="display:none;">
+            <div class="temp-password" id="tempPasswordValue"></div>
+            <p style="font-size:12px;color:#a52a2a;">Give this temporary password to the user securely. It is shown only once.</p>
+        </div>
 
         <button onclick="closeSuccess()"
                 style="margin-top:10px;padding:8px 14px;background:#2ecc71;
@@ -646,39 +684,14 @@ SCRIPT
             idInput.addEventListener('input', updateDobFromId);
         }
 
-        // ---------- Password strength meter ----------
-        var pwInput = document.getElementById('password');
-        var bars = document.querySelectorAll('#pwBars span');
-        if (pwInput && bars.length) {
-            pwInput.addEventListener('input', function () {
-                var pw = pwInput.value;
-                var score = [pw.length >= 8, /[A-Z]/.test(pw), /\d/.test(pw), /[^a-zA-Z\d]/.test(pw)].filter(Boolean).length;
-                var colors = ['#e0e0e0', '#c41e3a', '#8a6a20', '#2d5a4a', '#2d5a4a'];
-                bars.forEach(function (b, i) {
-                    b.style.background = i < score ? colors[score] : '#e0e0e0';
-                });
+        function selectedTestTypes() {
+            return Array.from(document.querySelectorAll('#labtech_testTypes input:checked'));
+        }
+        document.querySelectorAll('#labtech_testTypes input').forEach(function (box) {
+            box.addEventListener('change', function () {
+                if (selectedTestTypes().length) document.getElementById('testTypeHint').style.display = 'none';
             });
-        }
-
-        // ---------- Confirm-password live check ----------
-        var pwNew = document.getElementById('password');
-        var pwConfirm = document.getElementById('confirmPassword');
-        var pwMatchHint = document.getElementById('pwMatchHint');
-
-        function checkMatch() {
-            if (pwConfirm.value && pwNew.value !== pwConfirm.value) {
-                pwMatchHint.style.display = 'block';
-                pwConfirm.setCustomValidity('Passwords do not match');
-            } else {
-                pwMatchHint.style.display = 'none';
-                pwConfirm.setCustomValidity('');
-            }
-        }
-
-        if (pwNew && pwConfirm) {
-            pwNew.addEventListener('input', checkMatch);
-            pwConfirm.addEventListener('input', checkMatch);
-        }
+        });
 
         // ---------- Role-specific field maps (used to build the summary) ----------
         var roleFieldMap = {
@@ -739,16 +752,22 @@ SCRIPT
             if (!form.reportValidity()) return;
 
             var role = roleSelect.selectedOptions[0]?.dataset.role || '';
-            var requiredByRole = { Admin: ['admin_employeeNumber','admin_accessLevel'], Doctor: ['doctor_hpcsaNumber','doctor_specialization','doctor_qualification','doctor_department'], Patient: ['patient_emergencyName','patient_emergencyPhone'], LabTechnician: ['labtech_employeeNumber','labtech_department','labtech_shift'], LabManager: ['labmgr_employeeNumber','labmgr_department','labmgr_yearsExperience'] };
-            for (var id of (requiredByRole[role] || [])) { var el = document.getElementById(id); if (!el.value.trim()) { el.setCustomValidity('This field is required'); el.reportValidity(); el.addEventListener('input', function () { this.setCustomValidity(''); }, { once: true }); return; } }
+            var requiredByRole = { Admin: ['admin_employeeNumber','admin_accessLevel'], Doctor: ['doctor_hpcsaNumber','doctor_specialization'], Patient: ['patient_emergencyName','patient_emergencyPhone'], LabTechnician: ['labtech_employeeNumber','labtech_department','labtech_shift'], LabManager: ['labmgr_employeeNumber','labmgr_department','labmgr_yearsExperience'] };
+            for (var id of (requiredByRole[role] || [])) { var el = document.getElementById(id); if (!el.value.trim()) { el.setCustomValidity('This field is required'); el.reportValidity(); el.addEventListener('input', function () { this.setCustomValidity(''); }, { once: true }); el.addEventListener('change', function () { this.setCustomValidity(''); }, { once: true }); return; } }
+            if (role === 'LabTechnician' && !selectedTestTypes().length) {
+                var hint = document.getElementById('testTypeHint');
+                hint.style.display = 'block';
+                hint.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
             if (!dobInput.value) { idInput.setCustomValidity('Enter a valid SA ID number'); idInput.reportValidity(); return; }
             var grid = document.getElementById('summaryGrid');
             grid.innerHTML = '';
 
-            grid.appendChild(summaryBox('Username', fieldValue('username')));
+            grid.appendChild(summaryBox('Username (email)', fieldValue('email')));
             grid.appendChild(summaryBox('Role', roleLabels[role] || role));
             grid.appendChild(summaryBox('Name', fieldValue('firstName') + ' ' + fieldValue('surname')));
-            grid.appendChild(summaryBox('Email', fieldValue('email')));
+            grid.appendChild(summaryBox('Password', 'Generated and e-mailed'));
             grid.appendChild(summaryBox('Phone', fieldValue('phone')));
             grid.appendChild(summaryBox('Date of Birth', fieldValue('dateOfBirth')));
             grid.appendChild(summaryBox('Address', fieldValue('address'), true));
@@ -756,6 +775,9 @@ SCRIPT
             (roleFieldMap[role] || []).forEach(function (pair) {
                 grid.appendChild(summaryBox(pair[0], fieldValue(pair[1])));
             });
+            if (role === 'LabTechnician') {
+                grid.appendChild(summaryBox('Test Types', selectedTestTypes().map(function (b) { return b.dataset.name; }).join(', '), true));
+            }
 
             document.getElementById('confirmModal').classList.add('open');
         };
@@ -773,9 +795,7 @@ SCRIPT
             var error = document.getElementById('createError');
             var role = roleSelect.selectedOptions[0]?.dataset.role;
             var payload = {
-                username: value('username'), email: value('email'),
-                password: document.getElementById('password').value,
-                confirmPassword: document.getElementById('confirmPassword').value,
+                email: value('email'),
                 firstName: value('firstName'), surname: value('surname'),
                 saIdNumber: value('idNumber'), dateOfBirth: value('dateOfBirth'),
                 phone: value('phone'), address: value('address'), role: Number(roleSelect.value)
@@ -795,7 +815,8 @@ SCRIPT
             });
             if (role === 'LabTechnician') Object.assign(payload, {
                 employeeNumber: value('labtech_employeeNumber'), labDepartment: value('labtech_department'),
-                shift: numberOrNull('labtech_shift')
+                shift: numberOrNull('labtech_shift'),
+                testTypeIds: selectedTestTypes().map(function (b) { return Number(b.value); })
             });
             if (role === 'LabManager') Object.assign(payload, {
                 employeeNumber: value('labmgr_employeeNumber'), managedDepartment: value('labmgr_department'),
@@ -819,7 +840,18 @@ SCRIPT
                     var details = result.errors && Object.values(result.errors).flat().join(' ');
                     throw new Error(details || result.message || 'Could not create the user.');
                 }
+                var created = await response.json().catch(function () { return {}; });
                 closeConfirm();
+                var message = document.getElementById('successMessage');
+                var tempBox = document.getElementById('tempPasswordBox');
+                if (created.credentialsEmailed) {
+                    message.textContent = 'The account was created. Sign-in details were e-mailed to ' + created.email + '.';
+                    tempBox.style.display = 'none';
+                } else {
+                    message.textContent = 'The account was created, but the welcome e-mail could not be sent to ' + created.email + '.';
+                    document.getElementById('tempPasswordValue').textContent = created.temporaryPassword || '';
+                    tempBox.style.display = 'block';
+                }
                 document.getElementById('successModal').classList.add('open');
             } catch (e) {
                 closeConfirm();

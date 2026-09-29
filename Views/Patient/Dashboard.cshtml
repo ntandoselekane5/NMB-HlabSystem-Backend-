@@ -116,7 +116,7 @@
             display: inline-block;
         }
 
-        .status-pending {
+        .status-submitted {
             background: #fff3cd;
             color: #7a5d00;
         }
@@ -126,9 +126,8 @@
             color: #2e7d32;
         }
 
-        .status-processing,
-        .status-in-the-lab,
-        .status-awaiting-release {
+        .status-samples-received,
+        .status-in-progress {
             background: #e8ecf3;
             color: #415a77;
         }
@@ -473,7 +472,7 @@
         </div>
     </button>
 
-    <button type="button" class="stat-card" data-filter="pending" aria-pressed="false" title="Show pending requests only">
+    <button type="button" class="stat-card" data-filter="open" aria-pressed="false" title="Show requests not yet released">
         <div class="stat-icon gold" aria-hidden="true"><i class="bi bi-hourglass-split"></i></div>
         <div>
             <div class="stat-value" data-count="@pendingCount">0</div>
@@ -481,7 +480,7 @@
         </div>
     </button>
 
-    <button type="button" class="stat-card" data-filter="completed" aria-pressed="false" title="Show released results only">
+    <button type="button" class="stat-card" data-filter="released" aria-pressed="false" title="Show released results only">
         <div class="stat-icon green" aria-hidden="true"><i class="bi bi-check-circle"></i></div>
         <div>
             <div class="stat-value" data-count="@releasedCount">0</div>
@@ -511,10 +510,12 @@
                 <label class="sr-only" for="statusFilter">Filter by status</label>
                 <select id="statusFilter">
                     <option value="">All statuses</option>
+                    <option value="open">Open (not yet released)</option>
+                    <option value="submitted">Submitted</option>
+                    <option value="samples received">Samples received</option>
+                    <option value="in progress">In progress</option>
+                    <option value="completed">Completed</option>
                     <option value="released">Released</option>
-                    <option value="pending">Pending</option>
-                    <option value="in the lab">In the lab</option>
-                    <option value="awaiting release">Awaiting release</option>
                     <option value="cancelled">Cancelled</option>
                 </select>
             </div>
@@ -760,7 +761,9 @@
                 document.querySelectorAll('.test-row').forEach(function(row) {
                     var rowStatus = row.getAttribute('data-status');
                     var text = row.textContent.toLowerCase();
-                    var matchesStatus = !status || rowStatus === status;
+                    var matchesStatus = !status
+                        || rowStatus === status
+                        || (status === 'open' && rowStatus !== 'released' && rowStatus !== 'cancelled');
                     var matchesQuery = !query || text.indexOf(query) !== -1;
                     var visible = matchesStatus && matchesQuery;
                     row.classList.toggle('row-hidden', !visible);

@@ -68,9 +68,10 @@ namespace NMB_HlabSystem_Backend_
                     options.Events.OnValidatePrincipal = async context =>
                     {
                         var idValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                        var stamp = context.Principal?.FindFirstValue(User.SecurityStampClaim);
                         var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
-                        if (!int.TryParse(idValue, out var userId) ||
-                            !await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive))
+                        if (!int.TryParse(idValue, out var userId) || string.IsNullOrEmpty(stamp) ||
+                            !await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && u.SecurityStamp == stamp))
                         {
                             context.RejectPrincipal();
                             // Automatic session revocation is not a voluntary Logout event.

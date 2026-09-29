@@ -8,7 +8,7 @@
 
 <div class="tech-page-header">
     <div>
-        <h2 class="tech-page-title">Receiving sheet ó @Model.RequestNumber</h2>
+        <h2 class="tech-page-title">Receiving sheet ù @Model.RequestNumber</h2>
         <p class="tech-page-subtitle">
             Collect the containers listed below from storage, check each barcode against the tube in your hand,
             correct it if the label differs, then confirm receipt.
@@ -43,7 +43,7 @@
         <div class="tech-stat">
             <div class="tech-stat-label">Due</div>
             <div class="tech-stat-value fs-5 @(overdue ? "text-danger" : "")" style="font-size:18px!important">
-                @(Model.EarliestDue?.ToString("ddd dd MMM HH:mm") ?? "ó")
+                @(Model.EarliestDue?.ToString("ddd dd MMM HH:mm") ?? "ù")
             </div>
         </div>
     </div>
@@ -104,15 +104,16 @@
                                 </div>
 
                                 <div class="col-md-5">
-                                    <label class="form-label small mb-1">Barcode on the tube (editable)</label>
+                                    <label class="form-label small mb-1">Scan the barcode on the tube</label>
                                     <div class="d-flex align-items-center gap-2">
                                         @{ ViewData["ShowText"] = false; ViewData["Large"] = true; }
                                         @await Html.PartialAsync("_Barcode", (string)sample.Barcode)
                                         @{ ViewData["ShowText"] = true; ViewData["Large"] = false; }
                                         <input type="text" name="barcodes" class="form-control tech-barcode"
-                                               value="@sample.Barcode" required />
+                                               value="@(sample.Received ? sample.Barcode : "")"
+                                               placeholder="Expected: @sample.Barcode" autocomplete="off" required />
                                     </div>
-                                    <div class="form-text">Overwrite this if the physical label does not match.</div>
+                                    <div class="form-text">The scan must match the barcode the doctor registered.</div>
                                 </div>
 
                                 <div class="col-md-3">
@@ -142,6 +143,13 @@
                             <input type="hidden" name="testRequestIdGroups" value="@string.Join(",", sample.TestRequestIds)" />
                         </div>
                     }
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="allowBarcodeCorrection" value="true" id="allowBarcodeCorrection" />
+                        <label class="form-check-label small" for="allowBarcodeCorrection">
+                            The tube label differs from the request and I have confirmed the tube is correct ó update the request barcode.
+                        </label>
+                    </div>
 
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn tech-btn-primary"
@@ -188,7 +196,7 @@
                                 <td>@test.Category</td>
                                 <td class="text-center">@test.TurnaroundDisplay</td>
                                 <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
-                                    @(test.DueDate?.ToString("dd MMM HH:mm") ?? "ó")
+                                    @(test.DueDate?.ToString("dd MMM HH:mm") ?? "ù")
                                 </td>
                                 <td>
                                     @if (test.ConsumablesAvailable)

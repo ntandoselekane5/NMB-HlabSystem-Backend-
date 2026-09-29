@@ -11,5 +11,8 @@
         public bool IsActive { get; set; }
         public bool MustChangePassword { get; set; }
         public DateTime CreatedAt { get; set; }
+        public bool CredentialsEmailed { get; set; }
+        // Only returned when the welcome e-mail could not be sent, so the admin can hand it over.
+        public string? TemporaryPassword { get; set; }
     }
 }

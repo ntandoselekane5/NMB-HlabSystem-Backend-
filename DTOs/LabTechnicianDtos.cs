@@ -41,6 +41,8 @@ public class ConfirmReceiveDto
     public string[] IdGroups { get; set; } = Array.Empty<string>();
     public string[] Barcodes { get; set; } = Array.Empty<string>();
     public string TechnicianName { get; set; } = string.Empty;
+    /// <summary>When false, a scanned barcode must match the one registered on the request.</summary>
+    public bool AllowBarcodeCorrection { get; set; }
 }
 
 /// <summary>Standard success/error envelope for technician mutations.</summary>

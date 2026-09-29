@@ -186,10 +186,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             status = StatusNames.Pending;
         else if (items.TrueForAll(i => StatusMapper.IsCapturedProgress(i.ProgressStatusId)))
             status = StatusNames.Completed;
-        else if (items.Exists(i => StatusMapper.IsCapturedProgress(i.ProgressStatusId)))
-            status = StatusNames.InProgress;
         else if (items.Exists(i => StatusMapper.IsStartedProgress(i.ProgressStatusId)))
-            status = StatusNames.Selected;
+            status = StatusNames.InProgress;
         else
             status = StatusNames.SamplesReceived;
 
@@ -234,6 +232,31 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             .FirstOrDefault();
         if (taken != null)
             return SelectTestResultDto.Fail($"Barcode {taken} is already assigned to a sample on another request.");
+
+        for (var i = 0; i < idGroups.Length; i++)
+        {
+            var scanned = i < barcodes.Length ? barcodes[i]?.Trim() : null;
+            var groupItems = (idGroups[i] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(t => int.TryParse(t, out var id) ? request.RequestItems.FirstOrDefault(x => x.RequestItemId == id) : null)
+                .Where(x => x != null)
+                .Select(x => x!)
+                .ToList();
+            if (groupItems.Count == 0) continue;
+
+            var registered = groupItems
+                .Select(x => (x.Sample ?? request.Samples.FirstOrDefault(s => s.SampleId == x.SampleId))?.Barcode)
+                .FirstOrDefault(b => !string.IsNullOrWhiteSpace(b));
+
+            if (string.IsNullOrWhiteSpace(scanned))
+                return SelectTestResultDto.Fail($"Scan or type the barcode on container {i + 1} before confirming receipt.");
+
+            if (registered != null
+                && !string.Equals(registered.Trim(), scanned, StringComparison.OrdinalIgnoreCase)
+                && !dto.AllowBarcodeCorrection)
+                return SelectTestResultDto.Fail(
+                    $"Barcode {scanned} on container {i + 1} does not match the barcode registered on {request.RequestNumber}. " +
+                    "Check that you have the right tube. If the label on the tube is correct, tick \"The tube label differs\" to update the request.");
+        }
 
         var received = 0;
         var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? "Lab Technician" : dto.TechnicianName;

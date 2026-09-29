@@ -998,15 +998,23 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             var body = mode == "appointment"
                 ? $"<p>Hello {patient.FirstName},</p><p>Your doctor has asked you to book an appointment to discuss your laboratory results for request <b>{entity.RequestNumber}</b>.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note: {System.Net.WebUtility.HtmlEncode(note)}</p>")
-                : $"<p>Hello {patient.FirstName},</p><p>Your laboratory results for request <b>{entity.RequestNumber}</b> are now available in the patient portal.</p>"
+                : $"<p>Hello {patient.FirstName},</p><p>Your laboratory results for request <b>{entity.RequestNumber}</b> are attached and are also available in the patient portal.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note from your doctor: {System.Net.WebUtility.HtmlEncode(note)}</p>");
+
+            var released = RequestOfForDoctor(entity.TestRequestId);
+            byte[]? pdf = null;
+            if (mode == "results" && released != null)
+                pdf = DoctorResultPdf.Build(released, PatientOf(released.PatientId), DoctorName, TestTypeOf, note);
 
             _ = _email.SendAsync(
                 patient.Email,
                 mode == "appointment"
                     ? $"Appointment requested — {entity.RequestNumber}"
                     : $"Results available — {entity.RequestNumber}",
-                body);
+                body,
+                pdf == null ? null : DoctorResultPdf.FileName(released!),
+                pdf);
+            return released;
         }
 
         return RequestOfForDoctor(entity.TestRequestId);

@@ -217,8 +217,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             // Removes forced password change requirement
             user.MustChangePassword = false;
+            user.SecurityStamp = Models.User.NewSecurityStamp();
 
             await Db.SaveChangesAsync();
+            await RefreshUserClaimsAsync(user);
 
 
 
@@ -307,13 +309,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Name, $"{user.FirstName} {user.Surname}"),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role.ToString())
+                new Claim(ClaimTypes.Role, user.Role.ToString()),
+                new Claim(Models.User.SecurityStampClaim, user.SecurityStamp)
             };
 
             var identity = new ClaimsIdentity(
                 claims,
                 CookieAuthenticationDefaults.AuthenticationScheme);
 
+            HttpContext.Items["AuditSkipLogin"] = true;
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 new ClaimsPrincipal(identity),

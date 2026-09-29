@@ -50,7 +50,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             ViewBag.RecentRequests = rows;
             ViewBag.TotalCount = rows.Count;
-            ViewBag.PendingCount = rows.Count(r => r.Status is "Pending" or "In the lab" or "Awaiting release");
+            ViewBag.PendingCount = rows.Count(r => r.Status is "Submitted" or "Samples received" or "In progress" or "Completed");
             ViewBag.ReleasedCount = rows.Count(r => r.Status == "Released");
 
             ViewBag.Conditions = await _db.PatientConditions.AsNoTracking()
@@ -335,13 +335,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
         private static string PatientLineStatus(Models.LabWorkflow.LabRequestItem i)
         {
             var request = i.TestRequest;
-            if (request.RequestStatusId == StatusMapper.RequestCancelled) return "Cancelled";
-            if (request.RequestStatusId == StatusMapper.RequestReleased) return "Released";
-            if (request.RequestStatusId == StatusMapper.RequestCompleted
-                || i.ProgressStatusId == StatusMapper.ProgressVerified)
-                return "Awaiting release";
-            if (request.RequestStatusId == StatusMapper.RequestPending) return "Pending";
-            return "In the lab";
+            return request.RequestStatusId switch
+            {
+                StatusMapper.RequestCancelled => "Cancelled",
+                StatusMapper.RequestReleased => "Released",
+                StatusMapper.RequestCompleted => "Completed",
+                StatusMapper.RequestPending => "Submitted",
+                StatusMapper.RequestSamplesReceived => "Samples received",
+                _ => "In progress"
+            };
         }
 
         public async Task<IActionResult> ViewResult(int id)

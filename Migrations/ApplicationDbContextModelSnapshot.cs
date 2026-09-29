@@ -1456,6 +1456,11 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasMaxLength(13)
                         .HasColumnType("nvarchar(13)");
 
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
                     b.Property<string>("Surname")
                         .IsRequired()
                         .HasMaxLength(100)

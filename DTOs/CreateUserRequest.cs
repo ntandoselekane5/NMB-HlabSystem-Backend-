@@ -7,17 +7,9 @@ namespace NMB_HlabSystem_Backend_.DTOs
     public class CreateUserRequest : IValidatableObject
     {
         // ---------- Common fields ----------
-        [Required, MaxLength(256)]
-        public string Username { get; set; } = string.Empty;
-
+        // The e-mail address is the username; the password is generated and e-mailed by the server.
         [Required, EmailAddress, MaxLength(256)]
         public string Email { get; set; } = string.Empty;
-
-        [Required, PasswordComplexity]
-        public string Password { get; set; } = string.Empty;
-
-        [Required]
-        public string ConfirmPassword { get; set; } = string.Empty;
 
         [Required, MaxLength(100)]
         public string FirstName { get; set; } = string.Empty;
@@ -71,6 +63,7 @@ namespace NMB_HlabSystem_Backend_.DTOs
         [MaxLength(150)]
         public string? LabDepartment { get; set; }
         public Shift? Shift { get; set; }
+        public List<int>? TestTypeIds { get; set; }
 
         // ---------- Lab Manager ----------
         [MaxLength(150)]
@@ -91,13 +84,6 @@ namespace NMB_HlabSystem_Backend_.DTOs
             if (Shift.HasValue && !Enum.IsDefined(Shift.Value))
                 yield return new ValidationResult("Please select a valid shift.", new[] { nameof(Shift) });
 
-            if (Password != ConfirmPassword)
-            {
-                yield return new ValidationResult(
-                    "Password and Confirm Password do not match.",
-                    new[] { nameof(ConfirmPassword) });
-            }
-
             switch (Role)
             {
                 case UserRole.Admin:
@@ -112,10 +98,6 @@ namespace NMB_HlabSystem_Backend_.DTOs
                         yield return new ValidationResult("HPCSA Number is required for Doctor users.", new[] { nameof(HPCSANumber) });
                     if (string.IsNullOrWhiteSpace(Specialization))
                         yield return new ValidationResult("Specialization is required for Doctor users.", new[] { nameof(Specialization) });
-                    if (string.IsNullOrWhiteSpace(Qualification))
-                        yield return new ValidationResult("Qualification is required for Doctor users.", new[] { nameof(Qualification) });
-                    if (string.IsNullOrWhiteSpace(Department))
-                        yield return new ValidationResult("Department is required for Doctor users.", new[] { nameof(Department) });
                     break;
 
                 case UserRole.Patient:
@@ -133,6 +115,8 @@ namespace NMB_HlabSystem_Backend_.DTOs
                         yield return new ValidationResult("Lab Department is required for Lab Technician users.", new[] { nameof(LabDepartment) });
                     if (Shift == null)
                         yield return new ValidationResult("Shift is required for Lab Technician users.", new[] { nameof(Shift) });
+                    if (TestTypeIds is not { Count: > 0 })
+                        yield return new ValidationResult("Assign at least one test type to the lab technician.", new[] { nameof(TestTypeIds) });
                     break;
 
                 case UserRole.LabManager:

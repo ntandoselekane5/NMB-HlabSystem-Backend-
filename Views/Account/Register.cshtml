@@ -134,6 +134,24 @@
                     color: var(--accent);
                 }
 
+            .form-section-title {
+                font-size: .78rem;
+                font-weight: 700;
+                letter-spacing: .06em;
+                text-transform: uppercase;
+                color: var(--accent);
+                border-bottom: 1px solid var(--border);
+                padding-bottom: 6px;
+                margin: 26px 0 14px;
+            }
+
+                .form-section-title .optional {
+                    text-transform: none;
+                    letter-spacing: 0;
+                    font-weight: 500;
+                    color: var(--text-muted);
+                }
+
             .field-hint {
                 font-size: .78rem;
                 color: var(--text-muted);
@@ -271,6 +289,36 @@
                 <span asp-validation-for="HomeAddress" class="text-danger"></span>
             </div>
 
+            <div class="form-section-title">Emergency Contact</div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label asp-for="EmergencyContactName">Contact Name</label>
+                    <input asp-for="EmergencyContactName" class="form-control" />
+                    <span asp-validation-for="EmergencyContactName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="EmergencyContactPhone">Contact Number</label>
+                    <input asp-for="EmergencyContactPhone" type="tel" class="form-control" />
+                    <span asp-validation-for="EmergencyContactPhone" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="form-section-title">Medical Aid <span class="optional">(optional)</span></div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label asp-for="MedicalAidProvider">Provider</label>
+                    <input asp-for="MedicalAidProvider" class="form-control" />
+                    <span asp-validation-for="MedicalAidProvider" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="MedicalAidNumber">Membership Number</label>
+                    <input asp-for="MedicalAidNumber" class="form-control" />
+                    <span asp-validation-for="MedicalAidNumber" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="form-section-title">Account Security</div>
+
             <div class="form-group">
                 <label asp-for="Password">Password</label>
                 <div class="password-field-wrapper">
@@ -306,6 +354,7 @@
 
     </div>
 
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <partial name="_ValidationScriptsPartial" />
     <script>
             document.querySelectorAll('.password-toggle-btn').forEach(function (btn) {

@@ -324,7 +324,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         // -- Confirm Sample Receipt (POST) --
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult ConfirmReceiveSamples(string requestNumber, string[]? testRequestIdGroups, string[]? barcodes)
+        public IActionResult ConfirmReceiveSamples(string requestNumber, string[]? testRequestIdGroups, string[]? barcodes, bool allowBarcodeCorrection = false)
         {
             if (_lab.LinesForRequest(requestNumber).Count == 0) return NotFound();
 
@@ -334,6 +334,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 IdGroups = testRequestIdGroups ?? Array.Empty<string>(),
                 Barcodes = barcodes ?? Array.Empty<string>(),
                 TechnicianName = UserName,
+                AllowBarcodeCorrection = allowBarcodeCorrection,
             });
 
             ApplyMutationResult(outcome);
@@ -1520,7 +1521,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     {
                         StatusNames.Pending,
                         StatusNames.SamplesReceived,
-                        StatusNames.Selected,
                         StatusNames.InProgress,
                         StatusNames.Completed,
                     },

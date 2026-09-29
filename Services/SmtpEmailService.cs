@@ -13,6 +13,8 @@ namespace NMB_HlabSystem_Backend_.Services
         public string FromEmail { get; set; } = string.Empty;
         public string FromName { get; set; } = "Haematology Lab System";
         public bool EnableSsl { get; set; } = true;
+        // When set, messages are written as .eml files to this folder instead of being sent.
+        public string? PickupDirectory { get; set; }
     }
 
     public class SmtpEmailService : IEmailService
@@ -34,17 +36,24 @@ namespace NMB_HlabSystem_Backend_.Services
             string? attachmentName,
             byte[]? attachmentBytes)
         {
-            if (string.IsNullOrWhiteSpace(_settings.Host) || string.IsNullOrWhiteSpace(_settings.FromEmail))
+            bool usePickup = !string.IsNullOrWhiteSpace(_settings.PickupDirectory);
+            if (!usePickup && (string.IsNullOrWhiteSpace(_settings.Host) || string.IsNullOrWhiteSpace(_settings.FromEmail)))
             {
                 // Dev / misconfigured SMTP: do not crash the request path.
                 return;
             }
 
-            using var client = new SmtpClient(_settings.Host, _settings.Port)
-            {
-                Credentials = new NetworkCredential(_settings.Username, _settings.Password),
-                EnableSsl = _settings.EnableSsl
-            };
+            using var client = usePickup
+                ? new SmtpClient
+                {
+                    DeliveryMethod = SmtpDeliveryMethod.SpecifiedPickupDirectory,
+                    PickupDirectoryLocation = Directory.CreateDirectory(_settings.PickupDirectory!).FullName
+                }
+                : new SmtpClient(_settings.Host, _settings.Port)
+                {
+                    Credentials = new NetworkCredential(_settings.Username, _settings.Password),
+                    EnableSsl = _settings.EnableSsl
+                };
 
             using var message = new MailMessage
             {
@@ -57,9 +66,12 @@ namespace NMB_HlabSystem_Backend_.Services
 
             if (attachmentBytes is { Length: > 0 } && !string.IsNullOrWhiteSpace(attachmentName))
             {
-                message.Attachments.Add(new Attachment(
-                    new MemoryStream(attachmentBytes),
-                    attachmentName));
+            message.Attachments.Add(new Attachment(
+                new MemoryStream(attachmentBytes),
+                attachmentName,
+                attachmentName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+                    ? System.Net.Mime.MediaTypeNames.Application.Pdf
+                    : System.Net.Mime.MediaTypeNames.Application.Octet));
             }
 
             await client.SendMailAsync(message);

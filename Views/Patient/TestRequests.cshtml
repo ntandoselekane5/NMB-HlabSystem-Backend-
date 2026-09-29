@@ -139,7 +139,7 @@
 
         <div class="toolbar-field grow">
             <label for="searchInput">Search</label>
-            <input type="search" id="searchInput" placeholder="Search by test type or category...">
+            <input type="search" id="searchInput" placeholder="Search by request number, test type or category...">
         </div>
 
         @* <div class="toolbar-field">
@@ -157,10 +157,11 @@
             <label for="statusFilter">Status</label>
             <select id="statusFilter">
                 <option value="">All statuses</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Samples received">Samples received</option>
+                <option value="In progress">In progress</option>
+                <option value="Completed">Completed</option>
                 <option value="Released">Released</option>
-                <option value="Awaiting release">Awaiting release</option>
-                <option value="In the lab">In the lab</option>
-                <option value="Pending">Pending</option>
                 <option value="Cancelled">Cancelled</option>
             </select>
         </div>
@@ -184,7 +185,7 @@
     <table class="table" style="margin:0;" id="requestsTable">
         <thead>
             <tr>
-                <th>#</th>
+                <th>Request #</th>
                 <th>Request Date</th>
                 <th>Test Type</th>
                 <th>Category</th>
@@ -204,18 +205,17 @@
             }
             else
             {
-                int i = 1;
                 foreach (var r in testRequests)
                 {
                     bool canView = r.Status == "Released" && r.ResultId > 0;
                     var statusClass = canView ? "status-complete" : "status-pending";
 
                     <tr class="request-row"
-                        data-test="@r.TestName"
+                        data-test="@r.TestName @r.RequestNumber"
                         data-category="@r.Category"
                         data-status="@r.Status"
                         data-date="@r.Date.ToString("yyyy-MM-dd")">
-                        <td style="font-size:12px;color:var(--text-light);">@i</td>
+                        <td style="font-size:12.5px;font-weight:600;">@r.RequestNumber</td>
                         <td style="font-size:13px;">@r.Date.ToString("dd MMM yyyy")</td>
                         <td style="font-size:13px;font-weight:500;">@r.TestName</td>
                         <td style="font-size:13px;color:var(--text-mid);">@r.Category</td>
@@ -236,7 +236,6 @@
                             }
                         </td>
                     </tr>
-                    i++;
                 }
             }
         </tbody>

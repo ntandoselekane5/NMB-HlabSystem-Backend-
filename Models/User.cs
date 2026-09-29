@@ -46,6 +46,14 @@ namespace NMB_HlabSystem_Backend_.Models
 
         public DateTime? LastPasswordChangeAt { get; set; }
 
+        public const string SecurityStampClaim = "nmb:security_stamp";
+
+        // Carried in the sign-in cookie; rotating it (logout, password change/reset) ends every existing session.
+        [Required, MaxLength(36)]
+        public string SecurityStamp { get; set; } = NewSecurityStamp();
+
+        public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
+
         // Exactly one of these will be populated, matching Role.
         public AdminProfile? AdminProfile { get; set; }
         public DoctorProfile? DoctorProfile { get; set; }

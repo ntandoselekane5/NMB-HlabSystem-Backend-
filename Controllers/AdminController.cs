@@ -160,8 +160,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         // GET: /Admin/CreateUser  (renders the create-user page/form)
-        public IActionResult CreateUser()
+        public async Task<IActionResult> CreateUser()
         {
+            ViewBag.TestTypes = await _db.TestTypes.AsNoTracking()
+                .Where(t => t.IsActive)
+                .OrderBy(t => t.Category.CategoryName).ThenBy(t => t.TestName)
+                .Select(t => new { t.Id, Name = t.TestName, Category = t.Category.CategoryName })
+                .ToListAsync();
             return View();
         }
 
@@ -177,11 +182,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (!Enum.IsDefined(request.Role))
                 return BadRequest(new { message = "Invalid role specified." });
 
-            // ---------- Uniqueness checks (fast, friendly errors) ----------
-            if (await _db.Users.AnyAsync(u => u.Username.ToLower() == request.Username.ToLower()))
-                return BadRequest(new { message = "Username is already taken." });
+            var email = request.Email.Trim();
+            var emailLower = email.ToLower();
 
-            if (await _db.Users.AnyAsync(u => u.Email.ToLower() == request.Email.ToLower()))
+            // ---------- Uniqueness checks (fast, friendly errors) ----------
+            if (await _db.Users.AnyAsync(u => u.Email.ToLower() == emailLower || u.Username.ToLower() == emailLower))
                 return BadRequest(new { message = "Email is already in use." });
 
             if (await _db.Users.AnyAsync(u => u.SAIdNumber == request.SAIdNumber))
@@ -206,11 +211,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return BadRequest(new { message = "HPCSA Number is already in use." });
             }
 
+            var testTypeIds = new List<int>();
+            if (request.Role == UserRole.LabTechnician)
+            {
+                var requested = request.TestTypeIds!.Distinct().ToList();
+                testTypeIds = await _db.TestTypes
+                    .Where(t => t.IsActive && requested.Contains(t.Id))
+                    .Select(t => t.Id)
+                    .ToListAsync();
+                if (testTypeIds.Count != requested.Count)
+                    return BadRequest(new { message = "One or more of the selected test types are no longer available." });
+            }
+
+            var tempPassword = SecureTokenGenerator.GenerateTemporaryPassword();
+
             // ---------- Build the User + role profile ----------
             var user = new User
             {
-                Username = request.Username.Trim(),
-                Email = request.Email.Trim(),
+                Username = email,
+                Email = email,
                 FirstName = request.FirstName.Trim(),
                 Surname = request.Surname.Trim(),
                 SAIdNumber = request.SAIdNumber.Trim(),
@@ -219,9 +238,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Address = request.Address.Trim(),
                 Role = request.Role,
                 IsActive = true,
-                MustChangePassword = true // admin-created staff accounts always start with a temp password
+                MustChangePassword = true
             };
-            user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+            user.PasswordHash = _passwordHasher.HashPassword(user, tempPassword);
 
             switch (request.Role)
             {
@@ -238,8 +257,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     {
                         HPCSANumber = request.HPCSANumber!.Trim(),
                         Specialization = request.Specialization!.Trim(),
-                        Qualification = request.Qualification!.Trim(),
-                        Department = request.Department!.Trim()
+                        Qualification = string.IsNullOrWhiteSpace(request.Qualification) ? request.Specialization!.Trim() : request.Qualification.Trim(),
+                        Department = string.IsNullOrWhiteSpace(request.Department) ? request.Specialization!.Trim() : request.Department.Trim()
                     };
                     break;
 
@@ -258,8 +277,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     {
                         EmployeeNumber = request.EmployeeNumber!.Trim(),
                         LabDepartment = request.LabDepartment!.Trim(),
-                        Shift = request.Shift!.Value
+                        Shift = request.Shift!.Value,
+                        TestTypeId = testTypeIds[0]
                     };
+                    foreach (var testTypeId in testTypeIds)
+                        user.LabTechnicianProfile.Assignments.Add(new LabTechnicianTestAssignment { TestTypeId = testTypeId });
                     break;
 
                 case UserRole.LabManager:
@@ -288,8 +310,26 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 await transaction.RollbackAsync();
                 return BadRequest(new
                 {
-                    message = "Could not create the user. One of the provided values (username, email, SA ID, employee number, or HPCSA number) is already in use."
+                    message = "Could not create the user. One of the provided values (email, SA ID, employee number, or HPCSA number) is already in use."
                 });
+            }
+
+            var loginUrl = Url.Action("Login", "Account", null, Request.Scheme);
+            bool emailed = true;
+            try
+            {
+                await _emailService.SendAsync(user.Email, "Your NMB Haematology Lab account",
+                    $"<p>Hello {HtmlEncoder.Default.Encode(user.FirstName)},</p>" +
+                    $"<p>An account has been created for you on the NMB Haematology Lab System as a <b>{RoleLabel(user.Role)}</b>.</p>" +
+                    $"<p>Username (your e-mail address): <b>{HtmlEncoder.Default.Encode(user.Email)}</b><br/>" +
+                    $"Temporary password: <b>{HtmlEncoder.Default.Encode(tempPassword)}</b></p>" +
+                    "<p>You will be asked to choose a new password the first time you sign in.</p>" +
+                    (string.IsNullOrEmpty(loginUrl) ? "" : $"<p><a href=\"{HtmlEncoder.Default.Encode(loginUrl)}\">Sign in</a></p>"));
+            }
+            catch (Exception ex)
+            {
+                emailed = false;
+                _logger.LogError(ex, "Failed to send the welcome e-mail for user {UserId}", user.Id);
             }
 
             var response = new UserResponse
@@ -302,11 +342,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Role = user.Role.ToString(),
                 IsActive = user.IsActive,
                 MustChangePassword = user.MustChangePassword,
-                CreatedAt = user.CreatedAt
+                CreatedAt = user.CreatedAt,
+                CredentialsEmailed = emailed,
+                TemporaryPassword = emailed ? null : tempPassword
             };
 
             return StatusCode(StatusCodes.Status201Created, response);
         }
+
+        private static string RoleLabel(UserRole role) => role switch
+        {
+            UserRole.LabTechnician => "Lab Technician",
+            UserRole.LabManager => "Lab Manager",
+            _ => role.ToString()
+        };
 
         [HttpGet]
         public async Task<IActionResult> EditUser(int id)

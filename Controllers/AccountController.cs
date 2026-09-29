@@ -32,14 +32,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Register(PatientRegisterViewModel model)
         {
-            model.Username = (model.Email ?? "").Trim();
+            model.Email = (model.Email ?? "").Trim();
+            model.Username = model.Email;
             ModelState.Remove(nameof(model.Username));
 
             if (!ModelState.IsValid) return View(model);
 
+            var email = model.Email.ToLower();
             bool emailTaken = await _db.Users.AnyAsync(u =>
-                u.Email.ToLower() == model.Email.ToLower()
-                || u.Username.ToLower() == model.Email.ToLower());
+                u.Email.ToLower() == email || u.Username.ToLower() == email);
             if (emailTaken)
             {
                 ModelState.AddModelError(nameof(model.Email), "An account with this email already exists.");
@@ -158,6 +159,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
+            if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            {
+                await _db.Users.Where(u => u.Id == userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.SecurityStamp, Models.User.NewSecurityStamp()));
+            }
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return RedirectToAction(nameof(Login));
         }
@@ -239,7 +245,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             resetToken.User.PasswordHash = _passwordHasher.HashPassword(resetToken.User, model.NewPassword);
             resetToken.User.LastPasswordChangeAt = DateTime.UtcNow;
             resetToken.User.MustChangePassword = false;
+            resetToken.User.SecurityStamp = Models.User.NewSecurityStamp();
             resetToken.IsUsed = true;
+            await _db.PasswordResetTokens
+                .Where(t => t.UserId == model.UserId && t.Id != resetToken.Id && !t.IsUsed)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.IsUsed, true));
 
             await _db.SaveChangesAsync();
 
@@ -254,7 +264,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Name, $"{user.FirstName} {user.Surname}"),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role.ToString())
+                new Claim(ClaimTypes.Role, user.Role.ToString()),
+                new Claim(Models.User.SecurityStampClaim, user.SecurityStamp)
             };
 
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

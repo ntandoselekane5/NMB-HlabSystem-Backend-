@@ -1284,6 +1284,18 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 request);
         }
 
+        public IActionResult ResultPdf(int id)
+        {
+            var request = OwnedRequest(id);
+
+            if (request == null || request.ResultedCount == 0)
+                return NotFound();
+
+            var bytes = DoctorResultPdf.Build(
+                request, _doctor.PatientOf(request.PatientId), _doctor.DoctorName, _doctor.TestTypeOf);
+            return File(bytes, "application/pdf", DoctorResultPdf.FileName(request));
+        }
+
         public IActionResult EmailForm(int id)
         {
             var request = OwnedRequest(id);
@@ -1347,9 +1359,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     $"<p>Hello {patient.FullName},</p>" +
                     $"<p>{_doctor.DoctorName} shared an interim update for request <strong>{request.RequestNumber}</strong>.</p>" +
                     $"<p>{System.Net.WebUtility.HtmlEncode(message)}</p>" +
-                    "<p>Please contact your doctor if you have questions.</p>";
+                    "<p>The verified results so far are attached as a PDF. Please contact your doctor if you have questions.</p>";
+                var pdf = DoctorResultPdf.Build(request, patient, _doctor.DoctorName, _doctor.TestTypeOf, message);
 
-                _email.SendAsync(patient.Email, subject, body).GetAwaiter().GetResult();
+                _email.SendAsync(patient.Email, subject, body, DoctorResultPdf.FileName(request), pdf).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {

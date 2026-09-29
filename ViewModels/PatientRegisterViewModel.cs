@@ -13,6 +13,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         }
 
         [Required, MaxLength(100)]
+        [Display(Name = "First name")]
         public string FirstName { get; set; } = string.Empty;
 
         [Required, MaxLength(100)]
@@ -20,19 +21,24 @@ namespace NMB_HlabSystem_Backend_.ViewModels
 
         [Required]
         [SouthAfricanId]
+        [Display(Name = "SA ID number")]
         public string SouthAfricanIdNumber { get; set; } = string.Empty;
 
         [Required]
         [DataType(DataType.Date)]
+        [Display(Name = "Date of birth")]
         public DateTime DateOfBirth { get; set; }
 
-        [Required, Phone]
+        [Required, Phone, MaxLength(30)]
+        [Display(Name = "Cellphone number")]
         public string Cellphone { get; set; } = string.Empty;
 
         [Required, EmailAddress, MaxLength(256)]
+        [Display(Name = "Email address")]
         public string Email { get; set; } = string.Empty;
 
         [Required, MaxLength(250)]
+        [Display(Name = "Home address")]
         public string HomeAddress { get; set; } = string.Empty;
 
         [Required]
@@ -44,19 +50,24 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public string Username { get; set; } = string.Empty;
 
         [Required, MaxLength(150)]
+        [Display(Name = "Emergency contact name")]
         public string EmergencyContactName { get; set; } = string.Empty;
 
-        [Required, MaxLength(30)]
+        [Required, Phone, MaxLength(30)]
+        [Display(Name = "Emergency contact number")]
         public string EmergencyContactPhone { get; set; } = string.Empty;
 
         [MaxLength(150)]
+        [Display(Name = "Medical aid provider")]
         public string? MedicalAidProvider { get; set; }
 
         [MaxLength(50)]
+        [Display(Name = "Medical aid number")]
         public string? MedicalAidNumber { get; set; }
 
         [Required]
         [Compare(nameof(Password), ErrorMessage = "Passwords do not match")]
+        [Display(Name = "Confirm password")]
         public string ConfirmPassword { get; set; } = string.Empty;
     }
 }
