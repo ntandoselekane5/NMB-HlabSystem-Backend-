@@ -90,7 +90,17 @@ namespace NMB_HlabSystem_Backend_.Data
 
         public List<StubTestResult> TestResults { get; set; } = new();
 
-        public bool IsOverdue => DueDate.HasValue && DueDate.Value < DateTime.Now;
+        /// <summary>
+        /// Still needs bench work: not yet captured (or sent back for re-capture) on a request
+        /// that has not been released or cancelled.
+        /// </summary>
+        public bool IsOpen =>
+            TestProgressStatusLookupId is 1 or 2 or 5
+            && RequestStatusLookupId is not (6 or 7);
+
+        public bool IsUrgent => Urgency is "STAT" or "Urgent";
+
+        public bool IsOverdue => IsOpen && DueDate.HasValue && DueDate.Value < DateTime.Now;
 
         /// <summary>Falls back to the test type's default sample type when the request has none.</summary>
         public string EffectiveSampleType =>

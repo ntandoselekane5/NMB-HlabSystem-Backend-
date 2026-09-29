@@ -26,9 +26,8 @@
                     This will archive the sample type. It will no longer appear in lists.
                 </div>
 
-                <form asp-action="DeleteSampleType" method="post">
+                <form asp-action="DeleteSampleTypeConfirmed" asp-route-id="@Model.Id" method="post">
                     @Html.AntiForgeryToken()
-                    <input type="hidden" name="SupplierID" value="@Model.Id" />
 
                     <div class="d-flex justify-content-between">
                         <a asp-controller="LabManager" asp-action="SampleTypes" class="btn btn-secondary">Cancel</a>

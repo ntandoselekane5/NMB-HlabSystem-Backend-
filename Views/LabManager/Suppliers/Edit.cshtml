@@ -19,7 +19,7 @@
     }
 
     .mgr-form-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 20px;
         color: var(--mgr-text-dark, #1e2420);
         margin-bottom: 6px;
@@ -56,7 +56,7 @@
         <h5 class="mgr-form-title">Edit Supplier</h5>
         <p class="mgr-form-subtitle">Update supplier contact details and email information.</p>
 
-        <form asp-action="Edit" method="post">
+        <form asp-action="EditSupplier" asp-route-id="@Model.Id" method="post">
             @Html.AntiForgeryToken()
 
             <!-- Make sure your POST controller action is looking for "SupplierID" or "id" -->

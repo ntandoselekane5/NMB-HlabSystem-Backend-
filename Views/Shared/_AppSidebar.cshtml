@@ -1,0 +1,170 @@
+@using System.Security.Claims
+@{
+    var role = User.FindFirstValue(ClaimTypes.Role) ?? "";
+    var fullName = User.Identity?.Name ?? "User";
+    var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0]));
+    var roleLabel = role switch
+    {
+        "LabTechnician" => "Lab Technician",
+        "LabManager" => "Lab Manager",
+        "Admin" => "Administrator",
+        _ => role
+    };
+    var portal = role switch
+    {
+        "Admin" => "Admin Portal",
+        "Doctor" => "Doctor Portal",
+        "LabTechnician" => "Technician Portal",
+        "LabManager" => "Manager Portal",
+        "Patient" => "Patient Portal",
+        _ => "Portal"
+    };
+
+    // Pages identify themselves through ActivePage (most portals) or ActiveNav (doctor);
+    // the lab manager portal relies on the action name.
+    var declared = ViewData["ActivePage"]?.ToString() ?? ViewData["ActiveNav"]?.ToString();
+    var active = declared ?? ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var fuzzy = declared == null; // action names such as EditTestType should light up "Test Types"
+
+    bool IsActive(string[] keys) => keys.Any(k =>
+        string.Equals(active, k, StringComparison.OrdinalIgnoreCase)
+        || (fuzzy && k.Length > 5 && active.Contains(k, StringComparison.Ordinal)));
+
+    int Count(object? v) => v is int i ? i : 0;
+
+    var sections = new List<(string Label, List<(string Text, string Icon, string Href, string[] Keys, int Badge)> Links)>();
+    void Section(string label, params (string Text, string Icon, string Href, string[] Keys, int Badge)[] links) =>
+        sections.Add((label, links.ToList()));
+    (string, string, string, string[], int) L(string text, string icon, string href, params string[] keys) => (text, icon, href, keys, 0);
+    (string, string, string, string[], int) B(string text, string icon, string href, int badge, params string[] keys) => (text, icon, href, keys, badge);
+
+    var controller = role;
+    switch (role)
+    {
+        case "Admin":
+            Section("Main", L("Dashboard", "bi-speedometer2", "/Admin/Dashboard", "Dashboard"));
+            Section("Users", L("Users", "bi-people", "/Admin/Users", "Users", "CreateUser", "EditUser", "UserDetails"));
+            Section("Medical Master Data",
+                L("Categories", "bi-tags", "/Admin/Categories", "Categories"),
+                L("Medications", "bi-capsule", "/Admin/Medications", "Medications", "CreateMedication", "EditMedication"),
+                L("Conditions", "bi-heart-pulse", "/Admin/Conditions", "Conditions", "CreateCondition", "EditCondition"),
+                L("Allergies", "bi-exclamation-triangle", "/Admin/Allergies", "Allergies", "CreateAllergy", "EditAllergy"));
+            Section("Laboratory",
+                L("Test Requests", "bi-clipboard2-pulse", "/Admin/TestRequests", "TestRequests"),
+                L("Test Catalogue", "bi-list-check", "/Admin/TestCategories", "TestCategories"));
+            Section("System",
+                L("Notifications", "bi-bell", "/Admin/Notifications", "Notifications"),
+                L("Reports", "bi-bar-chart", "/Admin/Reports", "Reports"),
+                L("Audit Log", "bi-journal-text", "/Admin/AuditLog", "AuditLog"));
+            break;
+
+        case "Doctor":
+            Section("Overview", L("Dashboard", "bi-speedometer2", "/Doctor/Dashboard", "dashboard"));
+            Section("Patients", L("My Patients", "bi-people", "/Doctor/Patients", "patients"));
+            Section("Requests",
+                L("Test Requests", "bi-file-medical", "/Doctor/Requests", "requests"),
+                B("Results", "bi-graph-up", "/Doctor/Results", Count(ViewData["ActionNeededCount"]), "results"),
+                B("Abnormal Alerts", "bi-exclamation-triangle", "/Doctor/Alerts", Count(ViewData["AlertCount"]), "alerts"));
+            Section("Reports", L("Reports", "bi-file-earmark-text", "/Doctor/Reports", "reports"));
+            break;
+
+        case "LabTechnician":
+            Section("Overview", L("Dashboard", "bi-speedometer2", "/LabTechnician/Dashboard", "Dashboard"));
+            Section("Work Queues",
+                L("Receive Samples", "bi-box-arrow-in-down", "/LabTechnician/ReceiveSamples", "ReceiveSamples", "PendingTests"),
+                L("Waiting Selection", "bi-hand-index", "/LabTechnician/WaitingSelection", "WaitingSelection"),
+                L("My Workload", "bi-check2-square", "/LabTechnician/SelectedTests", "SelectedTests", "Tasks"));
+            Section("Results",
+                L("Verify Results", "bi-shield-check", "/LabTechnician/VerifyTests", "VerifyTests"),
+                L("Re-capture Queue", "bi-arrow-clockwise", "/LabTechnician/RejectedForRecapture", "ReviewTests", "RejectedForRecapture"),
+                L("All Results", "bi-clipboard-data", "/LabTechnician/TestResults", "TestResults"));
+            Section("Priority",
+                L("Urgent (STAT)", "bi-exclamation-octagon", "/LabTechnician/UrgentTests", "UrgentTests"),
+                L("Overdue", "bi-clock-history", "/LabTechnician/OverdueTests", "OverdueTests"),
+                L("Nearing TAT Limit", "bi-hourglass-split", "/LabTechnician/NearingLimit", "NearingLimit"));
+            Section("Resources",
+                L("Consumables", "bi-box-seam", "/LabTechnician/ConsumableInventory", "Consumables", "ConsumableInventory"),
+                L("Advanced Search", "bi-search", "/LabTechnician/FilteredTests", "FilteredTests"));
+            Section("Reports",
+                L("My Reports (PDF)", "bi-file-earmark-bar-graph", "/LabTechnician/Reports", "Reports"),
+                L("Sent to Doctors", "bi-envelope-check", "/LabTechnician/SentResults", "SentResults"));
+            break;
+
+        case "LabManager":
+            Section("Overview", L("Dashboard", "bi-speedometer2", "/LabManager/Dashboard", "Dashboard"));
+            Section("Test Management",
+                L("Test Categories", "bi-tags", "/LabManager/TestCategories", "TestCategories", "TestCategory"),
+                L("Test Types", "bi-eyedropper", "/LabManager/TestTypes", "TestTypes", "TestType"),
+                L("Sample Types", "bi-droplet-half", "/LabManager/SampleTypes", "SampleTypes", "SampleType"));
+            Section("Inventory",
+                L("Consumables", "bi-box-seam", "/LabManager/Consumables", "Consumables", "Consumable"),
+                L("Suppliers", "bi-shop", "/LabManager/Suppliers", "Suppliers", "Supplier"),
+                B("Orders", "bi-truck", "/LabManager/Orders", Count((object?)ViewBag.ActiveOrderCount), "Orders", "CreateOrder", "OrderDetails", "EditOrder"),
+                L("Reorder Alerts", "bi-bell", "/LabManager/ReorderAlerts", "ReorderAlerts"));
+            Section("Users",
+                L("Doctors", "bi-person-vcard", "/LabManager/Doctors", "Doctors", "CreateDoctor", "EditDoctor"),
+                L("Lab Technicians", "bi-person-badge", "/LabManager/LabTechnicians", "LabTechnicians", "LabTechnician"));
+            Section("Reports", L("Generate Reports", "bi-file-earmark-bar-graph", "/LabManager/Reports", "Reports"));
+            break;
+
+        case "Patient":
+            Section("My Portal",
+                L("Dashboard", "bi-speedometer2", "/Patient/Dashboard", "Dashboard"),
+                L("My Profile", "bi-person-vcard", "/Patient/Profile", "Profile"));
+            Section("Lab Results",
+                L("Test Requests", "bi-file-medical", "/Patient/TestRequests", "TestRequests"),
+                L("My Reports", "bi-file-earmark-pdf", "/Patient/Reports", "Reports"),
+                L("Consent", "bi-shield-check", "/Patient/Consent", "Consent"));
+            Section("Health", L("Medical History", "bi-heart-pulse", "/Patient/MedicalHistory", "MedicalHistory"));
+            break;
+    }
+
+    var account = new List<(string Text, string Icon, string Href, string[] Keys, int Badge)>
+    {
+        L("Profile Settings", "bi-person-gear", $"/{controller}/ProfileSettings", "ProfileSettings", "UpdatePassword")
+    };
+    if (!string.IsNullOrEmpty(role))
+        sections.Add(("Account", account));
+
+    var home = string.IsNullOrEmpty(role) ? "/" : $"/{controller}/Dashboard";
+}
+
+<aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
+    <a class="app-brand" href="@home">
+        <span class="app-brand-icon" aria-hidden="true"><i class="bi bi-flask"></i></span>
+        <span class="app-brand-text">NMB-HLabSys<small>@portal</small></span>
+    </a>
+
+    <button type="button" class="app-collapse-btn" id="appCollapseBtn" aria-label="Collapse sidebar">
+        <i class="bi bi-layout-sidebar"></i><span class="app-link-text">Collapse</span>
+    </button>
+
+    <nav class="app-nav">
+        @foreach (var group in sections)
+        {
+            <div class="app-nav-label">@group.Label</div>
+            foreach (var link in group.Links)
+            {
+                var on = IsActive(link.Keys);
+                <a href="@link.Href" class="app-nav-link @(on ? "active" : "")" title="@link.Text"
+                   aria-current="@(on ? "page" : null)">
+                    <i class="bi @link.Icon" aria-hidden="true"></i>
+                    <span class="app-link-text">@link.Text</span>
+                    @if (link.Badge > 0)
+                    {
+                        <span class="app-nav-badge">@link.Badge</span>
+                    }
+                </a>
+            }
+        }
+    </nav>
+
+    <div class="app-sidebar-user">
+        <div class="app-avatar" aria-hidden="true">@initials</div>
+        <div class="app-user-info">
+            <div class="app-user-name" title="@fullName">@fullName</div>
+            <div class="app-user-role">@roleLabel</div>
+        </div>
+    </div>
+</aside>
+<div class="app-backdrop" id="appBackdrop" aria-hidden="true"></div>

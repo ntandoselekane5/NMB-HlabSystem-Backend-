@@ -1,18 +1,19 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Validation;
 
 namespace NMB_HlabSystem_Backend_.DTOs
 {
     public class CreateUserRequest : IValidatableObject
     {
         // ---------- Common fields ----------
-        [Required, MaxLength(50)]
+        [Required, MaxLength(256)]
         public string Username { get; set; } = string.Empty;
 
         [Required, EmailAddress, MaxLength(256)]
         public string Email { get; set; } = string.Empty;
 
-        [Required, MinLength(8)]
+        [Required, PasswordComplexity]
         public string Password { get; set; } = string.Empty;
 
         [Required]
@@ -26,6 +27,7 @@ namespace NMB_HlabSystem_Backend_.DTOs
 
         [Required, MaxLength(13), MinLength(13)]
         [RegularExpression(@"^\d{13}$", ErrorMessage = "SA ID Number must be exactly 13 digits.")]
+        [SouthAfricanId]
         public string SAIdNumber { get; set; } = string.Empty;
 
         [Required]
@@ -73,10 +75,22 @@ namespace NMB_HlabSystem_Backend_.DTOs
         // ---------- Lab Manager ----------
         [MaxLength(150)]
         public string? ManagedDepartment { get; set; }
+        [Range(0, 60)]
         public int? YearsOfExperience { get; set; }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
+            var dobError = SouthAfricanIdAttribute.DateOfBirthError(SAIdNumber, DateOfBirth);
+            if (dobError != null)
+                yield return new ValidationResult(dobError, new[] { nameof(DateOfBirth) });
+
+            if (!Enum.IsDefined(Role))
+                yield return new ValidationResult("Please select a valid role.", new[] { nameof(Role) });
+            if (AccessLevel.HasValue && !Enum.IsDefined(AccessLevel.Value))
+                yield return new ValidationResult("Please select a valid access level.", new[] { nameof(AccessLevel) });
+            if (Shift.HasValue && !Enum.IsDefined(Shift.Value))
+                yield return new ValidationResult("Please select a valid shift.", new[] { nameof(Shift) });
+
             if (Password != ConfirmPassword)
             {
                 yield return new ValidationResult(

@@ -20,6 +20,21 @@ namespace NMB_HlabSystem_Backend_.Validation
             return HasValidChecksum(id);
         }
 
+        /// <summary>
+        /// Returns an error message when the date of birth is implausible or does not match the
+        /// YYMMDD prefix of the ID number; otherwise null.
+        /// </summary>
+        public static string? DateOfBirthError(string? id, DateTime dateOfBirth)
+        {
+            if (dateOfBirth.Date > DateTime.Today)
+                return "Date of birth cannot be in the future.";
+            if (dateOfBirth.Year < 1900)
+                return "Please enter a valid date of birth.";
+            if (id is { Length: 13 } && id[..6] != dateOfBirth.ToString("yyMMdd"))
+                return "The first six digits of the SA ID number must match the date of birth (YYMMDD).";
+            return null;
+        }
+
         private static bool HasValidChecksum(string id)
         {
             int sumOdd = 0;

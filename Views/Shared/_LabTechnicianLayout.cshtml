@@ -1,8 +1,4 @@
-﻿@{
-	var active = ViewData["ActivePage"]?.ToString() ?? "";
-	string NavClass(params string[] keys) => keys.Contains(active) ? "tech-nav-link active" : "tech-nav-link";
-}
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="utf-8" />
@@ -71,7 +67,7 @@
 			height: 100vh;
 			height: 100dvh; /* mobile browsers shrink the viewport as the URL bar hides */
 			overflow: hidden;
-			font-family: system-ui, sans-serif;
+			font-family: var(--nmb-font);
 		}
 
 		/* ── Sidebar ─────────────────────────────── */
@@ -894,98 +890,16 @@
 					}
 		}
 	</style>
+	<link rel="stylesheet" href="~/css/app-shell.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/typography.css" asp-append-version="true" />
 </head>
-<body>
-	<div class="tech-shell">
+<body class="app-body">
+	<partial name="_AppSidebar" />
 
-		<div class="tech-backdrop" id="sidebarBackdrop"></div>
+	<div class="app-main">
+		<partial name="_AppTopbar" />
 
-		@* ── Sidebar ──────────────────────────────────────────────────────── *@
-		<aside class="tech-sidebar" id="techSidebar">
-			<div class="sidebar-brand">
-				<div class="lab-tag">NMB H-Lab</div>
-				<div class="lab-name">Technician Portal</div>
-			</div>
-
-			<div class="nav-section-label">Overview</div>
-			<a href="~/LabTechnician/Dashboard" class="@NavClass("Dashboard")">
-				<i class="bi bi-grid-1x2"></i> Dashboard
-			</a>
-
-			<div class="nav-section-label">Work Queues</div>
-			<a href="~/LabTechnician/ReceiveSamples" class="@NavClass("ReceiveSamples", "PendingTests")">
-				<i class="bi bi-box-arrow-in-down"></i> Receive Samples
-			</a>
-			<a href="~/LabTechnician/WaitingSelection" class="@NavClass("WaitingSelection")">
-				<i class="bi bi-hand-index"></i> Waiting Selection
-			</a>
-			<a href="~/LabTechnician/SelectedTests" class="@NavClass("SelectedTests", "Tasks")">
-				<i class="bi bi-check2-square"></i> My Workload
-			</a>
-
-			<div class="nav-section-label">Results</div>
-			<a href="~/LabTechnician/VerifyTests" class="@NavClass("VerifyTests")">
-				<i class="bi bi-shield-shaded"></i> Verify Results
-			</a>
-			<a href="~/LabTechnician/RejectedForRecapture" class="@NavClass("ReviewTests")">
-				<i class="bi bi-arrow-clockwise"></i> Re-capture Queue
-			</a>
-			<a href="~/LabTechnician/TestResults" class="@NavClass("TestResults")">
-				<i class="bi bi-vial"></i> All Results
-			</a>
-
-			<div class="nav-section-label">Priority</div>
-			<a href="~/LabTechnician/UrgentTests" class="@NavClass("UrgentTests")">
-				<i class="bi bi-exclamation-triangle"></i> Urgent (STAT)
-			</a>
-			<a href="~/LabTechnician/OverdueTests" class="@NavClass("OverdueTests")">
-				<i class="bi bi-clock-history"></i> Overdue
-			</a>
-			<a href="~/LabTechnician/NearingLimit" class="@NavClass("NearingLimit")">
-				<i class="bi bi-hourglass"></i> Nearing TAT Limit
-			</a>
-
-			<div class="nav-section-label">Resources</div>
-			<a href="~/LabTechnician/ConsumableInventory" class="@NavClass("Consumables")">
-				<i class="bi bi-box-seam"></i> Consumables
-			</a>
-			<a href="~/LabTechnician/FilteredTests" class="@NavClass("FilteredTests")">
-				<i class="bi bi-search"></i> Advanced Search
-			</a>
-
-			<div class="nav-section-label">Reports</div>
-			<a href="~/LabTechnician/Reports" class="@NavClass("Reports")">
-				<i class="bi bi-file-earmark-bar-graph"></i> My Reports (PDF)
-			</a>
-			<a href="~/LabTechnician/SentResults" class="@NavClass("SentResults")">
-				<i class="bi bi-envelope-check"></i> Sent to Doctors
-			</a>
-
-			<div class="nav-section-label">Account</div>
-			<a href="~/LabTechnician/Settings" class="@NavClass("Settings")">
-				<i class="bi bi-gear"></i> Settings
-			</a>
-
-			<div class="sidebar-footer">
-				<div class="user-avatar">@(string.Join("", (User.Identity?.Name ?? "Lab Technician").Split(' ').Where(p => p.Length > 0).Take(2).Select(p => p[0])))</div>
-				<div>
-					<div class="user-name">@(User.Identity?.Name ?? "Lab Technician")</div>
-					<div class="user-role">Lab Technician</div>
-				</div>
-			</div>
-		</aside>
-
-		@* ── Main ─────────────────────────────────────────────────────────── *@
-		<div class="tech-main">
-			<div class="tech-topbar">
-				<button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar" title="Menu">
-					<i class="bi bi-list"></i>
-				</button>
-				<div class="topbar-spacer"></div>
-				@await Component.InvokeAsync("TechnicianHeader")
-			</div>
-
-			<div class="tech-content">
+			<div class="app-page-body tech-content">
 				@RenderBody()
 			</div>
 
@@ -1010,8 +924,6 @@
 					</div>
 				}
 			</div>
-		</div>
-
 	</div>
 
 	@* Success confirmation — shown after any confirmed submit/redirect. *@
@@ -1062,35 +974,8 @@
 
 	<script src="~/lib/jquery/dist/jquery.min.js"></script>
 	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+	<script src="~/js/app-shell.js" asp-append-version="true"></script>
 	<script>
-		(function () {
-			const shell = document.querySelector('.tech-shell');
-			const sidebar = document.getElementById('techSidebar');
-			const backdrop = document.getElementById('sidebarBackdrop');
-			const narrow = window.matchMedia('(max-width: 991.98px)');
-
-			function closeDrawer() {
-				shell.classList.remove('sidebar-open');
-			}
-
-			document.getElementById('sidebarToggle')?.addEventListener('click', () => {
-				shell.classList.toggle(narrow.matches ? 'sidebar-open' : 'sidebar-collapsed');
-			});
-
-			backdrop?.addEventListener('click', closeDrawer);
-
-			sidebar?.addEventListener('click', e => {
-				if (narrow.matches && e.target.closest('a')) closeDrawer();
-			});
-
-			document.addEventListener('keydown', e => {
-				if (e.key === 'Escape') closeDrawer();
-			});
-
-			narrow.addEventListener('change', () => {
-				shell.classList.remove('sidebar-open', 'sidebar-collapsed');
-			});
-		})();
 
 		// ── Outcome toasts (errors only) ──────────────────────────────
 		(function () {
@@ -1273,6 +1158,7 @@
 		})();
 	</script>
 	@await RenderSectionAsync("Scripts", required: false)
+	<partial name="_AppModals" />
 </body>
 </html>
 

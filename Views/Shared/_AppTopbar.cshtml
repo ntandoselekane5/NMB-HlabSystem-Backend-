@@ -1,0 +1,91 @@
+@using System.Security.Claims
+@{
+    var role = User.FindFirstValue(ClaimTypes.Role) ?? "";
+    var fullName = User.Identity?.Name ?? "User";
+    var email = User.FindFirstValue(ClaimTypes.Email) ?? "";
+    var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0]));
+    var title = ViewData["Title"]?.ToString() ?? "";
+
+    // Doctor pages publish a breadcrumb; keep it as a quiet sub-line under the title.
+    var crumb = ViewData["Crumb"]?.ToString();
+    var crumbLeaf = ViewData["CrumbLeaf"]?.ToString();
+    var crumbHref = ViewData["CrumbHref"]?.ToString();
+}
+
+<header class="app-topnav">
+    <button type="button" class="app-menu-btn" id="appMenuBtn" aria-label="Open navigation" aria-controls="appSidebar">
+        <i class="bi bi-list"></i>
+    </button>
+
+    <div class="app-topnav-heading">
+        <div class="app-topnav-title">@title</div>
+        @if (!string.IsNullOrEmpty(crumb))
+        {
+            <div class="app-crumbs">
+                @if (!string.IsNullOrEmpty(crumbLeaf) && !string.IsNullOrEmpty(crumbHref))
+                {
+                    <a href="@crumbHref">@crumb</a><span> / </span><span>@crumbLeaf</span>
+                }
+                else
+                {
+                    <span>@crumb</span>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="app-topnav-right">
+        @switch (role)
+        {
+            case "Admin":
+                <a href="/Admin/Notifications" class="app-icon-btn" title="Notifications" aria-label="Notifications">
+                    <i class="bi bi-bell"></i>
+                </a>
+                break;
+            case "Doctor":
+                <partial name="~/Views/Doctor/_DoctorNotifications.cshtml" />
+                break;
+            case "LabTechnician":
+                @await Component.InvokeAsync("TechnicianHeader")
+                break;
+            case "LabManager":
+                <a href="/LabManager/ReorderAlerts" class="app-icon-btn" title="Reorder alerts" aria-label="Reorder alerts">
+                    <i class="bi bi-bell"></i>
+                </a>
+                break;
+        }
+
+        @if (!string.IsNullOrEmpty(role))
+        {
+            <div class="app-menu-wrap">
+                <button type="button" class="app-icon-btn" id="appProfileBtn" title="Profile settings"
+                        aria-label="Profile menu" aria-haspopup="true" aria-expanded="false" aria-controls="appProfileMenu">
+                    <i class="bi bi-person"></i>
+                </button>
+                <div class="app-dropdown" id="appProfileMenu" role="menu">
+                    <div class="app-dropdown-head">
+                        <div class="app-avatar" aria-hidden="true">@initials</div>
+                        <div class="app-user-info">
+                            <div class="app-user-name">@fullName</div>
+                            <div class="app-user-role" title="@email">@email</div>
+                        </div>
+                    </div>
+                    <a class="app-dropdown-item" role="menuitem" href="/@role/ProfileSettings">
+                        <i class="bi bi-person-gear"></i> Profile Settings
+                    </a>
+                    <a class="app-dropdown-item" role="menuitem" href="/@role/ProfileSettings#password">
+                        <i class="bi bi-key"></i> Change Password
+                    </a>
+                    <div class="app-dropdown-sep"></div>
+                    <button type="button" class="app-dropdown-item is-danger" role="menuitem" data-app-logout>
+                        <i class="bi bi-box-arrow-right"></i> Logout
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="app-logout-btn" data-app-logout>
+                <i class="bi bi-box-arrow-right"></i><span class="app-link-text">Logout</span>
+            </button>
+        }
+    </div>
+</header>

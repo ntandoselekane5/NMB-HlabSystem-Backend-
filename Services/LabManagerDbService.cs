@@ -31,6 +31,8 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public TestCategory CreateCategory(string categoryName, string description)
         {
+            categoryName = Required(categoryName, "Category name");
+            description = description?.Trim() ?? string.Empty;
             if (_db.TestCategories.Any(x => x.IsActive && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
 
@@ -44,6 +46,8 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var category = _db.TestCategories.FirstOrDefault(c => c.Id == id);
             if (category == null) return null;
+            categoryName = Required(categoryName, "Category name");
+            description = description?.Trim() ?? string.Empty;
 
             if (_db.TestCategories.Any(x => x.IsActive && x.Id != id && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
@@ -71,6 +75,8 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public SampleType CreateSampleType(string name, string description, string? tubeColour = null)
         {
+            name = Required(name, "Sample type name");
+            description = description?.Trim() ?? string.Empty;
             if (_db.SampleTypes.Any(x => x.IsActive && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
 
@@ -90,6 +96,8 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
             if (sampleType == null) return null;
+            name = Required(name, "Sample type name");
+            description = description?.Trim() ?? string.Empty;
 
             if (_db.SampleTypes.Any(x => x.IsActive && x.Id != id && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
@@ -168,6 +176,7 @@ namespace NMB_HlabSystem_Backend_.Services
             decimal minRange, decimal maxRange, int turnaroundTimeMinutes,
             IEnumerable<int> consumableIds, IEnumerable<int> technicianIds)
         {
+            testName = ValidateTestType(testName, categoryId, sampleTypeId, minRange, maxRange, turnaroundTimeMinutes);
             if (_db.TestTypes.Any(x => x.IsActive && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
 
@@ -207,6 +216,7 @@ namespace NMB_HlabSystem_Backend_.Services
                 .FirstOrDefault(t => t.Id == id);
 
             if (testType == null) return null;
+            testName = ValidateTestType(testName, categoryId, sampleTypeId, minRange, maxRange, turnaroundTimeMinutes);
             if (_db.TestTypes.Any(x => x.IsActive && x.Id != id && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
 
@@ -230,6 +240,23 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             SyncTestTypeAssignments(testType.Id, techs.Select(t => t.UserId));
             return testType;
+        }
+
+        private string ValidateTestType(string testName, int categoryId, int sampleTypeId,
+            decimal minRange, decimal maxRange, int turnaroundTimeMinutes)
+        {
+            testName = Required(testName, "Test name");
+            if (!_db.TestCategories.Any(c => c.Id == categoryId && c.IsActive))
+                throw new InvalidOperationException("Please select a valid test category.");
+            if (!_db.SampleTypes.Any(s => s.Id == sampleTypeId && s.IsActive))
+                throw new InvalidOperationException("Please select a valid sample type.");
+            if (minRange < 0 || maxRange < 0)
+                throw new InvalidOperationException("Normal range values cannot be negative.");
+            if (minRange > maxRange)
+                throw new InvalidOperationException("The normal range minimum cannot be greater than the maximum.");
+            if (turnaroundTimeMinutes <= 0)
+                throw new InvalidOperationException("Turnaround time must be greater than zero minutes.");
+            return testName;
         }
 
         private void SyncTestTypeAssignments(int testTypeId, IEnumerable<int> technicianUserIds)
@@ -265,6 +292,10 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var testType = _db.TestTypes.FirstOrDefault(t => t.Id == id);
             if (testType == null) return false;
+            if (_db.LabRequestItems.Any(i => i.TestTypeId == id
+                    && i.ProgressStatusId != StatusMapper.ProgressVerified
+                    && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled))
+                return false;
 
             testType.IsActive = false;
             _db.SaveChanges();
@@ -291,8 +322,19 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public Consumable? GetConsumable(int id) => _db.Consumables.Include(c => c.Supplier).FirstOrDefault(c => c.Id == id);
 
+        private string ValidateConsumable(string name, int reorderLevel, int quantityOnHand, int supplierId)
+        {
+            name = Required(name, "Consumable name");
+            if (reorderLevel < 0) throw new InvalidOperationException("Reorder level cannot be negative.");
+            if (quantityOnHand < 0) throw new InvalidOperationException("Quantity on hand cannot be negative.");
+            if (!_db.Suppliers.Any(s => s.Id == supplierId && s.IsActive))
+                throw new InvalidOperationException("Please select a valid supplier.");
+            return name;
+        }
+
         public Consumable CreateConsumable(string name, int reorderLevel, int quantityOnHand, int supplierId)
         {
+            name = ValidateConsumable(name, reorderLevel, quantityOnHand, supplierId);
             if (_db.Consumables.Any(x => x.IsActive && x.ConsumableName == name))
                 throw new InvalidOperationException("A consumable with that name already exists.");
 
@@ -314,6 +356,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == id);
             if (consumable == null) return null;
+            name = ValidateConsumable(name, reorderLevel, quantityOnHand, supplierId);
             if (_db.Consumables.Any(x => x.IsActive && x.Id != id && x.ConsumableName == name))
                 throw new InvalidOperationException("A consumable with that name already exists.");
 
@@ -330,6 +373,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == id);
             if (consumable == null) return false;
+            if (_db.TestTypes.Any(t => t.IsActive && t.Consumables.Any(c => c.Id == id))) return false;
 
             consumable.IsActive = false;
             _db.SaveChanges();
@@ -339,14 +383,19 @@ namespace NMB_HlabSystem_Backend_.Services
         public bool AdjustStock(int consumableId, int value, string mode)
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == consumableId);
-            if (consumable == null) return false;
+            if (consumable == null || !consumable.IsActive || value < 0) return false;
 
             if (mode.Equals("set", StringComparison.OrdinalIgnoreCase))
                 consumable.QuantityOnHand = value;
             else if (mode.Equals("increase", StringComparison.OrdinalIgnoreCase))
                 consumable.QuantityOnHand += value;
             else if (mode.Equals("decrease", StringComparison.OrdinalIgnoreCase))
+            {
+                if (value > consumable.QuantityOnHand) return false;
                 consumable.QuantityOnHand -= value;
+            }
+            else
+                return false;
 
             _db.SaveChanges();
             return true;
@@ -366,6 +415,9 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public Supplier CreateSupplier(string supplierName, string contactPerson, string emailAddress)
         {
+            supplierName = Required(supplierName, "Supplier name");
+            contactPerson = Required(contactPerson, "Contact person");
+            emailAddress = RequiredEmail(emailAddress);
             if (_db.Suppliers.Any(x => x.IsActive && x.SupplierName == supplierName))
                 throw new InvalidOperationException("A supplier with that name already exists.");
 
@@ -386,6 +438,9 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var supplier = _db.Suppliers.FirstOrDefault(s => s.Id == id);
             if (supplier == null) return null;
+            supplierName = Required(supplierName, "Supplier name");
+            contactPerson = Required(contactPerson, "Contact person");
+            emailAddress = RequiredEmail(emailAddress);
             if (_db.Suppliers.Any(x => x.IsActive && x.Id != id && x.SupplierName == supplierName))
                 throw new InvalidOperationException("A supplier with that name already exists.");
 
@@ -402,6 +457,9 @@ namespace NMB_HlabSystem_Backend_.Services
             var supplier = _db.Suppliers.FirstOrDefault(s => s.Id == id);
             if (supplier == null) return false;
             if (_db.Consumables.Any(c => c.IsActive && c.SupplierId == id)) return false;
+            if (_db.Orders.Any(o => o.IsActive && o.SupplierId == id
+                    && (o.Status == "Ordered" || o.Status == "Partially complete")))
+                return false;
 
             supplier.IsActive = false;
             _db.SaveChanges();
@@ -420,6 +478,12 @@ namespace NMB_HlabSystem_Backend_.Services
             var itemList = items.Where(i => i.Quantity > 0).ToList();
             if (itemList.Count == 0)
                 throw new InvalidOperationException("An order must contain at least one consumable item.");
+
+            var itemIds = itemList.Select(i => i.ConsumableId).Distinct().ToList();
+            var fromSupplier = _db.Consumables
+                .Count(c => c.IsActive && c.SupplierId == supplierId && itemIds.Contains(c.Id));
+            if (fromSupplier != itemIds.Count || itemIds.Count != itemList.Count)
+                throw new InvalidOperationException($"Every item must be an active consumable supplied by {supplier.SupplierName}, listed once.");
 
             // Prefer caller-supplied number when unique; otherwise allocate with retry.
             string number;
@@ -486,7 +550,9 @@ namespace NMB_HlabSystem_Backend_.Services
         public bool DeleteOrder(int id)
         {
             var order = _db.Orders.Include(o => o.Items).FirstOrDefault(o => o.Id == id);
-            if (order == null) return false;
+            if (order == null || !order.IsActive) return false;
+            // Received stock is already on the shelf; such orders must stay in the history.
+            if (order.Items.Any(i => i.Status == "Received")) return false;
 
             order.Status = "Cancelled";
             order.IsActive = false;
@@ -640,23 +706,29 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public DoctorUser? CreateDoctor(string name, string surname, string hpcsaNumber, string specialization, string emailAddress, string contactNumber)
         {
+            name = Required(name, "First name");
+            surname = Required(surname, "Surname");
+            hpcsaNumber = Required(hpcsaNumber, "HPCSA number");
+            emailAddress = RequiredEmail(emailAddress);
+            contactNumber = Required(contactNumber, "Contact number");
+
             if (_db.DoctorProfiles.Any(p => p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
 
-            emailAddress = emailAddress.Trim();
             if (_db.Users.Any(u => u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower()))
                 throw new InvalidOperationException("A user with that email address already exists.");
 
+            var placeholderDob = new DateTime(1985, 1, 1);
             var tempPassword = SecureTokenGenerator.GenerateTemporaryPassword();
             var user = new User
             {
                 Username = emailAddress,
                 Email = emailAddress,
-                FirstName = name.Trim(),
-                Surname = surname.Trim(),
-                Phone = contactNumber.Trim(),
-                SAIdNumber = UniquePlaceholderSaId("90"),
-                DateOfBirth = new DateTime(1985, 1, 1),
+                FirstName = name,
+                Surname = surname,
+                Phone = contactNumber,
+                SAIdNumber = UniquePlaceholderSaId(placeholderDob),
+                DateOfBirth = placeholderDob,
                 Address = "NMB Clinic",
                 Role = UserRole.Doctor,
                 IsActive = true,
@@ -701,16 +773,25 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public DoctorUser? UpdateDoctor(int id, string name, string surname, string hpcsaNumber, string specialization, string emailAddress, string contactNumber)
         {
-            var user = _db.Users.Include(u => u.DoctorProfile).FirstOrDefault(u => u.Id == id);
+            var user = _db.Users.Include(u => u.DoctorProfile).FirstOrDefault(u => u.Id == id && u.Role == UserRole.Doctor);
             if (user == null || user.DoctorProfile == null) return null;
 
-            emailAddress = emailAddress.Trim();
-            user.FirstName = name.Trim();
-            user.Surname = surname.Trim();
+            name = Required(name, "First name");
+            surname = Required(surname, "Surname");
+            hpcsaNumber = Required(hpcsaNumber, "HPCSA number");
+            emailAddress = RequiredEmail(emailAddress);
+            contactNumber = Required(contactNumber, "Contact number");
+            if (_db.DoctorProfiles.Any(p => p.UserId != id && p.HPCSANumber == hpcsaNumber))
+                throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
+            if (_db.Users.Any(u => u.Id != id && (u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower())))
+                throw new InvalidOperationException("A user with that email address already exists.");
+
+            user.FirstName = name;
+            user.Surname = surname;
             user.Email = emailAddress;
             user.Username = emailAddress;
-            user.Phone = contactNumber.Trim();
-            user.DoctorProfile.HPCSANumber = hpcsaNumber.Trim();
+            user.Phone = contactNumber;
+            user.DoctorProfile.HPCSANumber = hpcsaNumber;
             user.DoctorProfile.Specialization = string.IsNullOrWhiteSpace(specialization) ? user.DoctorProfile.Specialization : specialization.Trim();
 
             _db.SaveChanges();
@@ -719,8 +800,12 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public bool DeleteDoctor(int id)
         {
-            var user = _db.Users.FirstOrDefault(u => u.Id == id);
+            var user = _db.Users.FirstOrDefault(u => u.Id == id && u.Role == UserRole.Doctor);
             if (user == null) return false;
+            if (_db.LabTestRequests.Any(r => r.DoctorUserId == id
+                    && r.RequestStatusId != StatusMapper.RequestReleased
+                    && r.RequestStatusId != StatusMapper.RequestCancelled))
+                return false;
             user.IsActive = false;
             _db.SaveChanges();
             return true;
@@ -786,10 +871,17 @@ namespace NMB_HlabSystem_Backend_.Services
             if (typeIds.Count == 0)
                 throw new InvalidOperationException("At least one test type must be assigned to each technician.");
 
+            name = Required(name, "First name");
+            surname = Required(surname, "Surname");
+            employeeNumber = Required(employeeNumber, "Employee number");
+            emailAddress = RequiredEmail(emailAddress);
+            contactNumber = Required(contactNumber, "Contact number");
+            southAfricanIdNumber = Required(southAfricanIdNumber, "South African ID number");
+            var dob = DobFromSaId(southAfricanIdNumber);
+
             if (_db.LabTechnicianProfiles.Any(p => p.EmployeeNumber == employeeNumber))
                 throw new InvalidOperationException("A technician with that employee number already exists.");
 
-            emailAddress = emailAddress.Trim();
             if (_db.Users.Any(u => u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower()))
                 throw new InvalidOperationException("A user with that email address already exists.");
 
@@ -805,11 +897,11 @@ namespace NMB_HlabSystem_Backend_.Services
             {
                 Username = emailAddress,
                 Email = emailAddress,
-                FirstName = name.Trim(),
-                Surname = surname.Trim(),
-                Phone = contactNumber.Trim(),
-                SAIdNumber = southAfricanIdNumber.Trim(),
-                DateOfBirth = new DateTime(1990, 1, 1),
+                FirstName = name,
+                Surname = surname,
+                Phone = contactNumber,
+                SAIdNumber = southAfricanIdNumber,
+                DateOfBirth = dob,
                 Address = "NMB Laboratory",
                 Role = UserRole.LabTechnician,
                 IsActive = true,
@@ -878,14 +970,28 @@ namespace NMB_HlabSystem_Backend_.Services
             if (validTypeIds.Count == 0)
                 throw new InvalidOperationException("None of the selected test types are valid.");
 
-            emailAddress = emailAddress.Trim();
-            user.FirstName = name.Trim();
-            user.Surname = surname.Trim();
+            name = Required(name, "First name");
+            surname = Required(surname, "Surname");
+            employeeNumber = Required(employeeNumber, "Employee number");
+            emailAddress = RequiredEmail(emailAddress);
+            contactNumber = Required(contactNumber, "Contact number");
+            southAfricanIdNumber = Required(southAfricanIdNumber, "South African ID number");
+            var dob = DobFromSaId(southAfricanIdNumber);
+            if (_db.LabTechnicianProfiles.Any(p => p.UserId != id && p.EmployeeNumber == employeeNumber))
+                throw new InvalidOperationException("A technician with that employee number already exists.");
+            if (_db.Users.Any(u => u.Id != id && (u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower())))
+                throw new InvalidOperationException("A user with that email address already exists.");
+            if (_db.Users.Any(u => u.Id != id && u.SAIdNumber == southAfricanIdNumber))
+                throw new InvalidOperationException("A user with that South African ID number already exists.");
+
+            user.FirstName = name;
+            user.Surname = surname;
             user.Email = emailAddress;
             user.Username = emailAddress;
-            user.SAIdNumber = southAfricanIdNumber.Trim();
-            user.Phone = contactNumber.Trim();
-            user.LabTechnicianProfile.EmployeeNumber = employeeNumber.Trim();
+            user.SAIdNumber = southAfricanIdNumber;
+            user.DateOfBirth = dob;
+            user.Phone = contactNumber;
+            user.LabTechnicianProfile.EmployeeNumber = employeeNumber;
             user.LabTechnicianProfile.TestTypeId = validTypeIds[0];
 
             var existing = user.LabTechnicianProfile.Assignments.ToList();
@@ -905,24 +1011,69 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public bool DeleteLabTechnician(int id)
         {
-            var user = _db.Users.FirstOrDefault(u => u.Id == id);
+            var user = _db.Users.FirstOrDefault(u => u.Id == id && u.Role == UserRole.LabTechnician);
             if (user == null) return false;
+            if (_db.LabRequestItems.Any(i => i.AssignedLabTechnicianUserId == id
+                    && (i.ProgressStatusId == StatusMapper.ProgressInProgress
+                        || i.ProgressStatusId == StatusMapper.ProgressToBeReviewed)
+                    && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled))
+                return false;
             user.IsActive = false;
             _db.SaveChanges();
             return true;
         }
 
-        private string UniquePlaceholderSaId(string prefix2)
+        /// <summary>Luhn-valid SA ID whose first six digits match <paramref name="dob"/>.</summary>
+        private string UniquePlaceholderSaId(DateTime dob)
         {
-            for (var i = 0; i < 500; i++)
+            for (var i = 0; i < 10000; i++)
             {
-                var candidate = $"{prefix2}0101{i:D4}008";
-                if (candidate.Length > 13) candidate = candidate[..13];
-                while (candidate.Length < 13) candidate += "0";
+                var twelve = $"{dob:yyMMdd}{i:D4}08";
+                var candidate = twelve + LuhnCheckDigit(twelve);
                 if (!_db.Users.Any(u => u.SAIdNumber == candidate))
                     return candidate;
             }
-            return Guid.NewGuid().ToString("N")[..13];
+            throw new InvalidOperationException("Could not allocate a placeholder ID number.");
+        }
+
+        private static int LuhnCheckDigit(string twelve)
+        {
+            var sum = 0;
+            for (var i = 0; i < 12; i++)
+            {
+                var d = twelve[11 - i] - '0';
+                if (i % 2 == 0) { d *= 2; if (d > 9) d -= 9; }
+                sum += d;
+            }
+            return (10 - sum % 10) % 10;
+        }
+
+        private static string Required(string? value, string label)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                throw new InvalidOperationException($"{label} is required.");
+            return value.Trim();
+        }
+
+        private static string RequiredEmail(string? value, string label = "Email address")
+        {
+            var email = Required(value, label);
+            if (!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email) || !email.Contains('.'))
+                throw new InvalidOperationException($"{label} is not a valid email address.");
+            return email;
+        }
+
+        private static DateTime DobFromSaId(string saId)
+        {
+            if (!new NMB_HlabSystem_Backend_.Validation.SouthAfricanIdAttribute().IsValid(saId))
+                throw new InvalidOperationException("Please enter a valid 13-digit South African ID number.");
+            var yy = int.Parse(saId[..2]);
+            var year = yy <= DateTime.Today.Year % 100 ? 2000 + yy : 1900 + yy;
+            if (!DateTime.TryParseExact($"{year}{saId.Substring(2, 4)}", "yyyyMMdd",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dob)
+                || dob > DateTime.Today)
+                throw new InvalidOperationException("The South African ID number contains an invalid birth date.");
+            return dob;
         }
         public IEnumerable<ReportRow> GetReports(DateTime startDate, DateTime endDate)
         {

@@ -1,7 +1,14 @@
+﻿@model NMB_HlabSystem_Backend_.ViewModels.AdminAuditLogViewModel
 @{
     ViewData["Title"] = "Audit Log";
     ViewData["ActivePage"] = "AuditLog";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var roleLabels = new Dictionary<string, string> { ["LabTechnician"] = "Lab Technician", ["LabManager"] = "Lab Manager" };
+    string RoleLabel(string r) => roleLabels.TryGetValue(r, out var l) ? l : r;
+    var first = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * 50 + 1;
+    var last = (Model.Page - 1) * 50 + Model.Rows.Count;
+    object PageRoute(int p) => new { search = Model.Search, activity = Model.Action, role = Model.Role, onDate = Model.OnDate?.ToString("yyyy-MM-dd"), page = p };
 }
 @section Styles {
 <style>
@@ -12,11 +19,14 @@
     .audit-toolbar input,.audit-toolbar select { padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:13px; background:var(--surface); min-height:40px; }
     .audit-toolbar input[type=search] { flex:1 1 250px; max-width:340px; }
     .audit-toolbar select { min-width:145px; }
+    .audit-toolbar button, .audit-toolbar a.clear { padding:9px 14px; border-radius:8px; font-size:13px; min-height:40px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; }
+    .audit-toolbar a.clear { background:transparent; color:var(--accent); }
     .audit-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
     .audit-scroll { overflow-x:auto; }
     .audit-table { width:100%; min-width:820px; border-collapse:collapse; }
     .audit-table th,.audit-table td { padding:11px 12px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; font-size:12px; }
     .audit-table th { background:var(--bg); color:var(--text-mid); }
+    .audit-table td:nth-child(1) { white-space:nowrap; }
     .audit-table td:nth-child(2) { font-weight:600; overflow-wrap:anywhere; }
     .audit-table td:nth-child(5) { min-width:170px; }
     .audit-badge { display:inline-block; padding:4px 9px; border-radius:99px; font-size:11px; font-weight:700; background:#e8eef4; color:#2a5080; }
@@ -24,103 +34,97 @@
     .audit-badge[data-action="Logout"] { background:#fff3cd; color:#8b6700; }
     .audit-badge[data-action="Delete"],.audit-badge[data-action="Archive"],.audit-badge[data-action="Deactivate"] { background:var(--accent-pale); color:var(--accent); }
     .audit-empty { padding:35px 18px; text-align:center; color:var(--text-light); font-size:13px; }
-    .audit-status { margin-top:12px; font-size:12px; color:var(--text-light); }
+    .audit-footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px; font-size:12px; color:var(--text-light); }
+    .audit-pager { display:flex; gap:6px; }
+    .audit-pager a, .audit-pager span { padding:6px 11px; border:1px solid var(--border); border-radius:8px; text-decoration:none; color:var(--text-mid); background:var(--surface); }
+    .audit-pager span.current { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .audit-pager span.disabled { opacity:.45; }
 </style>
 }
 <div class="audit-header">
     <h2>Audit Log</h2>
-    <p>Recorded system activity. Times and date filter use UTC. The latest 200 matching events are shown; this page refreshes every 10 seconds.</p>
+    <p>Recorded system activity: sign-ins and sign-outs, and every create, update, archive and deactivation of users and medical master data. Times are shown in local time (@TimeZoneInfo.Local.StandardName).</p>
 </div>
-<div class="audit-toolbar">
-    <input type="search" id="auditSearch" placeholder="Search user or description…" aria-label="Search audit entries" />
-    <select id="auditAction" aria-label="Filter by action">
+
+<form method="get" asp-action="AuditLog" class="audit-toolbar" id="auditFilters">
+    <input type="search" name="search" value="@Model.Search" placeholder="Search user or description…" aria-label="Search audit entries" maxlength="100" />
+    <select name="activity" aria-label="Filter by action">
         <option value="">All Actions</option>
-        @foreach (var action in new[] { "Login", "Logout", "Create", "Update", "Delete", "Archive", "Restore", "Activate", "Deactivate" })
-        { <option value="@action">@action</option> }
-    </select>
-    <select id="auditRole" aria-label="Filter by role">
-        <option value="">All Roles</option>
-        <option value="Admin">Admin</option><option value="Doctor">Doctor</option>
-        <option value="LabTechnician">Lab Technician</option><option value="LabManager">Lab Manager</option>
-        <option value="Patient">Patient</option><option value="System">System</option>
-    </select>
-    <input type="date" id="auditDate" aria-label="Filter by UTC date" />
-</div>
-<div class="audit-card">
-    <div class="audit-scroll">
-        <table class="audit-table">
-            <thead><tr><th>Time (UTC)</th><th>User</th><th>Role</th><th>Action</th><th>Description</th><th>IP</th></tr></thead>
-            <tbody id="auditRows"></tbody>
-        </table>
-    </div>
-    <div class="audit-empty" id="auditEmpty" hidden>No activity found.</div>
-</div>
-<div id="auditStatus" class="audit-status" role="status" aria-live="polite"></div>
-<script>
-(() => {
-    const endpoint = '@Url.Action("AuditLogData", "Admin")';
-    const rows = document.getElementById('auditRows');
-    const empty = document.getElementById('auditEmpty');
-    const status = document.getElementById('auditStatus');
-    let requestNumber = 0;
-    let timer = null;
-    const labels = { LabTechnician: 'Lab Technician', LabManager: 'Lab Manager' };
-
-    function cell(row, value) {
-        const td = document.createElement('td');
-        td.textContent = value ?? '—';
-        row.appendChild(td);
-        return td;
-    }
-
-    async function refreshAudit() {
-        if (document.hidden) return;
-        const current = ++requestNumber;
-        const params = new URLSearchParams();
-        const values = {
-            search: document.getElementById('auditSearch').value.trim(),
-            action: document.getElementById('auditAction').value,
-            role: document.getElementById('auditRole').value,
-            onDate: document.getElementById('auditDate').value
-        };
-        Object.entries(values).forEach(([key, value]) => { if (value) params.set(key, value); });
-        try {
-            const response = await fetch(endpoint + '?' + params, { cache: 'no-store', credentials: 'same-origin' });
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            const data = await response.json();
-            if (current !== requestNumber) return;
-            rows.replaceChildren();
-            data.forEach(item => {
-                const tr = document.createElement('tr');
-                const time = new Date(item.occurredAtUtc);
-                cell(tr, Number.isNaN(time.valueOf()) ? '—' : time.toISOString().replace('T', ' ').slice(0, 19));
-                cell(tr, item.actor);
-                cell(tr, labels[item.role] || item.role);
-                const actionCell = tr.insertCell();
-                const badge = document.createElement('span');
-                badge.className = 'audit-badge';
-                badge.dataset.action = item.action;
-                badge.textContent = item.action;
-                actionCell.appendChild(badge);
-                cell(tr, item.description);
-                cell(tr, item.ipAddress);
-                rows.appendChild(tr);
-            });
-            empty.hidden = data.length !== 0;
-            empty.style.display = data.length ? 'none' : 'block';
-            status.textContent = data.length + ' event(s) shown. Last updated ' + new Date().toLocaleTimeString() + '.';
-        } catch (error) {
-            if (current === requestNumber) status.textContent = 'Could not refresh the audit log. Retrying shortly.';
+        @foreach (var a in Model.Actions)
+        {
+            <option value="@a" selected="@(a == Model.Action)">@a</option>
         }
+    </select>
+    <select name="role" aria-label="Filter by role">
+        <option value="">All Roles</option>
+        @foreach (var r in Model.Roles)
+        {
+            <option value="@r" selected="@(r == Model.Role)">@RoleLabel(r)</option>
+        }
+    </select>
+    <input type="date" name="onDate" value="@Model.OnDate?.ToString("yyyy-MM-dd")" aria-label="Filter by date" />
+    <button type="submit">Filter</button>
+    @if (!string.IsNullOrEmpty(Model.Search) || !string.IsNullOrEmpty(Model.Action) || !string.IsNullOrEmpty(Model.Role) || Model.OnDate != null)
+    {
+        <a asp-action="AuditLog" class="clear">Clear</a>
     }
+</form>
 
-    document.getElementById('auditSearch').addEventListener('input', () => {
-        clearTimeout(timer);
-        timer = setTimeout(refreshAudit, 300);
-    });
-    ['auditAction', 'auditRole', 'auditDate'].forEach(id => document.getElementById(id).addEventListener('change', refreshAudit));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAudit(); });
-    setInterval(refreshAudit, 10000);
-    refreshAudit();
-})();
+<div class="audit-card">
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="audit-empty">No activity matches the current filters.</div>
+    }
+    else
+    {
+        <div class="audit-scroll">
+            <table class="audit-table">
+                <thead><tr><th>Time</th><th>User</th><th>Role</th><th>Action</th><th>Description</th><th>IP</th></tr></thead>
+                <tbody>
+                    @foreach (var e in Model.Rows)
+                    {
+                        <tr>
+                            <td>@DateTime.SpecifyKind(e.OccurredAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy HH:mm:ss")</td>
+                            <td>@e.Actor</td>
+                            <td>@RoleLabel(e.Role)</td>
+                            <td><span class="audit-badge" data-action="@e.Action">@e.Action</span></td>
+                            <td>@e.Description</td>
+                            <td>@(string.IsNullOrEmpty(e.IpAddress) ? "—" : e.IpAddress)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="audit-footer">
+    <div>Showing @first–@last of @Model.TotalCount event(s)</div>
+    @if (Model.PageCount > 1)
+    {
+        <nav class="audit-pager" aria-label="Audit log pages">
+            @if (Model.Page > 1)
+            {
+                <a href="@Url.Action("AuditLog", PageRoute(Model.Page - 1))">‹ Previous</a>
+            }
+            else
+            {
+                <span class="disabled">‹ Previous</span>
+            }
+            <span class="current">Page @Model.Page of @Model.PageCount</span>
+            @if (Model.Page < Model.PageCount)
+            {
+                <a href="@Url.Action("AuditLog", PageRoute(Model.Page + 1))">Next ›</a>
+            }
+            else
+            {
+                <span class="disabled">Next ›</span>
+            }
+        </nav>
+    }
+</div>
+
+<script>
+    document.querySelectorAll('#auditFilters select, #auditFilters input[type=date]')
+        .forEach(el => el.addEventListener('change', () => el.form.submit()));
 </script>

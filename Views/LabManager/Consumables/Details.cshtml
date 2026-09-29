@@ -17,7 +17,7 @@
     }
 
     .mgr-detail-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 22px;
         color: var(--mgr-text-dark, #1e2420);
         margin-bottom: 6px;
@@ -88,6 +88,11 @@
         padding: 16px;
     }
 </style>
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info">@TempData["StatusMessage"]</div>
+}
+
 
 <div class="mgr-detail-card">
     <h5 class="mgr-detail-title">@Model.ConsumableName</h5>

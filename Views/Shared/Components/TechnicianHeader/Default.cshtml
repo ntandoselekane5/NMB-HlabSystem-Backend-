@@ -1,40 +1,18 @@
 ﻿@model NMB_HlabSystem_Backend_.ViewComponents.TechnicianHeaderModel
 
-<div class="tech-topbar-actions">
-    <button type="button"
-            class="tech-icon-btn"
-            data-bs-toggle="modal"
-            data-bs-target="#techNotificationsModal"
-            aria-label="Notifications"
-            title="Notifications">
-        <i class="bi bi-bell"></i>
-        @if (Model.UnreadNotificationCount > 0)
-        {
-            <span class="tech-icon-badge">@Model.UnreadNotificationCount</span>
-        }
-    </button>
-
-    <a href="~/LabTechnician/Settings"
-       class="tech-icon-btn"
-       aria-label="Profile settings"
-       title="Profile settings">
-        @if (Model.HasValidPhoto)
-        {
-            <img src="@Model.PhotoPath" alt="" class="tech-avatar-sm" />
-        }
-        else
-        {
-            <i class="bi bi-person-circle"></i>
-        }
-    </a>
-
-    <form method="post" asp-controller="Account" asp-action="Logout" class="d-inline">
-        @Html.AntiForgeryToken()
-        <button class="tech-icon-btn" type="submit" aria-label="Logout" title="Logout">
-            <i class="bi bi-box-arrow-right"></i>
-        </button>
-    </form>
-</div>
+@* Profile and logout live in the shared top bar; this component contributes the bell only. *@
+<button type="button"
+        class="app-icon-btn"
+        data-bs-toggle="modal"
+        data-bs-target="#techNotificationsModal"
+        aria-label="Notifications"
+        title="Notifications">
+    <i class="bi bi-bell"></i>
+    @if (Model.UnreadNotificationCount > 0)
+    {
+        <span class="app-notif-count">@Model.UnreadNotificationCount</span>
+    }
+</button>
 
 <div class="modal fade" id="techNotificationsModal" tabindex="-1" aria-labelledby="techNotificationsTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
@@ -78,7 +56,7 @@
                                     </div>
                                     @if (notif.RelatedTestRequestId.HasValue)
                                     {
-                                        <a href="~/LabTechnician/CaptureResultForm?requestId=@notif.RelatedTestRequestId"
+                                        <a href="~/LabTechnician/OpenTest?requestId=@notif.RelatedTestRequestId"
                                            class="btn btn-sm btn-outline-primary tech-action-btn">View</a>
                                     }
                                 </div>

@@ -50,7 +50,7 @@
     }
 
     .lm-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 30px;
         color: var(--mgr-text-dark);
         margin-bottom: 8px;
@@ -102,7 +102,7 @@
 
     .lm-stats {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
         gap: 16px;
     }
 
@@ -130,7 +130,7 @@
     }
 
     .lm-stat-value {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 28px;
         color: var(--mgr-text-dark);
     }
@@ -249,19 +249,31 @@
     <div class="lm-stats">
         <div class="lm-stat">
             <div class="lm-stat-label"><i class="bi bi-eyedropper"></i> Active test requests</div>
-            <div class="lm-stat-value">48</div>
+            <div class="lm-stat-value">@((int)(ViewBag.ActiveRequestCount ?? 0))</div>
         </div>
         <div class="lm-stat">
             <div class="lm-stat-label"><i class="bi bi-check2-circle"></i> Results awaiting review</div>
-            <div class="lm-stat-value">12</div>
+            <div class="lm-stat-value">@((int)(ViewBag.AwaitingReviewCount ?? 0))</div>
         </div>
         <div class="lm-stat">
             <div class="lm-stat-label"><i class="bi bi-exclamation-triangle"></i> Urgent cases</div>
-            <div class="lm-stat-value">5</div>
+            <div class="lm-stat-value">@((int)(ViewBag.UrgentCount ?? 0))</div>
         </div>
         <div class="lm-stat">
             <div class="lm-stat-label"><i class="bi bi-box-seam"></i> Inventory alerts</div>
-            <div class="lm-stat-value">3</div>
+            <div class="lm-stat-value">@((int)(ViewBag.ConsumableAlertCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-diagram-3"></i> Test categories</div>
+            <div class="lm-stat-value">@((int)(ViewBag.CategoryCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-flask"></i> Test types</div>
+            <div class="lm-stat-value">@((int)(ViewBag.TestTypeCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-cart4"></i> Purchase orders</div>
+            <div class="lm-stat-value">@((int)(ViewBag.OrderCount ?? 0))</div>
         </div>
     </div>
 

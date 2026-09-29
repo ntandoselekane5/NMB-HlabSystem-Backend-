@@ -1,0 +1,398 @@
+@model NMB_HlabSystem_Backend_.ViewModels.UpdateProfileViewModel
+@{
+    Layout = ViewData["Layout"] as string;
+    bool forced = ViewBag.MustChangePassword ?? false;
+    string controller = ViewBag.Controller as string ?? "";
+    string role = ViewBag.Role as string ?? "";
+    DateTime? lastChange = ViewBag.LastPasswordChangeAt as DateTime?;
+    string roleLabel = role switch
+    {
+        "LabTechnician" => "Lab Technician",
+        "LabManager" => "Lab Manager",
+        _ => role
+    };
+    string initials = string.Concat(new[] { Model.FirstName, Model.Surname }
+        .Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => char.ToUpperInvariant(s.Trim()[0])));
+}
+
+<style>
+    .ps-wrap { max-width: 980px; margin: 0 auto; font-family: inherit; }
+    .ps-head { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+    .ps-head-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--app-accent, #7a3030); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; flex-shrink: 0; }
+    .ps-head h1 { font-size: 1.45rem; margin: 0; font-weight: 700; color: #1f2937; }
+    .ps-head p { margin: 2px 0 0; color: #6b7280; font-size: .9rem; }
+    .ps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+    .ps-grid.is-single { grid-template-columns: minmax(0, 560px); justify-content: center; }
+    .ps-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.05); overflow: hidden; }
+    .ps-card-head { padding: 16px 20px; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; gap: 10px; }
+    .ps-card-head i { color: var(--app-accent, #7a3030); font-size: 1.1rem; }
+    .ps-card-head h2 { font-size: 1rem; margin: 0; font-weight: 700; color: #1f2937; }
+    .ps-card-head small { display: block; color: #6b7280; font-size: .78rem; font-weight: 400; }
+    .ps-card-body { padding: 20px; }
+    .ps-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .ps-field { margin-bottom: 14px; }
+    .ps-field label { display: block; font-size: .8rem; font-weight: 600; color: #374151; margin-bottom: 5px; }
+    .ps-field label .req { color: #b91c1c; }
+    .ps-input { width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: .9rem; background: #fff; color: #111827; transition: border-color .15s, box-shadow .15s; }
+    .ps-input:focus { outline: none; border-color: var(--app-accent, #7a3030); box-shadow: 0 0 0 3px rgba(122,48,48,.12); }
+    .ps-field.has-error .ps-input { border-color: #dc2626; }
+    .ps-error { display: none; color: #b91c1c; font-size: .76rem; margin-top: 4px; }
+    .ps-field.has-error .ps-error { display: block; }
+    .ps-hint { color: #6b7280; font-size: .76rem; margin-top: 4px; }
+    .ps-pw { position: relative; }
+    .ps-pw .ps-input { padding-right: 42px; }
+    .ps-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #6b7280; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; }
+    .ps-eye:hover { color: #111827; background: #f3f4f6; }
+    .ps-meter { height: 6px; border-radius: 4px; background: #e5e7eb; overflow: hidden; margin: 6px 0 10px; }
+    .ps-meter span { display: block; height: 100%; width: 0; background: #dc2626; transition: width .2s, background .2s; }
+    .ps-rules { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: .78rem; color: #6b7280; }
+    .ps-rules li::before { content: "\F28A"; font-family: "bootstrap-icons"; margin-right: 6px; color: #9ca3af; }
+    .ps-rules li.is-ok { color: #15803d; }
+    .ps-rules li.is-ok::before { content: "\F26B"; color: #16a34a; }
+    .ps-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+    .ps-btn { border: 0; border-radius: 8px; padding: 9px 18px; font-weight: 600; font-size: .88rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .ps-btn-primary { background: var(--app-accent, #7a3030); color: #fff; }
+    .ps-btn-primary:hover { filter: brightness(1.08); }
+    .ps-btn-ghost { background: #f3f4f6; color: #374151; }
+    .ps-btn-ghost:hover { background: #e5e7eb; }
+    .ps-banner { display: flex; gap: 12px; align-items: flex-start; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: .88rem; }
+    .ps-banner i { font-size: 1.2rem; }
+    .ps-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .ps-chip { background: #f3f4f6; color: #374151; border-radius: 999px; padding: 3px 10px; font-size: .75rem; font-weight: 600; }
+    .ps-divider { border: 0; border-top: 1px dashed #e5e7eb; margin: 6px 0 14px; }
+    @@media (max-width: 991.98px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
+    @@media (max-width: 575.98px) { .ps-row, .ps-rules { grid-template-columns: 1fr; } }
+</style>
+
+<div class="ps-wrap">
+    <div class="ps-head">
+        <div class="ps-head-avatar">@initials</div>
+        <div>
+            <h1>@(forced ? "Change your password" : "Profile Settings")</h1>
+            <p>@Model.FirstName @Model.Surname · @roleLabel · @Model.Email</p>
+        </div>
+    </div>
+
+    @if (forced)
+    {
+        <div class="ps-banner" role="alert">
+            <i class="bi bi-shield-lock"></i>
+            <div>
+                <strong>Password change required.</strong>
+                Your account is using a temporary password. Choose a new password to continue to your dashboard.
+            </div>
+        </div>
+    }
+
+    <div class="ps-grid @(forced ? "is-single" : "")">
+
+        @if (!forced)
+        {
+            <section class="ps-card" id="details">
+                <div class="ps-card-head">
+                    <i class="bi bi-person-vcard"></i>
+                    <div>
+                        <h2>Personal details</h2>
+                        <small>Your name and contact information</small>
+                    </div>
+                </div>
+                <div class="ps-card-body">
+                    <form id="psProfileForm" method="post" action="/@controller/UpdateProfile" novalidate>
+                        @Html.AntiForgeryToken()
+
+                        <div class="ps-row">
+                            <div class="ps-field">
+                                <label for="psFirstName">First name <span class="req">*</span></label>
+                                <input id="psFirstName" name="FirstName" class="ps-input" value="@Model.FirstName" maxlength="100" autocomplete="given-name" data-label="First name" />
+                                <div class="ps-error"></div>
+                            </div>
+                            <div class="ps-field">
+                                <label for="psSurname">Surname <span class="req">*</span></label>
+                                <input id="psSurname" name="Surname" class="ps-input" value="@Model.Surname" maxlength="100" autocomplete="family-name" data-label="Surname" />
+                                <div class="ps-error"></div>
+                            </div>
+                        </div>
+
+                        <div class="ps-row">
+                            <div class="ps-field">
+                                <label for="psPhone">Phone <span class="req">*</span></label>
+                                <input id="psPhone" name="Phone" type="tel" class="ps-input" value="@Model.Phone" maxlength="30" autocomplete="tel" data-label="Phone" />
+                                <div class="ps-error"></div>
+                            </div>
+                            <div class="ps-field">
+                                <label for="psEmail">Email <span class="req">*</span></label>
+                                <input id="psEmail" name="Email" type="email" class="ps-input" value="@Model.Email" maxlength="256" autocomplete="email" data-label="Email" data-original="@Model.Email" />
+                                <div class="ps-error"></div>
+                            </div>
+                        </div>
+
+                        <div class="ps-field">
+                            <label for="psUsername">Username <span class="req">*</span></label>
+                            <input id="psUsername" name="Username" class="ps-input" value="@Model.Username" maxlength="256" autocomplete="username" data-label="Username" />
+                            <div class="ps-error"></div>
+                            <div class="ps-hint">Changing your email also changes your username to the new email.</div>
+                        </div>
+
+                        <hr class="ps-divider" />
+
+                        <div class="ps-field">
+                            <label for="psProfilePassword">Current password <span class="req">*</span></label>
+                            <div class="ps-pw">
+                                <input id="psProfilePassword" name="CurrentPassword" type="password" class="ps-input" autocomplete="current-password" data-label="Current password" />
+                                <button type="button" class="ps-eye" data-ps-eye="psProfilePassword" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                            </div>
+                            <div class="ps-error"></div>
+                            <div class="ps-hint">Required to confirm it is really you.</div>
+                        </div>
+
+                        <div class="ps-actions">
+                            <button type="reset" class="ps-btn ps-btn-ghost">Reset</button>
+                            <button type="submit" class="ps-btn ps-btn-primary"><i class="bi bi-check2"></i> Save details</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        }
+
+        <section class="ps-card" id="password">
+            <div class="ps-card-head">
+                <i class="bi bi-key"></i>
+                <div>
+                    <h2>Change password</h2>
+                    <small>Keep your account secure</small>
+                </div>
+            </div>
+            <div class="ps-card-body">
+                <div class="ps-meta">
+                    <span class="ps-chip"><i class="bi bi-clock-history"></i> Last changed: @(lastChange.HasValue ? lastChange.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm") : "never")</span>
+                </div>
+
+                <form id="psPasswordForm" method="post" action="/@controller/UpdatePassword" novalidate data-forced="@(forced ? "true" : "false")">
+                    @Html.AntiForgeryToken()
+
+                    <div class="ps-field">
+                        <label for="psCurrentPassword">@(forced ? "Temporary password" : "Current password") <span class="req">*</span></label>
+                        <div class="ps-pw">
+                            <input id="psCurrentPassword" name="CurrentPassword" type="password" class="ps-input" autocomplete="current-password" data-label="Current password" />
+                            <button type="button" class="ps-eye" data-ps-eye="psCurrentPassword" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="ps-error"></div>
+                    </div>
+
+                    <div class="ps-field">
+                        <label for="psNewPassword">New password <span class="req">*</span></label>
+                        <div class="ps-pw">
+                            <input id="psNewPassword" name="NewPassword" type="password" class="ps-input" autocomplete="new-password" data-label="New password" />
+                            <button type="button" class="ps-eye" data-ps-eye="psNewPassword" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="ps-meter" aria-hidden="true"><span id="psMeter"></span></div>
+                        <div class="ps-error"></div>
+                    </div>
+
+                    <ul class="ps-rules" id="psRules">
+                        <li data-rule="length">At least 8 characters</li>
+                        <li data-rule="upper">One uppercase letter</li>
+                        <li data-rule="digit">One number</li>
+                        <li data-rule="special">One special character</li>
+                        <li data-rule="different">Different from current</li>
+                        <li data-rule="match">Passwords match</li>
+                    </ul>
+
+                    <div class="ps-field">
+                        <label for="psConfirmPassword">Confirm new password <span class="req">*</span></label>
+                        <div class="ps-pw">
+                            <input id="psConfirmPassword" name="ConfirmPassword" type="password" class="ps-input" autocomplete="new-password" data-label="Confirm new password" />
+                            <button type="button" class="ps-eye" data-ps-eye="psConfirmPassword" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="ps-error"></div>
+                    </div>
+
+                    <div class="ps-actions">
+                        @if (!forced)
+                        {
+                            <button type="reset" class="ps-btn ps-btn-ghost">Clear</button>
+                        }
+                        <button type="submit" class="ps-btn ps-btn-primary"><i class="bi bi-shield-check"></i> Update password</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        "use strict";
+
+        var shell = window.AppShell || {
+            confirm: function (o) { return Promise.resolve(window.confirm((o.title || "") + "\n" + (o.text || ""))); },
+            alert: function (o) { window.alert((o.title || "") + "\n" + (o.items || [o.text]).join("\n")); return Promise.resolve(); }
+        };
+
+        function byId(id) { return document.getElementById(id); }
+
+        function setError(input, message) {
+            var field = input.closest(".ps-field");
+            field.classList.toggle("has-error", !!message);
+            field.querySelector(".ps-error").textContent = message || "";
+        }
+
+        function clearErrors(form) {
+            form.querySelectorAll(".ps-input").forEach(function (i) { setError(i, ""); });
+        }
+
+        document.querySelectorAll("[data-ps-eye]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var input = byId(btn.getAttribute("data-ps-eye"));
+                var show = input.type === "password";
+                input.type = show ? "text" : "password";
+                btn.innerHTML = '<i class="bi ' + (show ? "bi-eye-slash" : "bi-eye") + '"></i>';
+                btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            });
+        });
+
+        // Guards against double submission once the user has confirmed.
+        function submitOnce(form) {
+            form.querySelectorAll("button[type=submit]").forEach(function (b) { b.disabled = true; });
+            form.submit();
+        }
+
+        function report(errors, title) {
+            var first = errors[0].input;
+            shell.alert({
+                tone: "error",
+                title: title,
+                text: "Please fix the following before continuing:",
+                items: errors.map(function (e) { return e.message; })
+            }).then(function () { first && first.focus(); });
+        }
+
+        // ── Personal details ────────────────────────────────
+        var profileForm = byId("psProfileForm");
+        if (profileForm) {
+            var emailRe = /^[^\s@@]+@@[^\s@@]+\.[^\s@@]{2,}$/;
+            var phoneRe = /^\+?[0-9\s\-()]{7,20}$/;
+            var fields = {
+                first: byId("psFirstName"), surname: byId("psSurname"), phone: byId("psPhone"),
+                email: byId("psEmail"), username: byId("psUsername"), password: byId("psProfilePassword")
+            };
+            var initial = {};
+            Object.keys(fields).forEach(function (k) { initial[k] = fields[k].value; });
+
+            profileForm.addEventListener("reset", function () {
+                setTimeout(function () { clearErrors(profileForm); }, 0);
+            });
+
+            profileForm.addEventListener("submit", function (e) {
+                e.preventDefault();
+                clearErrors(profileForm);
+
+                var errors = [];
+                function fail(input, message) { errors.push({ input: input, message: message }); setError(input, message); }
+
+                var v = {};
+                Object.keys(fields).forEach(function (k) { v[k] = fields[k].value.trim(); });
+
+                if (!v.first) fail(fields.first, "First name is required.");
+                if (!v.surname) fail(fields.surname, "Surname is required.");
+                if (!v.phone) fail(fields.phone, "Phone number is required.");
+                else if (!phoneRe.test(v.phone) || v.phone.replace(/\D/g, "").length < 7)
+                    fail(fields.phone, "Enter a valid phone number (digits, spaces, + or -).");
+                if (!v.email) fail(fields.email, "Email is required.");
+                else if (!emailRe.test(v.email)) fail(fields.email, "Enter a valid email address.");
+                if (!v.username) fail(fields.username, "Username is required.");
+                else if (v.username.length > 50) fail(fields.username, "Username must be 50 characters or fewer.");
+                if (!fields.password.value) fail(fields.password, "Enter your current password to save changes.");
+
+                if (errors.length) { report(errors, "Details not saved"); return; }
+
+                var labels = { first: "First name", surname: "Surname", phone: "Phone", email: "Email", username: "Username" };
+                var changes = Object.keys(labels)
+                    .filter(function (k) { return v[k] !== initial[k].trim(); })
+                    .map(function (k) { return labels[k] + ": " + (initial[k] || "—") + " → " + v[k]; });
+
+                if (!changes.length) {
+                    shell.alert({ tone: "warning", title: "Nothing to save", text: "You have not changed any of your details." });
+                    return;
+                }
+
+                var emailChanged = v.email.toLowerCase() !== (fields.email.getAttribute("data-original") || "").toLowerCase();
+                shell.confirm({
+                    title: "Save these changes?",
+                    text: emailChanged
+                        ? "Your email is changing, so your username will become " + v.email + ". Use it next time you sign in."
+                        : "The following details will be updated:",
+                    items: changes,
+                    okText: "Save changes"
+                }).then(function (ok) { if (ok) submitOnce(profileForm); });
+            });
+        }
+
+        // ── Change password ─────────────────────────────────
+        var pwForm = byId("psPasswordForm");
+        var current = byId("psCurrentPassword"), next = byId("psNewPassword"), confirmPw = byId("psConfirmPassword");
+        var meter = byId("psMeter");
+
+        function rules() {
+            var pw = next.value;
+            return {
+                length: pw.length >= 8,
+                upper: /[A-Z]/.test(pw),
+                digit: /\d/.test(pw),
+                special: /[^a-zA-Z\d]/.test(pw),
+                different: pw.length > 0 && pw !== current.value,
+                match: pw.length > 0 && pw === confirmPw.value
+            };
+        }
+
+        function paint() {
+            var r = rules();
+            document.querySelectorAll("#psRules li").forEach(function (li) {
+                li.classList.toggle("is-ok", !!r[li.getAttribute("data-rule")]);
+            });
+            var score = ["length", "upper", "digit", "special"].filter(function (k) { return r[k]; }).length;
+            if (next.value.length >= 12 && score === 4) score = 5;
+            meter.style.width = (next.value ? score * 20 : 0) + "%";
+            meter.style.background = score <= 2 ? "#dc2626" : score === 3 ? "#f59e0b" : "#16a34a";
+        }
+
+        [current, next, confirmPw].forEach(function (i) {
+            i.addEventListener("input", function () { setError(i, ""); paint(); });
+        });
+
+        pwForm.addEventListener("reset", function () {
+            setTimeout(function () { clearErrors(pwForm); paint(); }, 0);
+        });
+
+        pwForm.addEventListener("submit", function (e) {
+            e.preventDefault();
+            clearErrors(pwForm);
+
+            var errors = [];
+            function fail(input, message) { errors.push({ input: input, message: message }); setError(input, message); }
+            var r = rules();
+
+            if (!current.value) fail(current, "Enter your current password.");
+            if (!next.value) fail(next, "Enter a new password.");
+            else if (!(r.length && r.upper && r.digit && r.special))
+                fail(next, "Use at least 8 characters with an uppercase letter, a number and a special character.");
+            else if (!r.different) fail(next, "Your new password must be different from your current password.");
+            if (!confirmPw.value) fail(confirmPw, "Confirm your new password.");
+            else if (next.value && !r.match) fail(confirmPw, "The two new passwords do not match.");
+
+            if (errors.length) { report(errors, "Password not changed"); return; }
+
+            var forced = pwForm.getAttribute("data-forced") === "true";
+            shell.confirm({
+                title: "Change your password?",
+                text: forced
+                    ? "Your temporary password will stop working and you will continue to your dashboard."
+                    : "You will need to use the new password the next time you sign in.",
+                okText: "Change password"
+            }).then(function (ok) { if (ok) submitOnce(pwForm); });
+        });
+
+        paint();
+        if (location.hash === "#password") current.focus();
+    });
+</script>

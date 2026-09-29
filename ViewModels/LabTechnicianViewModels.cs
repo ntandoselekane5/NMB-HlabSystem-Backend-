@@ -438,6 +438,11 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public System.DateTime? DueDate { get; set; }
         public System.DateTime RequestDate { get; set; }
         public bool IsOverdue { get; set; }
+        public string ItemStatus { get; set; } = "";
+        /// <summary>Receive, Select, Capture, Recapture, Verify, or None.</summary>
+        public string Action { get; set; } = "None";
+        public int? ResultId { get; set; }
+        public string? LockReason { get; set; }
     }
     // ── Technician queue ViewModels ────────────────────────
 

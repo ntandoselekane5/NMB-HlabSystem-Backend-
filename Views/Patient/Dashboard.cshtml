@@ -76,7 +76,7 @@
             }
 
         .stat-value {
-            font-family: 'DM Serif Display', serif;
+            font-family: var(--nmb-font); font-weight: 700;
             font-size: 26px;
             line-height: 1;
         }
@@ -100,7 +100,7 @@
         }
 
         .section-heading {
-            font-family: 'DM Serif Display', serif;
+            font-family: var(--nmb-font); font-weight: 700;
             font-size: 16px;
             margin-bottom: 12px;
             display: flex;
@@ -126,9 +126,21 @@
             color: #2e7d32;
         }
 
-        .status-processing {
+        .status-processing,
+        .status-in-the-lab,
+        .status-awaiting-release {
             background: #e8ecf3;
             color: #415a77;
+        }
+
+        .status-released {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .status-cancelled {
+            background: #fdecea;
+            color: #b71c1c;
         }
 
         .tag {
@@ -401,7 +413,7 @@
 
     <div>
         <h2 style="margin:0;">
-            Welcome, Ntando
+            Welcome, @(ViewBag.DisplayName as string ?? User.Identity?.Name ?? "Patient")
         </h2>
         <div style="font-size:12px;color:var(--text-light);" id="todayDate">
         </div>
@@ -501,7 +513,9 @@
                     <option value="">All statuses</option>
                     <option value="released">Released</option>
                     <option value="pending">Pending</option>
+                    <option value="in the lab">In the lab</option>
                     <option value="awaiting release">Awaiting release</option>
+                    <option value="cancelled">Cancelled</option>
                 </select>
             </div>
 

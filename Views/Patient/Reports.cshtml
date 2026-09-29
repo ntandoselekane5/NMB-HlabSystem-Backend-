@@ -1,8 +1,33 @@
-﻿@{
+﻿@using NMB_HlabSystem_Backend_.Controllers
+@{
     ViewData["Title"] = "My Reports";
     ViewData["ActivePage"] = "Reports";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
-    var reports = ViewBag.Reports as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var reports = ViewBag.Reports as List<PatientController.PatientResultRow> ?? new();
+    var trend = ViewBag.Trend as List<PatientController.PatientResultRow> ?? new();
+    var trendOptions = ViewBag.TrendOptions as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var trendTestTypeId = ViewBag.TrendTestTypeId as int?;
+    var from = (DateTime)ViewBag.From;
+    var to = (DateTime)ViewBag.To;
+
+    // Trend chart geometry (SVG user units).
+    const double W = 640, H = 240, PadL = 48, PadR = 16, PadT = 16, PadB = 36;
+    double plotW = W - PadL - PadR, plotH = H - PadT - PadB;
+    double minY = 0, maxY = 1;
+    if (trend.Count > 0)
+    {
+        var values = trend.Select(t => (double)t.Value!.Value)
+            .Concat(new[] { (double)trend[0].RangeMin, (double)trend[0].RangeMax }).ToList();
+        minY = values.Min();
+        maxY = values.Max();
+        var pad = (maxY - minY) * 0.15;
+        if (pad == 0) pad = Math.Max(1, maxY * 0.1);
+        minY = Math.Max(0, minY - pad);
+        maxY += pad;
+    }
+    double X(int i) => trend.Count <= 1 ? PadL + plotW / 2 : PadL + plotW * i / (trend.Count - 1);
+    double Y(double v) => PadT + plotH - (v - minY) / (maxY - minY) * plotH;
+    string F(double d) => d.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 @section Styles {
@@ -12,13 +37,15 @@
             border: 1px solid var(--border);
             border-radius: 12px;
             overflow: hidden;
+            margin-bottom: 20px;
         }
-        .reports-card table { width: 100%; border-collapse: collapse; margin: 0; }
+        .reports-card table { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
         .reports-card th, .reports-card td {
-            padding: 12px 16px;
+            padding: 10px 14px;
             border-bottom: 1px solid var(--border);
             text-align: left;
             font-size: 13px;
+            overflow-wrap: anywhere;
         }
         .reports-card th {
             background: #f7f3f0;
@@ -27,9 +54,14 @@
             text-transform: uppercase;
             letter-spacing: .03em;
         }
+        .category-row td {
+            background: #faf6f3;
+            font-weight: 700;
+            color: var(--accent, #7a3030);
+        }
         .empty-state {
             text-align: center;
-            padding: 40px 20px;
+            padding: 32px 20px;
             color: var(--text-light);
             font-size: 14px;
         }
@@ -43,22 +75,61 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
+            border: none;
         }
+        .result-btn.secondary {
+            background: #fff;
+            color: var(--accent, #7a3030);
+            border: 1px solid var(--border);
+        }
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: flex-end;
+            margin-bottom: 16px;
+        }
+        .filter-bar label { display: block; font-size: 12px; color: var(--text-light); margin-bottom: 4px; }
+        .filter-bar input, .filter-bar select {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 13px;
+        }
+        .flag-abnormal { color: #b71c1c; font-weight: 700; }
+        .trend-card { padding: 16px; }
+        .trend-card svg { width: 100%; height: auto; display: block; }
     </style>
 }
 
 <div style="margin-bottom:20px;">
     <h2 style="margin:0;">My Reports</h2>
     <p style="color:var(--text-light);font-size:13px;margin-top:4px;">
-        Released laboratory results available on your portal.
+        Released laboratory results, grouped by test category. Download a PDF for any date range.
     </p>
 </div>
 
+<form method="get" class="filter-bar">
+    <div>
+        <label for="from">From</label>
+        <input type="date" id="from" name="from" value="@from.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label for="to">To</label>
+        <input type="date" id="to" name="to" value="@to.ToString("yyyy-MM-dd")" />
+    </div>
+    <button type="submit" class="result-btn"><i class="bi bi-funnel"></i> Apply</button>
+    <a class="result-btn secondary"
+       href="@Url.Action("ReportPdf", new { from = from.ToString("yyyy-MM-dd"), to = to.ToString("yyyy-MM-dd") })">
+        <i class="bi bi-file-earmark-pdf"></i> Download PDF
+    </a>
+</form>
+
 <div class="reports-card">
-    @if (!reports.Any())
+    @if (reports.Count == 0)
     {
         <div class="empty-state">
-            No released reports yet. After your doctor releases verified results, they will appear here.
+            No released results in this date range. After your doctor releases verified results, they will appear here.
         </div>
     }
     else
@@ -66,27 +137,93 @@
         <table>
             <thead>
                 <tr>
-                    <th>Date</th>
-                    <th>Test</th>
-                    <th>Category</th>
-                    <th>Action</th>
+                    <th style="width:14%">Date</th>
+                    <th style="width:16%">Request</th>
+                    <th style="width:22%">Test</th>
+                    <th style="width:14%">Result</th>
+                    <th style="width:20%">Reference range</th>
+                    <th style="width:14%">Action</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var r in reports)
+                @foreach (var group in reports.GroupBy(r => r.Category).OrderBy(g => g.Key))
                 {
-                    <tr>
-                        <td>@(((DateTime)r.Date).ToLocalTime().ToString("dd MMM yyyy"))</td>
-                        <td>@r.Name</td>
-                        <td>@r.Category</td>
-                        <td>
-                            <a class="result-btn" href="~/Patient/ViewResult/@r.Id">
-                                <i class="bi bi-eye"></i> View
-                            </a>
-                        </td>
-                    </tr>
+                    <tr class="category-row"><td colspan="6">@group.Key (@group.Count())</td></tr>
+                    @foreach (var r in group)
+                    {
+                        <tr>
+                            <td>@r.Date.ToString("dd MMM yyyy")</td>
+                            <td>@r.RequestNumber</td>
+                            <td>@r.TestName</td>
+                            <td class="@(string.IsNullOrEmpty(r.Flag) ? "" : "flag-abnormal")">
+                                @r.ResultData @r.Unit @(string.IsNullOrEmpty(r.Flag) ? "" : $"({r.Flag})")
+                            </td>
+                            <td>@r.RangeMin.ToString("0.##") – @r.RangeMax.ToString("0.##") @r.Unit</td>
+                            <td>
+                                <a class="result-btn" href="~/Patient/ViewResult/@r.Id">
+                                    <i class="bi bi-eye"></i> View
+                                </a>
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
+    }
+</div>
+
+<div class="reports-card trend-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:16px;">Track a result over time</h3>
+        @if (trendOptions.Any())
+        {
+            <form method="get" style="display:flex;gap:8px;align-items:center;">
+                <input type="hidden" name="from" value="@from.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="to" value="@to.ToString("yyyy-MM-dd")" />
+                <label for="testTypeId" style="font-size:12px;color:var(--text-light);">Test</label>
+                <select id="testTypeId" name="testTypeId" onchange="this.form.submit()"
+                        style="border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13px;">
+                    @foreach (var o in trendOptions)
+                    {
+                        <option value="@o.TestTypeId" selected="@(o.TestTypeId == trendTestTypeId)">@o.TestName</option>
+                    }
+                </select>
+            </form>
+        }
+    </div>
+
+    @if (trend.Count == 0)
+    {
+        <div class="empty-state">No released numeric results to chart yet.</div>
+    }
+    else
+    {
+        var first = trend[0];
+        var bandTop = Y((double)first.RangeMax);
+        var bandBottom = Y((double)first.RangeMin);
+        var points = string.Join(" ", trend.Select((t, i) => $"{F(X(i))},{F(Y((double)t.Value!.Value))}"));
+
+        <svg viewBox="0 0 @F(W) @F(H)" role="img" aria-label="@first.TestName results over time">
+            <rect x="@F(PadL)" y="@F(bandTop)" width="@F(plotW)" height="@F(Math.Max(0, bandBottom - bandTop))"
+                  fill="#e8f5e9" />
+            <line x1="@F(PadL)" y1="@F(PadT + plotH)" x2="@F(PadL + plotW)" y2="@F(PadT + plotH)" stroke="#ccc" />
+            <line x1="@F(PadL)" y1="@F(PadT)" x2="@F(PadL)" y2="@F(PadT + plotH)" stroke="#ccc" />
+            <text x="@F(PadL - 6)" y="@F(PadT + 4)" font-size="10" text-anchor="end" fill="#777">@F(maxY)</text>
+            <text x="@F(PadL - 6)" y="@F(PadT + plotH)" font-size="10" text-anchor="end" fill="#777">@F(minY)</text>
+            <polyline points="@points" fill="none" stroke="#7a3030" stroke-width="2" />
+            @for (var i = 0; i < trend.Count; i++)
+            {
+                var t = trend[i];
+                var abnormal = !string.IsNullOrEmpty(t.Flag);
+                <circle cx="@F(X(i))" cy="@F(Y((double)t.Value!.Value))" r="4" fill="@(abnormal ? "#b71c1c" : "#7a3030")">
+                    <title>@t.Date.ToString("dd MMM yyyy"): @t.ResultData @t.Unit</title>
+                </circle>
+                @Html.Raw($"<text x=\"{F(X(i))}\" y=\"{F(H - 12)}\" font-size=\"10\" text-anchor=\"middle\" fill=\"#777\">{t.Date:dd MMM}</text>")
+            }
+        </svg>
+        <p style="font-size:12px;color:var(--text-light);margin:8px 0 0;">
+            Green band: normal range @first.RangeMin.ToString("0.##") – @first.RangeMax.ToString("0.##") @first.Unit.
+            Red points are flagged abnormal.
+        </p>
     }
 </div>

@@ -1,4 +1,4 @@
-@model NMB_HlabSystem_Backend_.ViewModels.ConsentViewModel
+﻿@model NMB_HlabSystem_Backend_.ViewModels.ConsentViewModel
 @using System.Text.Json
 @{
     ViewData["Title"] = "Consent Management";
@@ -30,7 +30,7 @@
             }
 
         .section-heading {
-            font-family: 'DM Serif Display',serif;
+            font-family: var(--nmb-font); font-weight: 700;
             font-size: 16px;
             margin-bottom: 14px;
         }
@@ -68,7 +68,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: 'DM Serif Display',serif;
+            font-family: var(--nmb-font); font-weight: 700;
             font-size: 15px;
         }
 
@@ -195,7 +195,7 @@
         }
 
         .picker-drawer-header h3 {
-            font-family: 'DM Serif Display',serif;
+            font-family: var(--nmb-font); font-weight: 700;
             font-size: 17px;
             margin: 0;
         }

@@ -18,14 +18,6 @@ public interface IDoctorWorkflowService
     string DoctorInitials { get; }
     int CurrentDoctorId { get; }
 
-    void UpdateProfile(
-        string? name,
-        string? email,
-        string? phone,
-        string? practice,
-        string? city,
-        string? postalCode);
-
     bool ChangePassword(string currentPassword, string newPassword);
 
     List<DocTestCategory> Categories { get; }

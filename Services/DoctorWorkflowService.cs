@@ -128,35 +128,6 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         }
     }
 
-    public void UpdateProfile(
-        string? name,
-        string? email,
-        string? phone,
-        string? practice,
-        string? city,
-        string? postalCode)
-    {
-        EnsureDoctor();
-        if (!string.IsNullOrWhiteSpace(name))
-        {
-            var cleaned = name.Replace("Dr.", "", StringComparison.OrdinalIgnoreCase).Trim();
-            var parts = cleaned.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 1) _doctorUser!.FirstName = parts[0];
-            if (parts.Length >= 2) _doctorUser!.Surname = parts[1];
-            else if (parts.Length == 1) _doctorUser!.Surname = _doctorUser.Surname;
-        }
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            _doctorUser!.Email = email.Trim();
-            _doctorUser.Username = _doctorUser.Email;
-        }
-        if (phone != null) _doctorUser!.Phone = phone.Trim();
-        if (practice != null) _doctorProfile!.Department = practice.Trim();
-        if (city != null) _doctorProfile!.City = city.Trim();
-        if (postalCode != null) _doctorProfile!.PostalCode = postalCode.Trim();
-        _db.SaveChanges();
-    }
-
     public bool ChangePassword(string currentPassword, string newPassword)
     {
         EnsureDoctor();
@@ -407,6 +378,15 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             {
                 entity.Email = newEmail;
             }
+
+            if (entity.PatientProfile == null)
+            {
+                entity.PatientProfile = new PatientProfile
+                {
+                    EmergencyContactName = "",
+                    EmergencyContactPhone = entity.Phone
+                };
+            }
         }
 
         _db.SaveChanges();
@@ -445,8 +425,6 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         EnsureDoctor();
         var patient = PatientOf(patientId);
         if (patient.PatientId <= 0) return "Patient not found.";
-
-        EnsureCareAssignment(CurrentDoctorId, patientId);
 
         if (HasResultConsent(patientId))
             return $"{patient.FullName} has already shared one or more results with you.";
@@ -967,6 +945,9 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         entity.ReleaseNote = note;
         entity.UpdatedAt = now;
 
+        // PatientTestResults FK PatientProfiles — create a profile if an older row is missing one.
+        EnsurePatientProfile(entity.PatientUserId);
+
         // Publish PatientTestResult rows for this request's patient + test names.
         foreach (var item in entity.RequestItems)
         {
@@ -1189,12 +1170,13 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     private void EnsureCareAssignment(int doctorUserId, int patientUserId, bool save = true)
     {
         if (doctorUserId <= 0 || patientUserId <= 0) return;
+
+        EnsurePatientProfile(patientUserId);
+
         var exists = _db.DoctorPatientCares.Any(c =>
             c.DoctorUserId == doctorUserId && c.PatientUserId == patientUserId);
         if (exists) return;
 
-        // PatientProfile must exist (FK).
-        if (!_db.PatientProfiles.Any(p => p.UserId == patientUserId)) return;
         if (!_db.DoctorProfiles.Any(d => d.UserId == doctorUserId)) return;
 
         _db.DoctorPatientCares.Add(new DoctorPatientCare
@@ -1204,6 +1186,27 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             AssignedAtUtc = DateTime.UtcNow
         });
         if (save) _db.SaveChanges();
+    }
+
+    /// <summary>
+    /// PatientTestResults / consents / care links require a PatientProfiles row.
+    /// Older users may exist without one — create a minimal profile when missing.
+    /// </summary>
+    private void EnsurePatientProfile(int patientUserId)
+    {
+        if (patientUserId <= 0) return;
+        if (_db.PatientProfiles.Any(p => p.UserId == patientUserId)) return;
+
+        var user = _db.Users.FirstOrDefault(u => u.Id == patientUserId && u.Role == UserRole.Patient);
+        if (user == null) return;
+
+        _db.PatientProfiles.Add(new PatientProfile
+        {
+            UserId = patientUserId,
+            EmergencyContactName = "",
+            EmergencyContactPhone = user.Phone ?? ""
+        });
+        _db.SaveChanges();
     }
 
     private IQueryable<LabTestRequest> LoadRequestQuery() =>
@@ -1350,6 +1353,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
     private static DocRequestItem MapItem(LabRequestItem i, int requestId, bool requestCancelled)
     {
+        // Doctors (and anything they send to patients) only ever see peer-verified values.
+        var verified = i.ProgressStatusId == StatusMapper.ProgressVerified;
         return new DocRequestItem
         {
             RequestItemId = i.RequestItemId,
@@ -1359,10 +1364,10 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             Status = requestCancelled
                 ? ItemStatus.Cancelled
                 : ToDoctorItemStatus(i.ProgressStatusId),
-            ResultValue = i.ResultValue,
-            IsAbnormal = i.IsAbnormal,
-            Flag = i.Flag,
-            TechnicianNotes = i.TechnicianNotes,
+            ResultValue = verified ? i.ResultValue : null,
+            IsAbnormal = verified && i.IsAbnormal,
+            Flag = verified ? i.Flag : null,
+            TechnicianNotes = verified ? i.TechnicianNotes : null,
             PerformedBy = i.PerformedBy,
             VerifiedBy = i.VerifiedBy,
             CompletedAt = i.CompletedAt,

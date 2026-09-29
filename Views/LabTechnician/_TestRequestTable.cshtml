@@ -1,7 +1,10 @@
 @using NMB_HlabSystem_Backend_.Data
+@using NMB_HlabSystem_Backend_.Services
+@using System.Security.Claims
 @model IEnumerable<StubTestRequest>
 @{
     var rows = Model.ToList();
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
     string Duration(int m) => m < 60 ? $"{m} min" : m < 1440 ? (m % 60 == 0 ? $"{m / 60} hr" : $"{m / 60} hr {m % 60} min") : $"{m / 1440} d";
     string TimeLeft(DateTime? due)
     {
@@ -48,7 +51,7 @@ else
                         <td data-label="Patient">
                             <div>
                                 <div>@r.PatientName</div>
-                                <div class="small text-muted">@(string.IsNullOrWhiteSpace(r.PatientGender) ? $"{r.PatientNumber} ∑ {r.PatientAge} yrs" : $"{r.PatientNumber} ∑ {r.PatientAge} yrs ∑ {r.PatientGender}")</div>
+                                <div class="small text-muted">@(string.IsNullOrWhiteSpace(r.PatientGender) ? $"{r.PatientNumber} ù {r.PatientAge} yrs" : $"{r.PatientNumber} ù {r.PatientAge} yrs ù {r.PatientGender}")</div>
                             </div>
                         </td>
                         <td data-label="Test">
@@ -81,7 +84,7 @@ else
                         <td class="text-center" data-label="Bench time"><span>@Duration(r.TurnaroundMinutes)</span></td>
                         <td class="@(r.IsOverdue ? "text-danger fw-bold" : "")" data-label="Due">
                             <div>
-                                <div>@(r.DueDate?.ToString("dd MMM HH:mm") ?? "ó")</div>
+                                <div>@(r.DueDate?.ToString("dd MMM HH:mm") ?? "ù")</div>
                                 <div class="small">@TimeLeft(r.DueDate)</div>
                             </div>
                         </td>
@@ -89,24 +92,37 @@ else
                             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">@statusName</span>
                         </td>
                         <td class="text-end pe-3" data-label="Action">
-                            @if (statusName == "Pending")
+                            @{
+                                var mine = r.AssignedTechnicianUserId == currentUserId;
+                                var unassigned = string.IsNullOrEmpty(r.AssignedTechnicianUserId);
+                                var progress = r.TestProgressStatusLookupId;
+                            }
+                            @if (r.RequestStatusLookupId is StatusMapper.RequestCancelled or StatusMapper.RequestReleased)
+                            {
+                                <span class="text-muted small">@statusName</span>
+                            }
+                            else if (progress == StatusMapper.ProgressSubmitted && r.SampleReceivedAt == null)
                             {
                                 <a class="btn btn-sm btn-outline-primary tech-action-btn"
                                    href="~/LabTechnician/ReceiveSampleDetails?requestNumber=@r.RequestNumber">Receive</a>
                             }
-                            else if (statusName == "Samples Received")
+                            else if (progress == StatusMapper.ProgressSubmitted && unassigned)
                             {
                                 <a class="btn btn-sm btn-outline-primary tech-action-btn"
                                    href="~/LabTechnician/SelectTestConfirm?requestId=@r.TestRequestId">Select</a>
                             }
-                            else if (statusName == "Selected" || statusName == "In Progress")
+                            else if (progress == StatusMapper.ProgressInProgress && mine)
                             {
                                 <a class="btn btn-sm tech-btn-primary tech-action-btn"
                                    href="~/LabTechnician/CaptureResultForm?requestId=@r.TestRequestId">Capture</a>
                             }
+                            else if (!mine && !unassigned && progress == StatusMapper.ProgressInProgress)
+                            {
+                                <span class="text-muted small"><i class="bi bi-lock me-1"></i>Another technician</span>
+                            }
                             else
                             {
-                                <span class="text-muted small">Completed</span>
+                                <span class="text-muted small">@(r.TestProgressStatus?.StatusName ?? statusName)</span>
                             }
                         </td>
                     </tr>

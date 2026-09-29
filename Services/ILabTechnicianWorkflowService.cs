@@ -50,6 +50,7 @@ public interface ILabTechnicianWorkflowService
 
     /// <param name="userExternalKey">User.Id as string (int.ToString()).</param>
     List<StubConsumable> ConsumablesForTechnician(string? userExternalKey = null);
+    SelectTestResultDto CancelRequest(string requestNumber, string reason, string? techExternalKey = null);
 
     /// <param name="userExternalKey">User.Id as string (int.ToString()).</param>
     List<ConsumableStockDto> ConsumableStock(string? userExternalKey = null);

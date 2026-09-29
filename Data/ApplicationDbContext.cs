@@ -217,6 +217,19 @@ namespace NMB_HlabSystem_Backend_.Data
                 .HasForeignKey(rc => rc.DoctorUserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // Use PatientUserId as the FK (not a shadow PatientProfileUserId column).
+            modelBuilder.Entity<ResultConsent>()
+                .HasOne(rc => rc.PatientProfile)
+                .WithMany()
+                .HasForeignKey(rc => rc.PatientUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PatientTestResult>()
+                .HasOne(r => r.PatientProfile)
+                .WithMany()
+                .HasForeignKey(r => r.PatientUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             modelBuilder.Entity<DoctorPatientCare>(e =>
             {
                 e.HasKey(x => new { x.DoctorUserId, x.PatientUserId });
@@ -239,6 +252,35 @@ namespace NMB_HlabSystem_Backend_.Data
 
             modelBuilder.Entity<SampleType>()
                 .Property(s => s.TubeColour).HasMaxLength(40);
+
+            // Master data is retired (IsActive = false) rather than deleted once it is in use,
+            // so deleting a parent must never silently cascade into catalogue or stock rows.
+            modelBuilder.Entity<TestType>()
+                .HasOne(t => t.Category).WithMany(c => c.TestTypes)
+                .HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<TestType>()
+                .HasOne(t => t.SampleType).WithMany(s => s.TestTypes)
+                .HasForeignKey(t => t.SampleTypeId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Consumable>()
+                .HasOne(c => c.Supplier).WithMany(s => s.Consumables)
+                .HasForeignKey(c => c.SupplierId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.Supplier).WithMany()
+                .HasForeignKey(o => o.SupplierId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OrderItem>()
+                .HasOne(oi => oi.Order).WithMany(o => o.Items)
+                .HasForeignKey(oi => oi.OrderId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ResultConsent>()
+                .HasOne(rc => rc.Result).WithMany()
+                .HasForeignKey(rc => rc.ResultId).OnDelete(DeleteBehavior.Restrict);
+
+            // Names are unique among live rows only: a retired row may be recreated under the same name.
+            modelBuilder.Entity<TestCategory>().HasIndex(c => c.CategoryName).IsUnique().HasFilter("[IsActive] = 1");
+            modelBuilder.Entity<SampleType>().HasIndex(s => s.Name).IsUnique().HasFilter("[IsActive] = 1");
+            modelBuilder.Entity<Supplier>().HasIndex(s => s.SupplierName).IsUnique().HasFilter("[IsActive] = 1");
+            modelBuilder.Entity<Consumable>().HasIndex(c => c.ConsumableName).IsUnique().HasFilter("[IsActive] = 1");
+            modelBuilder.Entity<TestType>().HasIndex(t => t.TestName).IsUnique().HasFilter("[IsActive] = 1");
+            modelBuilder.Entity<Order>().HasIndex(o => o.OrderNumber).IsUnique();
 
             modelBuilder.Entity<DoctorProfile>()
                 .Property(d => d.City).HasMaxLength(80);
@@ -386,7 +428,7 @@ namespace NMB_HlabSystem_Backend_.Data
                 .HasOne(p => p.TestType)
                 .WithMany(t => t.Technicians)
                 .HasForeignKey(p => p.TestTypeId)
-                .OnDelete(DeleteBehavior.Restrict);
+                .OnDelete(DeleteBehavior.SetNull);
 
             modelBuilder.Entity<LabTechnicianTestAssignment>(e =>
             {
@@ -398,7 +440,7 @@ namespace NMB_HlabSystem_Backend_.Data
                 e.HasOne(x => x.TestType)
                     .WithMany()
                     .HasForeignKey(x => x.TestTypeId)
-                    .OnDelete(DeleteBehavior.Restrict);
+                    .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

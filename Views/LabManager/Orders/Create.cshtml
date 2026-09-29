@@ -18,7 +18,7 @@
     }
 
     .mgr-form-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 20px;
         color: var(--mgr-text-dark, #1e2420);
         margin-bottom: 6px;
@@ -48,6 +48,11 @@
             color: #fff;
         }
 </style>
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info">@TempData["StatusMessage"]</div>
+}
+
 
 <div class="mgr-form-wrap" style="max-width: 800px;">
     <div class="mgr-form-card">

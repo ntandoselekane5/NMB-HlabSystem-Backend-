@@ -15,7 +15,7 @@
     }
 
     .mgr-detail-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 22px;
         color: var(--mgr-text-dark, #1e2420);
         margin-bottom: 6px;
@@ -93,7 +93,8 @@
 
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Contact Number</span><strong>@Model.ContactNumber</strong></li>
-        <li class="mgr-detail-item"><span>Email</span><strong>@Model.EmailAddress</strong></li>
+        <li class="mgr-detail-item"><span>HPCSA Number</span><strong>@Model.HpcsaNumber</strong></li>
+                <li class="mgr-detail-item"><span>Email</span><strong>@Model.EmailAddress</strong></li>
     </ul>
 
     <div class="mgr-actions">

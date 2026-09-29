@@ -1,4 +1,4 @@
-@model NMB_HlabSystem_Backend_.ViewModels.LabDashboardViewModel
+ï»¿@model NMB_HlabSystem_Backend_.ViewModels.LabDashboardViewModel
 @{
     ViewData["Title"] = "Dashboard";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
@@ -72,7 +72,7 @@
     <div class="col-lg-6 col-md-6">
         <div class="tech-stat d-flex flex-column">
             <div class="tech-stat-value">@Model.WaitingToBeReviewed</div>
-            <div class="tech-stat-label">Rejected — re-capture</div>
+            <div class="tech-stat-label">Rejected ï¿½ re-capture</div>
             <a class="btn btn-sm btn-warning mt-3 align-self-start" href="~/LabTechnician/RejectedForRecapture">Review</a>
         </div>
     </div>
@@ -193,7 +193,7 @@
                             </div>
                             @if (notif.RelatedTestRequestId.HasValue)
                             {
-                                <a href="~/LabTechnician/CaptureResultForm?requestId=@notif.RelatedTestRequestId"
+                                <a href="~/LabTechnician/OpenTest?requestId=@notif.RelatedTestRequestId"
                                    class="btn btn-sm btn-outline-primary tech-action-btn">View test</a>
                             }
                         </div>

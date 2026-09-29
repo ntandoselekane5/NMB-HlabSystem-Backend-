@@ -1,0 +1,554 @@
+/* ════════════════════════════════════════════════════════════════
+   Shared application shell (sidebar, top bar, modals) for every portal.
+   Visual baseline: the Admin layout. Every class is prefixed "app-" so it
+   cannot collide with portal page styles (doctor-ui.css, tech-*, mgr-*).
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+    --app-accent: #7a3030;
+    --app-accent-2: #9a4040;
+    --app-accent-pale: #f8ecec;
+    --app-surface: #ffffff;
+    --app-bg: #f7f8fa;
+    --app-border: #e8e8e8;
+    --app-text-dark: #1f2937;
+    --app-text-mid: #6b7280;
+    --app-text-light: #9ca3af;
+    --app-sidebar-w: 240px;
+    --app-sidebar-w-collapsed: 70px;
+    --app-font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+body.app-body {
+    margin: 0;
+    background: var(--app-bg);
+    color: var(--app-text-dark);
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────── */
+.app-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--app-sidebar-w);
+    background: var(--app-surface);
+    border-right: 1px solid var(--app-border);
+    display: flex;
+    flex-direction: column;
+    transition: width 0.3s ease, transform 0.25s ease;
+    overflow: hidden;
+    z-index: 400;
+    font-family: var(--app-font);
+}
+
+.app-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px;
+    border-bottom: 1px solid var(--app-border);
+    text-decoration: none;
+    color: var(--app-text-dark);
+}
+
+    .app-brand:hover { color: var(--app-text-dark); }
+
+.app-brand-icon {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    background: var(--app-accent);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+}
+
+.app-brand-text {
+    font-family: 'DM Serif Display', serif;
+    font-size: 16px;
+    white-space: nowrap;
+    line-height: 1.1;
+}
+
+    .app-brand-text small {
+        display: block;
+        font-family: var(--app-font);
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--app-text-light);
+        margin-top: 2px;
+    }
+
+.app-collapse-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 18px;
+    background: none;
+    border: none;
+    text-align: left;
+    font-size: 13px;
+    font-family: var(--app-font);
+    color: var(--app-text-mid);
+    cursor: pointer;
+}
+
+    .app-collapse-btn:hover { color: var(--app-accent); }
+
+.app-nav {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 10px;
+}
+
+.app-nav-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--app-text-light);
+    padding: 12px 18px 4px;
+    white-space: nowrap;
+}
+
+.app-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    text-decoration: none;
+    color: var(--app-text-mid);
+    border-left: 3px solid transparent;
+    font-size: 14px;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+}
+
+    .app-nav-link i { font-size: 16px; flex-shrink: 0; width: 18px; text-align: center; }
+
+    .app-nav-link:hover {
+        background: var(--app-accent-pale);
+        color: var(--app-accent);
+    }
+
+    .app-nav-link.active {
+        background: var(--app-accent-pale);
+        color: var(--app-accent);
+        border-left-color: var(--app-accent);
+        font-weight: 600;
+    }
+
+.app-nav-badge {
+    margin-left: auto;
+    min-width: 20px;
+    padding: 1px 7px;
+    border-radius: 20px;
+    background: var(--app-accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.app-sidebar-user {
+    border-top: 1px solid var(--app-border);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.app-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--app-accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.app-user-info { overflow: hidden; min-width: 0; }
+
+.app-user-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--app-text-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.app-user-role { font-size: 11px; color: var(--app-text-light); }
+
+/* Collapsed (desktop) */
+.app-shell-collapsed .app-sidebar { width: var(--app-sidebar-w-collapsed); }
+.app-shell-collapsed .app-brand-text,
+.app-shell-collapsed .app-nav-label,
+.app-shell-collapsed .app-link-text,
+.app-shell-collapsed .app-nav-badge,
+.app-shell-collapsed .app-user-info { display: none; }
+.app-shell-collapsed .app-nav-link,
+.app-shell-collapsed .app-collapse-btn { justify-content: center; padding: 12px; }
+.app-shell-collapsed .app-sidebar-user { justify-content: center; padding: 12px; }
+
+/* ── Main column ─────────────────────────────────────────────────── */
+.app-main {
+    margin-left: var(--app-sidebar-w);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    transition: margin-left 0.3s ease;
+    min-width: 0;
+}
+
+.app-shell-collapsed .app-main { margin-left: var(--app-sidebar-w-collapsed); }
+
+/* ── Top bar ─────────────────────────────────────────────────────── */
+.app-topnav {
+    position: sticky;
+    top: 0;
+    z-index: 300;
+    background: var(--app-surface);
+    border-bottom: 1px solid var(--app-border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: var(--app-font);
+}
+
+.app-menu-btn {
+    display: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--app-border);
+    background: var(--app-bg);
+    color: var(--app-text-mid);
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.app-topnav-heading { min-width: 0; flex: 1; }
+
+.app-topnav-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 18px;
+    color: var(--app-text-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.app-crumbs {
+    font-size: 12px;
+    color: var(--app-text-light);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+    .app-crumbs a { color: inherit; text-decoration: none; }
+    .app-crumbs a:hover { color: var(--app-accent); }
+
+.app-topnav-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.app-icon-btn {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--app-border);
+    background: var(--app-bg);
+    color: var(--app-text-mid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 15px;
+    transition: all 0.15s;
+}
+
+    .app-icon-btn:hover,
+    .app-icon-btn:focus-visible,
+    .app-icon-btn[aria-expanded="true"] {
+        border-color: var(--app-accent);
+        color: var(--app-accent);
+        background: var(--app-accent-pale);
+    }
+
+    .app-icon-btn svg { width: 17px; height: 17px; }
+
+.app-notif-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--app-accent);
+}
+
+.app-notif-count {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #c0392b;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+
+.app-logout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--app-accent-pale);
+    border: 1px solid rgba(122, 48, 48, 0.2);
+    color: var(--app-accent);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    font-family: var(--app-font);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+
+    .app-logout-btn:hover { background: var(--app-accent); color: #fff; }
+
+/* Profile dropdown */
+.app-menu-wrap { position: relative; }
+
+.app-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 250px;
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: 12px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+    padding: 6px;
+    display: none;
+    z-index: 1060;
+}
+
+    .app-dropdown.is-open { display: block; }
+
+.app-dropdown-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-bottom: 1px solid var(--app-border);
+    margin-bottom: 4px;
+}
+
+.app-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--app-text-dark);
+    font-size: 13.5px;
+    font-family: var(--app-font);
+    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .app-dropdown-item i { width: 18px; text-align: center; color: var(--app-text-mid); }
+
+    .app-dropdown-item:hover { background: var(--app-accent-pale); color: var(--app-accent); }
+        .app-dropdown-item:hover i { color: var(--app-accent); }
+
+    .app-dropdown-item.is-danger { color: #b02a37; }
+        .app-dropdown-item.is-danger i { color: #b02a37; }
+
+.app-dropdown-sep { height: 1px; background: var(--app-border); margin: 4px 0; }
+
+/* ── Page body ───────────────────────────────────────────────────── */
+.app-page-body {
+    padding: 24px;
+    flex: 1;
+    min-width: 0;
+}
+
+/* ── Modals (logout + dialogs) ───────────────────────────────────── */
+.app-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(3px);
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    font-family: var(--app-font);
+}
+
+    .app-modal.is-open { display: flex; }
+
+.app-modal-box {
+    background: #fff;
+    width: 100%;
+    max-width: 430px;
+    border-radius: 18px;
+    padding: 28px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+    animation: app-modal-in 0.2s ease;
+}
+
+@keyframes app-modal-in {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.app-modal-icon {
+    width: 68px;
+    height: 68px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    background: var(--app-accent-pale);
+    color: var(--app-accent);
+}
+
+    .app-modal-icon.is-success { background: #e8f7ee; color: #16a34a; }
+    .app-modal-icon.is-error { background: #fdecec; color: #c0392b; }
+    .app-modal-icon.is-warning { background: #fff5e0; color: #b7791f; }
+
+.app-modal-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 21px;
+    margin: 0 0 8px;
+    color: var(--app-text-dark);
+}
+
+.app-modal-text {
+    color: var(--app-text-mid);
+    font-size: 14px;
+    margin: 0 0 18px;
+    line-height: 1.5;
+}
+
+.app-modal-list {
+    text-align: left;
+    margin: -6px 0 18px;
+    padding: 12px 14px 12px 32px;
+    background: #fdf6f6;
+    border: 1px solid #f1d6d6;
+    border-radius: 10px;
+    color: #8a1f1f;
+    font-size: 13px;
+}
+
+    .app-modal-list:empty { display: none; }
+    .app-modal-list li + li { margin-top: 4px; }
+
+.app-modal-actions { display: flex; gap: 10px; }
+
+.app-modal-btn {
+    flex: 1;
+    padding: 11px;
+    border: none;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 14px;
+    font-family: var(--app-font);
+    cursor: pointer;
+    transition: opacity 0.15s;
+    width: 100%;
+}
+
+    .app-modal-btn:hover { opacity: 0.9; }
+    .app-modal-btn.is-cancel { background: #ececec; color: var(--app-text-dark); }
+    .app-modal-btn.is-primary { background: var(--app-accent); color: #fff; }
+    .app-modal-btn.is-danger { background: #b02a37; color: #fff; }
+
+.app-modal form { margin: 0; flex: 1; display: flex; }
+
+/* ── Responsive ──────────────────────────────────────────────────── */
+.app-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 20, 20, 0.45);
+    z-index: 350;
+}
+
+@media (max-width: 991.98px) {
+    .app-sidebar {
+        width: 260px;
+        max-width: 82vw;
+        transform: translateX(-100%);
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.18);
+    }
+
+    .app-shell-open .app-sidebar { transform: translateX(0); }
+    .app-shell-open .app-backdrop { display: block; }
+
+    .app-main,
+    .app-shell-collapsed .app-main { margin-left: 0; }
+
+    /* Collapsing is a desktop affordance; the drawer always shows labels. */
+    .app-shell-collapsed .app-sidebar { width: 260px; }
+    .app-shell-collapsed .app-brand-text,
+    .app-shell-collapsed .app-nav-label,
+    .app-shell-collapsed .app-link-text,
+    .app-shell-collapsed .app-nav-badge,
+    .app-shell-collapsed .app-user-info { display: revert; }
+    .app-shell-collapsed .app-nav-link { justify-content: flex-start; padding: 10px 18px; }
+
+    .app-collapse-btn { display: none; }
+    .app-menu-btn { display: inline-flex; }
+    .app-topnav { padding: 10px 14px; gap: 10px; }
+    .app-page-body { padding: 16px; }
+}
+
+@media (max-width: 575.98px) {
+    .app-logout-btn .app-link-text { display: none; }
+    .app-logout-btn { padding: 8px 10px; }
+    .app-page-body { padding: 12px; }
+}
+
+@media print {
+    .app-sidebar, .app-topnav, .app-backdrop, .app-modal { display: none !important; }
+    .app-main { margin-left: 0 !important; }
+    .app-page-body { padding: 0; }
+}

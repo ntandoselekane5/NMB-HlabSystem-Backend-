@@ -7,7 +7,7 @@ namespace NMB_HlabSystem_Backend_.Models
         [Key]
         public int Id { get; set; }
 
-        [Required, MaxLength(50)]
+        [Required, MaxLength(256)]
         public string Username { get; set; } = string.Empty;
 
         [Required, MaxLength(100)]

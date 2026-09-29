@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
@@ -26,6 +27,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         protected override string LayoutPath => "~/Views/Shared/_PatientLayout.cshtml";
 
+        public IActionResult Index() => RedirectToAction(nameof(Dashboard));
+
         public async Task<IActionResult> Dashboard()
         {
             var items = await _db.LabRequestItems.AsNoTracking()
@@ -37,35 +40,17 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Take(20)
                 .ToListAsync();
 
-            var published = await _db.PatientTestResults.AsNoTracking()
-                .Where(r => r.PatientUserId == CurrentUserId && r.IsPublished)
-                .ToListAsync();
-
-            var rows = items.Select(i =>
+            var rows = items.Select(i => new
             {
-                var released = i.TestRequest.RequestStatusId == StatusMapper.RequestReleased
-                    || i.TestRequest.ReleasedAt.HasValue;
-                var match = published.FirstOrDefault(p =>
-                    string.Equals(p.Name, i.TestType?.TestName, StringComparison.OrdinalIgnoreCase));
-                var status = released || match != null
-                    ? "Released"
-                    : (i.ProgressStatusId == StatusMapper.ProgressVerified
-                       || i.ProgressStatusId == StatusMapper.ProgressCompleted
-                       || i.TestResults.Any(r => r.ResultStatusId == StatusMapper.ResultVerified)
-                        ? "Awaiting release"
-                        : "Pending");
-                return new
-                {
-                    Date = i.TestRequest.RequestDate,
-                    TestName = i.TestType?.TestName ?? "Test",
-                    Status = status,
-                    RequestNumber = i.TestRequest.RequestNumber
-                };
+                Date = i.TestRequest.RequestDate,
+                TestName = i.TestType?.TestName ?? "Test",
+                Status = PatientLineStatus(i),
+                RequestNumber = i.TestRequest.RequestNumber
             }).ToList();
 
             ViewBag.RecentRequests = rows;
             ViewBag.TotalCount = rows.Count;
-            ViewBag.PendingCount = rows.Count(r => r.Status is "Pending" or "Awaiting release");
+            ViewBag.PendingCount = rows.Count(r => r.Status is "Pending" or "In the lab" or "Awaiting release");
             ViewBag.ReleasedCount = rows.Count(r => r.Status == "Released");
 
             ViewBag.Conditions = await _db.PatientConditions.AsNoTracking()
@@ -81,12 +66,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Select(m => m.Medication.Name)
                 .ToListAsync();
 
+            var me = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == CurrentUserId);
+            ViewBag.DisplayName = me == null ? "Patient" : $"{me.FirstName} {me.Surname}".Trim();
+
             return View();
         }
 
         [HttpGet("/Patient/Profile")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-        public async Task<IActionResult> Profile()
+        public override async Task<IActionResult> Profile()
         {
             if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
                 return Challenge();
@@ -118,6 +106,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (patient == null) return NotFound();
             if (patient.PatientProfile == null)
                 return StatusCode(500, "The patient profile for this account is missing.");
+
+            if (ModelState.IsValid && PasswordHasher.VerifyHashedPassword(patient, patient.PasswordHash, request.CurrentPassword)
+                    == PasswordVerificationResult.Failed)
+                ModelState.AddModelError(nameof(request.CurrentPassword), "Your current password is incorrect.");
 
             var email = request.Email?.Trim() ?? string.Empty;
             var id = request.IdNumber?.Trim() ?? string.Empty;
@@ -315,32 +307,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .OrderByDescending(i => i.TestRequest.RequestDate)
                 .ToListAsync();
 
-            var published = await Db.PatientTestResults.AsNoTracking()
-                .Where(r => r.PatientUserId == CurrentUserId && r.IsPublished)
-                .ToListAsync();
-
             ViewBag.HasRealData = items.Count > 0;
             ViewBag.LabRequests = items.Select(i =>
             {
-                var released = i.TestRequest.RequestStatusId == StatusMapper.RequestReleased
-                    || i.TestRequest.ReleasedAt.HasValue;
-                var match = published.FirstOrDefault(p =>
-                    string.Equals(p.Name, i.TestType?.TestName, StringComparison.OrdinalIgnoreCase));
-                var visible = released || match != null;
+                var status = PatientLineStatus(i);
                 var verified = i.TestResults.FirstOrDefault(r => r.ResultStatusId == StatusMapper.ResultVerified);
-                var completed = i.ProgressStatusId == StatusMapper.ProgressVerified
-                    || i.ProgressStatusId == StatusMapper.ProgressCompleted;
                 return new
                 {
                     Id = i.RequestItemId,
                     Date = i.TestRequest.RequestDate,
                     TestName = i.TestType?.TestName ?? "Test",
                     Category = i.TestType?.Category?.CategoryName ?? "",
-                    Status = visible
-                        ? "Released"
-                        : (completed || verified != null ? "Awaiting release" : "Pending"),
-                    // Only link a result the patient is allowed to open.
-                    ResultId = visible ? (match?.Id ?? (released ? verified?.TestResultId ?? 0 : 0)) : 0,
+                    Status = status,
+                    // Only link a verified result on a request the doctor has released.
+                    ResultId = status == "Released" ? verified?.TestResultId ?? 0 : 0,
                     RequestNumber = i.TestRequest.RequestNumber
                 };
             }).ToList();
@@ -348,24 +328,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return View();
         }
 
+        /// <summary>
+        /// What the patient may see for one test line. Results stay hidden until the
+        /// doctor releases the whole request.
+        /// </summary>
+        private static string PatientLineStatus(Models.LabWorkflow.LabRequestItem i)
+        {
+            var request = i.TestRequest;
+            if (request.RequestStatusId == StatusMapper.RequestCancelled) return "Cancelled";
+            if (request.RequestStatusId == StatusMapper.RequestReleased) return "Released";
+            if (request.RequestStatusId == StatusMapper.RequestCompleted
+                || i.ProgressStatusId == StatusMapper.ProgressVerified)
+                return "Awaiting release";
+            if (request.RequestStatusId == StatusMapper.RequestPending) return "Pending";
+            return "In the lab";
+        }
+
         public async Task<IActionResult> ViewResult(int id)
         {
             ViewBag.ResultId = id;
-
-            var patientResult = await Db.PatientTestResults.AsNoTracking()
-                .FirstOrDefaultAsync(r => r.Id == id && r.PatientUserId == CurrentUserId && r.IsPublished);
-
-            if (patientResult != null)
-            {
-                ViewBag.HasRealResult = true;
-                ViewBag.ResultName = patientResult.Name;
-                ViewBag.ResultCategory = patientResult.Category;
-                ViewBag.ResultDate = patientResult.ResultDateUtc.ToLocalTime();
-                ViewBag.ResultValue = "";
-                ViewBag.ResultNotes = "";
-                await PopulateResultIdentityAsync();
-                return View();
-            }
 
             // Verified lab results are only visible once the doctor has released the request.
             var labResult = await Db.LabTestResults.AsNoTracking()
@@ -499,6 +480,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .ToListAsync();
             foreach (var row in pending)
                 row.Status = ids.Count > 0 ? "Granted" : "Declined";
+            if (ids.Count > 0)
+                await EnsureCareLinkAsync(request.DoctorUserId, patientId);
 
             if (existing.Any(c => !ids.Contains(c.ResultId)) || ids.Except(existing.Select(c => c.ResultId)).Any())
             {
@@ -570,6 +553,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 }
 
                 pending.Status = "Granted";
+                await EnsureCareLinkAsync(pending.DoctorUserId, patientId);
                 TempData["ConsentSuccess"] = publishedIds.Count == 0
                     ? "Request approved. When results are published, share them from this page."
                     : "Request approved. Published results are now shared with that doctor.";
@@ -609,6 +593,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return RedirectToAction(nameof(Consent));
         }
 
+        private async Task EnsureCareLinkAsync(int doctorUserId, int patientUserId)
+        {
+            if (!await _db.DoctorPatientCares.AnyAsync(c => c.DoctorUserId == doctorUserId && c.PatientUserId == patientUserId))
+                _db.DoctorPatientCares.Add(new DoctorPatientCare { DoctorUserId = doctorUserId, PatientUserId = patientUserId });
+        }
+
         [HttpPost("/Patient/RevokeConsent")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RevokeConsent(int doctorUserId)
@@ -632,47 +622,150 @@ namespace NMB_HlabSystem_Backend_.Controllers
             TempData["ConsentSuccess"] = "Access revoked.";
             return RedirectToAction(nameof(Consent));
         }
-        public async Task<IActionResult> Reports()
+        public async Task<IActionResult> Reports(DateTime? from = null, DateTime? to = null, int? testTypeId = null)
         {
-            var published = await _db.PatientTestResults.AsNoTracking()
-                .Where(r => r.PatientUserId == CurrentUserId && r.IsPublished)
-                .OrderByDescending(r => r.ResultDateUtc)
-                .Select(r => new
-                {
-                    r.Id,
-                    r.Name,
-                    r.Category,
-                    Date = r.ResultDateUtc
-                })
-                .ToListAsync();
+            var (start, end) = ReportRange(from, to);
+            var rows = await ReleasedResultsAsync(start, end);
 
-            var releasedLab = await _db.LabTestResults.AsNoTracking()
-                .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.Category)
-                .Include(r => r.RequestItem).ThenInclude(i => i.TestRequest)
-                .Where(r =>
-                    r.RequestItem.TestRequest.PatientUserId == CurrentUserId
-                    && r.ResultStatusId == StatusMapper.ResultVerified
-                    && (r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
-                        || r.RequestItem.TestRequest.ReleasedAt != null))
-                .OrderByDescending(r => r.VerifiedAt ?? r.CapturedAt)
-                .Select(r => new
-                {
-                    Id = r.TestResultId,
-                    Name = r.RequestItem.TestType!.TestName,
-                    Category = r.RequestItem.TestType.Category!.CategoryName,
-                    Date = r.VerifiedAt ?? r.CapturedAt
-                })
-                .ToListAsync();
+            ViewBag.From = start;
+            ViewBag.To = end;
+            ViewBag.Reports = rows;
 
-            ViewBag.Reports = published
-                .Select(p => new { p.Id, p.Name, p.Category, p.Date, Source = "portal" })
-                .Concat(releasedLab.Select(l => new { l.Id, l.Name, l.Category, Date = l.Date, Source = "lab" }))
-                .GroupBy(x => x.Name + "|" + x.Date.Date.ToString("o"))
-                .Select(g => g.First())
-                .OrderByDescending(x => x.Date)
+            // Trend: every released result for one test type, oldest first, across all dates.
+            var allReleased = await ReleasedResultsAsync(DateTime.MinValue, DateTime.MaxValue);
+            var numeric = allReleased.Where(r => r.Value.HasValue).ToList();
+            var testOptions = numeric
+                .GroupBy(r => new { r.TestTypeId, r.TestName })
+                .Select(g => new { g.Key.TestTypeId, g.Key.TestName, Count = g.Count() })
+                .OrderByDescending(g => g.Count).ThenBy(g => g.TestName)
+                .ToList();
+            var selected = testTypeId ?? testOptions.FirstOrDefault()?.TestTypeId;
+
+            ViewBag.TrendOptions = testOptions.Select(o => new { o.TestTypeId, o.TestName }).ToList();
+            ViewBag.TrendTestTypeId = selected;
+            ViewBag.Trend = numeric
+                .Where(r => r.TestTypeId == selected)
+                .OrderBy(r => r.Date)
                 .ToList();
 
             return View();
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> ReportPdf(DateTime? from = null, DateTime? to = null)
+        {
+            var (start, end) = ReportRange(from, to);
+            var rows = await ReleasedResultsAsync(start, end);
+            var me = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == CurrentUserId);
+
+            var pdf = new PdfBuilder(
+                "Patient Test Results Report",
+                $"{me.FirstName} {me.Surname}  |  SA ID {me.SAIdNumber}  |  " +
+                $"{start:dd MMM yyyy} to {end:dd MMM yyyy}  |  generated {DateTime.Now:dd MMM yyyy HH:mm}");
+
+            pdf.Text($"Released results in period: {rows.Count}");
+
+            if (rows.Count == 0)
+            {
+                pdf.Space();
+                pdf.Text("No released results in this date range.");
+            }
+            else
+            {
+                float[] widths = { 70, 70, 120, 70, 60, 100 };
+                foreach (var group in rows.GroupBy(r => r.Category).OrderBy(g => g.Key))
+                {
+                    pdf.Heading($"{group.Key} ({group.Count()})");
+                    pdf.TableHeader(new[] { "Date", "Request", "Test", "Result", "Flag", "Reference range" }, widths);
+                    foreach (var r in group.OrderBy(r => r.Date))
+                    {
+                        pdf.Row(new[]
+                        {
+                            r.Date.ToString("dd MMM yyyy"),
+                            r.RequestNumber,
+                            r.TestName,
+                            $"{r.ResultData} {r.Unit}".Trim(),
+                            r.Flag ?? "",
+                            $"{r.RangeMin:0.##} - {r.RangeMax:0.##} {r.Unit}".Trim()
+                        }, widths);
+                    }
+                    pdf.Rule();
+                }
+            }
+
+            return File(pdf.Build(), "application/pdf", $"my-results-{start:yyyyMMdd}-{end:yyyyMMdd}.pdf");
+        }
+
+        private static (DateTime start, DateTime end) ReportRange(DateTime? from, DateTime? to)
+        {
+            var end = (to ?? DateTime.Today).Date;
+            var start = (from ?? end.AddYears(-1)).Date;
+            if (start > end) (start, end) = (end, start);
+            return (start, end);
+        }
+
+        /// <summary>Verified results on requests the doctor has released, within the date range.</summary>
+        private async Task<List<PatientResultRow>> ReleasedResultsAsync(DateTime start, DateTime end)
+        {
+            var endExclusive = end == DateTime.MaxValue ? end : end.AddDays(1);
+            var raw = await _db.LabTestResults.AsNoTracking()
+                .Where(r =>
+                    r.RequestItem.TestRequest.PatientUserId == CurrentUserId
+                    && r.ResultStatusId == StatusMapper.ResultVerified
+                    && r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                    && r.RequestItem.TestRequest.RequestDate >= start
+                    && r.RequestItem.TestRequest.RequestDate < endExclusive)
+                .Select(r => new
+                {
+                    r.TestResultId,
+                    r.RequestItem.TestTypeId,
+                    TestName = r.RequestItem.TestType.TestName,
+                    Category = r.RequestItem.TestType.Category.CategoryName,
+                    Unit = r.RequestItem.TestType.UnitOfMeasurement,
+                    RangeMin = r.RequestItem.TestType.NormalRangeMin,
+                    RangeMax = r.RequestItem.TestType.NormalRangeMax,
+                    r.ResultData,
+                    r.RequestItem.Flag,
+                    r.RequestItem.TestRequest.RequestNumber,
+                    Date = r.RequestItem.TestRequest.RequestDate
+                })
+                .ToListAsync();
+
+            return raw
+                .Select(r => new PatientResultRow
+                {
+                    Id = r.TestResultId,
+                    TestTypeId = r.TestTypeId,
+                    TestName = r.TestName,
+                    Category = r.Category,
+                    Unit = r.Unit,
+                    RangeMin = r.RangeMin,
+                    RangeMax = r.RangeMax,
+                    ResultData = r.ResultData,
+                    Value = decimal.TryParse(r.ResultData, System.Globalization.NumberStyles.Any,
+                        System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null,
+                    Flag = r.Flag,
+                    RequestNumber = r.RequestNumber,
+                    Date = r.Date
+                })
+                .OrderByDescending(r => r.Date)
+                .ToList();
+        }
+
+        public sealed class PatientResultRow
+        {
+            public int Id { get; set; }
+            public int TestTypeId { get; set; }
+            public string TestName { get; set; } = "";
+            public string Category { get; set; } = "";
+            public string Unit { get; set; } = "";
+            public decimal RangeMin { get; set; }
+            public decimal RangeMax { get; set; }
+            public string ResultData { get; set; } = "";
+            public decimal? Value { get; set; }
+            public string? Flag { get; set; }
+            public string RequestNumber { get; set; } = "";
+            public DateTime Date { get; set; }
         }
 
         [HttpGet("/Patient/TrackResults")]

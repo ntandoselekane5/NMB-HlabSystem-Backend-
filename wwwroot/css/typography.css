@@ -1,0 +1,36 @@
+/* Shared typography for every portal, matching the Lab Technician portal:
+   Inter throughout, bold headings, semi-bold labels. Load this after all other stylesheets. */
+:root {
+    --nmb-font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --nmb-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --app-font: var(--nmb-font);
+    --tech-font: var(--nmb-font);
+    --font-sans: var(--nmb-font);
+    --font-serif: var(--nmb-font);
+    --font-mono: var(--nmb-font-mono);
+}
+
+html, body,
+button, input, select, textarea, optgroup,
+.btn, .form-control, .form-select, .form-label, .input-group-text,
+.table, .badge, .alert, .accordion-button, .modal, .dropdown-menu, .toast, .popover, .tooltip,
+.app-sidebar, .app-topbar, .app-main {
+    font-family: var(--nmb-font);
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6,
+.modal-title,
+.card-header,
+.table thead th {
+    font-family: var(--nmb-font);
+    font-weight: 700;
+}
+
+label, .col-form-label, .form-label {
+    font-weight: 600;
+}
+
+code, kbd, pre, samp {
+    font-family: var(--nmb-font-mono);
+}

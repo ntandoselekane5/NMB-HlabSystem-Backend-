@@ -12,7 +12,9 @@ namespace NMB_HlabSystem_Backend_
     {
         public static async Task Main(string[] args)
         {
-            if (args.Any(a => string.Equals(a, "--seed-only", StringComparison.OrdinalIgnoreCase)))
+            var reset = args.Any(a => string.Equals(a, "--reset-database", StringComparison.OrdinalIgnoreCase));
+            var reseed = reset || args.Any(a => string.Equals(a, "--reseed-demo", StringComparison.OrdinalIgnoreCase));
+            if (reseed || args.Any(a => string.Equals(a, "--seed-only", StringComparison.OrdinalIgnoreCase)))
             {
                 var seedBuilder = WebApplication.CreateBuilder(args);
                 seedBuilder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -27,12 +29,15 @@ namespace NMB_HlabSystem_Backend_
                     var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
                     var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-                    await db.Database.MigrateAsync();
+                    if (reset)
+                        await DbInitializer.ResetDatabaseAsync(db, logger);
+                    else
+                        await db.Database.MigrateAsync();
                     await DbInitializer.SeedInitialAdminAsync(db, emailService, config, logger);
                     await DbInitializer.SeedLabWorkflowStatusesAsync(db, logger);
-                    await DbInitializer.SeedDemoDataAsync(db, config, logger);
+                    await DbInitializer.SeedDemoDataAsync(db, config, logger, forceReseed: reseed);
                 }
-                Console.WriteLine("Seed-only completed.");
+                Console.WriteLine(reset ? "Database reset and reseeded." : reseed ? "Demo data rebuilt." : "Seed-only completed.");
                 return;
             }
 

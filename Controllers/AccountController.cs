@@ -169,7 +169,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ForgotPassword(string email)
         {
-            var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email.ToLower());
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                ModelState.AddModelError(string.Empty, "Please enter your email address.");
+                return View();
+            }
+
+            var normalized = email.Trim().ToLower();
+            var user = await _db.Users.FirstOrDefaultAsync(u => u.IsActive && u.Email.ToLower() == normalized);
 
             // Always show the same message - never reveal whether the email exists
             if (user != null)
@@ -187,11 +194,19 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var resetLink = Url.Action(nameof(ResetPassword), "Account",
                     new { userId = user.Id, token = rawToken }, Request.Scheme);
 
-                await _emailService.SendAsync(
-                    user.Email,
-                    "Reset your password",
-                    $"<p>Click the link below to reset your password. This link expires in 1 hour.</p>" +
-                    $"<p><a href=\"{resetLink}\">Reset Password</a></p>");
+                try
+                {
+                    await _emailService.SendAsync(
+                        user.Email,
+                        "Reset your password",
+                        $"<p>Click the link below to reset your password. This link expires in 1 hour.</p>" +
+                        $"<p><a href=\"{resetLink}\">Reset Password</a></p>");
+                }
+                catch (Exception)
+                {
+                    TempData["LoginMessage"] = "We could not send the reset email right now. Please try again later.";
+                    return RedirectToAction(nameof(Login));
+                }
             }
 
             TempData["LoginMessage"] = "If an account with that email exists, a reset link has been sent.";

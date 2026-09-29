@@ -205,3 +205,81 @@ body {
 .form-control:focus {
     outline: none;
 }
+
+/* =========================
+   FORM / TABLE / PRINT FIT
+   Keep long values inside cards, grids, and print sheets
+========================= */
+.form-row,
+.form-grid,
+.info-grid,
+.kv-grid,
+.report-container,
+.print-sheet,
+.card,
+.box,
+.lm-stat,
+.stat-card {
+    min-width: 0;
+}
+
+.form-control,
+.form-select,
+input,
+textarea,
+select,
+.box .value,
+.kv-grid dd,
+.kv-grid dt,
+td, th,
+.stat-label,
+.lm-stat-label,
+.report-table td,
+.report-table th {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.table-responsive,
+.table-wrap,
+.cond-scroll,
+.audit-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+table {
+    max-width: 100%;
+}
+
+@media print {
+    body {
+        background: #fff !important;
+    }
+
+    .sidebar,
+    .doctor-sidebar,
+    .print-actions,
+    .action-bar,
+    nav,
+    .btn:not(.print-keep) {
+        display: none !important;
+    }
+
+    .report-container,
+    .print-sheet {
+        max-width: 100% !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .box .value,
+    td, th {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+}

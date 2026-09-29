@@ -1184,6 +1184,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (request == null)
                 return Envelope(false, "That request no longer exists.");
 
+            if (request.Status != RequestStatus.Released)
+                return Envelope(
+                    false,
+                    $"{request.RequestNumber} cannot be released yet — every test must be verified by the lab first.");
+
             var patient =
                 _doctor.PatientOf(request.PatientId);
 
@@ -1289,8 +1294,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (!request.IsInterim)
             {
                 ViewBag.BlockedMessage = request.Items.All(i => i.HasResult)
-                    ? $"{request.RequestNumber} is fully resulted. Use Notify to send the report to the patient."
-                    : $"{request.RequestNumber} has no captured results to e-mail yet.";
+                    ? $"{request.RequestNumber} is fully verified. Use Notify to send the report to the patient."
+                    : $"{request.RequestNumber} has no verified results to e-mail yet.";
             }
 
             return PartialView("_EmailForm", request);
@@ -1310,8 +1315,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return Envelope(
                     false,
                     request.Items.All(i => i.HasResult)
-                        ? "All tests are complete. Use Notify to send the report to the patient."
-                        : "There are no captured results to e-mail yet.");
+                        ? "All tests are verified. Use Notify to send the report to the patient."
+                        : "There are no verified results to e-mail yet.");
             }
 
             var message =
@@ -1616,168 +1621,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         // ════════════════════════════════════════════════════
         //  ACCOUNT
         // ════════════════════════════════════════════════════
-        [HttpGet]
-        public IActionResult Settings() => View();
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult UpdateProfile(
-            string? name,
-            string? email,
-            string? phone,
-            string? practice,
-            string? city,
-            string? postalCode,
-            string? address)
-        {
-            var errors =
-                new Dictionary<string, string>();
-
-            if (string.IsNullOrWhiteSpace(name))
-                errors["name"] =
-                    "Your display name is required.";
-
-            if (string.IsNullOrWhiteSpace(email) ||
-                !email.Contains('@'))
-            {
-                errors["email"] =
-                    "A valid e-mail address is required.";
-            }
-
-            if (errors.Any())
-            {
-                return AjaxOrRedirect(
-                    false,
-                    "Please correct the highlighted fields.",
-                    errors,
-                    nameof(Settings));
-            }
-
-            _doctor.UpdateProfile(
-                name!.Trim(),
-                email!.Trim(),
-                phone?.Trim() ?? _doctor.DoctorPhone,
-                practice?.Trim() ?? _doctor.DoctorPractice,
-                city?.Trim() ?? _doctor.DoctorCity,
-                postalCode?.Trim() ?? _doctor.DoctorPostalCode);
-
-            _ = address;
-
-            return AjaxOrRedirect(
-                true,
-                "Your profile was updated.",
-                null,
-                nameof(Settings),
-                reload: true);
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult UpdatePassword(
-            string? currentPassword,
-            string? newPassword,
-            string? confirmPassword)
-        {
-            var errors =
-                new Dictionary<string, string>();
-
-            if (string.IsNullOrWhiteSpace(currentPassword))
-                errors["currentPassword"] =
-                    "Enter your current password.";
-
-            if (string.IsNullOrWhiteSpace(newPassword) ||
-                !IsStrong(newPassword))
-            {
-                errors["newPassword"] =
-                    "Use at least 8 characters with an uppercase letter, a number and a special character.";
-            }
-
-            if (newPassword != confirmPassword)
-                errors["confirmPassword"] =
-                    "The two passwords do not match.";
-
-            if (errors.Any())
-            {
-                return AjaxOrRedirect(
-                    false,
-                    "Your password was not changed.",
-                    errors,
-                    nameof(Settings));
-            }
-
-            if (!_doctor.ChangePassword(currentPassword!, newPassword!))
-            {
-                return AjaxOrRedirect(
-                    false,
-                    "Current password is incorrect.",
-                    new Dictionary<string, string>
-                    {
-                        ["currentPassword"] = "Current password is incorrect."
-                    },
-                    nameof(Settings));
-            }
-
-            if (IsAjax)
-            {
-                return Envelope(
-                    true,
-                    "Your password was changed.",
-                    new { reset = true });
-            }
-
-            return AjaxOrRedirect(
-                true,
-                "Your password was changed.",
-                null,
-                nameof(Settings));
-        }
-
-        private static bool IsStrong(string pw) =>
-            pw.Length >= 8 &&
-            pw.Any(char.IsUpper) &&
-            pw.Any(char.IsDigit) &&
-            pw.Any(c => !char.IsLetterOrDigit(c));
-
-        /// <summary>
-        /// Answers AJAX callers with an envelope and everyone else
-        /// with a redirect.
-        /// </summary>
-        private IActionResult AjaxOrRedirect(
-            bool ok,
-            string message,
-            Dictionary<string, string>? errors,
-            string action,
-            bool reload = false)
-        {
-            if (IsAjax)
-            {
-                if (errors != null && errors.Any())
-                {
-                    return Json(new
-                    {
-                        ok = false,
-                        message,
-                        tone = "error",
-                        errors
-                    });
-                }
-
-                return Envelope(
-                    ok,
-                    message,
-                    new
-                    {
-                        close = ok,
-                        reload
-                    });
-            }
-
-            TempData[
-                ok ? "Flash" : "FlashError"] =
-                message;
-
-            return RedirectToAction(action);
-        }
+        public IActionResult Settings() => RedirectToAction(nameof(ProfileSettings));
 
         // ════════════════════════════════════════════════════
         //  Helpers used by views

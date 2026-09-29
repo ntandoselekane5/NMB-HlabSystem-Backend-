@@ -11,6 +11,7 @@ namespace NMB_HlabSystem_Backend_.DTOs
         public string Surname { get; set; } = string.Empty;
 
         [Required, RegularExpression(@"^\d{13}$", ErrorMessage = "SA ID number must contain exactly 13 digits.")]
+        [NMB_HlabSystem_Backend_.Validation.SouthAfricanId]
         public string IdNumber { get; set; } = string.Empty;
 
         [Required, MaxLength(30)]

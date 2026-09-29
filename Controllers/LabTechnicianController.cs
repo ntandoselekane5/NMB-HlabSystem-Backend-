@@ -40,7 +40,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var all = _lab.RequestsForTechnician(UserId);
             var results = _lab.ResultsForTechnician(UserId);
-            var completedId = _lab.RequestStatusId(StatusNames.Completed);
             var inProgressId = _lab.ProgressStatusId(StatusNames.ProgressInProgress);
             var capturedId = _lab.ResultStatusId(StatusNames.ResultCaptured);
             var reviewId = _lab.ResultStatusId(StatusNames.ResultToBeReviewed);
@@ -52,7 +51,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 SelectedByTechnician = all.Count(r => r.AssignedTechnicianUserId == UserId
                                                    && r.TestProgressStatusLookupId == inProgressId),
                 WaitingToBeSelected = all.Count(IsAwaitingSelection),
-                AwaitingSampleReceipt = all.Count(r => !r.SampleReceivedAt.HasValue),
+                AwaitingSampleReceipt = all.Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
                 AwaitingSelection = all.Count(IsAwaitingSelection),
                 BlockedByStock = all.Count(r => IsAwaitingSelection(r) && !_lab.HasSufficientConsumables(r.TestTypeId)),
                 QualifiedTestTypes = _lab.AssignedTestTypeIds(UserId)
@@ -61,13 +60,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     .ToList(),
                 WaitingToBeVerified = results.Count(r => r.ResultStatusLookupId == capturedId),
                 WaitingToBeReviewed = results.Count(r => r.ResultStatusLookupId == reviewId && r.CapturedBy == UserName),
-                UrgentTests = all.Count(r =>
-                    (r.Urgency == "STAT" || r.Urgency == "Urgent")
-                    && r.RequestStatusLookupId != completedId
-                    && r.RequestStatusLookupId != StatusMapper.RequestReleased
-                    && r.RequestStatusLookupId != StatusMapper.RequestCancelled),
-                OverdueTests = all.Count(r => r.DueDate < DateTime.Now && r.RequestStatusLookupId != completedId),
-                NearingLimit = all.Count(r => IsNearingLimit(r) && r.RequestStatusLookupId != completedId),
+                UrgentTests = all.Count(r => r.IsUrgent && r.IsOpen),
+                OverdueTests = all.Count(r => r.IsOverdue),
+                NearingLimit = all.Count(IsNearingLimit),
 
                 RecentNotifications = _lab.AllNotificationsForTechnician(UserId)
                     .Take(5)
@@ -106,7 +101,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 new() { Label = "Re-capture", Value = vm.WaitingToBeReviewed },
             };
 
-            var openRequests = all.Where(r => r.RequestStatusLookupId != completedId).ToList();
+            var openRequests = all.Where(r => r.IsOpen).ToList();
 
             vm.UrgencyMix = new List<ChartSliceViewModel>
             {
@@ -254,11 +249,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult UrgentTests()
         {
             var list = _lab.RequestsForTechnician(UserId)
-                               .Where(r =>
-                                   (r.Urgency == "STAT" || r.Urgency == "Urgent")
-                                   && r.RequestStatusLookupId != StatusMapper.RequestCompleted
-                                   && r.RequestStatusLookupId != StatusMapper.RequestReleased
-                                   && r.RequestStatusLookupId != StatusMapper.RequestCancelled)
+                               .Where(r => r.IsUrgent && r.IsOpen)
                                .ToList();
             ViewData["ActivePage"] = "UrgentTests";
             return View(list);
@@ -267,9 +258,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         // -- Overdue Tests --
         public IActionResult OverdueTests()
         {
-            var completedId = _lab.RequestStatusId(StatusNames.Completed);
             var list = _lab.RequestsForTechnician(UserId)
-                               .Where(r => r.DueDate < DateTime.Now && r.RequestStatusLookupId != completedId)
+                               .Where(r => r.IsOverdue)
                                .ToList();
             ViewData["ActivePage"] = "OverdueTests";
             return View(list);
@@ -278,9 +268,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         // -- Nearing Limit --
         public IActionResult NearingLimit()
         {
-            var completedId = _lab.RequestStatusId(StatusNames.Completed);
             var list = _lab.RequestsForTechnician(UserId)
-                               .Where(r => IsNearingLimit(r) && r.RequestStatusLookupId != completedId)
+                               .Where(IsNearingLimit)
                                .ToList();
             ViewData["ActivePage"] = "NearingLimit";
             return View("TestRequests", list);
@@ -296,9 +285,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         // -- Tasks --
         public IActionResult Tasks()
         {
-            var completedId = _lab.RequestStatusId(StatusNames.Completed);
             var list = _lab.RequestsForTechnician(UserId)
-                               .Where(r => r.RequestStatusLookupId != completedId)
+                               .Where(r => r.IsOpen)
                                .ToList();
             ViewData["ActivePage"] = "Tasks";
             return View(list);
@@ -356,6 +344,40 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return RedirectToAction(nameof(WaitingSelection));
         }
 
+        /// <summary>Laboratory cancellation (e.g. rejected sample); the requesting doctor is emailed.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CancelRequest(string requestNumber, string cancellationReason)
+        {
+            if (_lab.LinesForRequest(requestNumber).Count == 0) return NotFound();
+
+            var outcome = _lab.CancelRequest(requestNumber, cancellationReason, UserId);
+            ApplyMutationResult(outcome);
+            if (!outcome.Success)
+                return RedirectToAction(nameof(ReceiveSampleDetails), new { requestNumber });
+
+            var doctor = await Db.LabTestRequests
+                .Where(r => r.RequestNumber == requestNumber)
+                .Select(r => new { r.DoctorUser.Email, r.DoctorUser.Surname })
+                .FirstOrDefaultAsync();
+            if (doctor != null && !string.IsNullOrWhiteSpace(doctor.Email))
+            {
+                try
+                {
+                    var body = $"<p>Dear Dr {System.Net.WebUtility.HtmlEncode(doctor.Surname)},</p>" +
+                               $"<p>Test request <strong>{System.Net.WebUtility.HtmlEncode(requestNumber)}</strong> was cancelled by the laboratory ({System.Net.WebUtility.HtmlEncode(UserName)}).</p>" +
+                               $"<p>Reason: {System.Net.WebUtility.HtmlEncode(cancellationReason)}</p>";
+                    await _email.SendAsync(doctor.Email, $"Request {requestNumber} cancelled by the laboratory", body);
+                }
+                catch
+                {
+                    TempData["Warning"] = "Request cancelled, but the doctor notification email could not be sent.";
+                }
+            }
+
+            return RedirectToAction(nameof(ReceiveSamples));
+        }
+
         /// <summary>Corrects a barcode without changing the workflow status.</summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -390,12 +412,38 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return RedirectToAction(nameof(SelectedTests));
         }
 
+        /// <summary>Sends a notification link to the page that matches the test's current stage.</summary>
+        [HttpGet]
+        public IActionResult OpenTest(int requestId)
+        {
+            var line = _lab.GetWorkLine(requestId);
+            if (line == null) return NotFound();
+
+            var mine = line.AssignedTechnicianUserId == UserId;
+            return line.TestProgressStatusLookupId switch
+            {
+                StatusMapper.ProgressInProgress when mine => RedirectToAction(nameof(CaptureResultForm), new { requestId }),
+                StatusMapper.ProgressToBeReviewed => RedirectToAction(nameof(RejectedForRecapture)),
+                StatusMapper.ProgressCompleted => RedirectToAction(nameof(VerifyTests)),
+                _ => RedirectToAction(nameof(FilteredTests), new { requestNumberFilter = line.RequestNumber })
+            };
+        }
+
         // -- Capture Result Form (GET) --
         [HttpGet]
         public IActionResult CaptureResultForm(int requestId, bool isRecapture = false)
         {
             var request = _lab.GetWorkLine(requestId);
             if (request == null) return NotFound();
+
+            if (request.AssignedTechnicianUserId != UserId ||
+                request.TestProgressStatusLookupId is not (StatusMapper.ProgressInProgress or StatusMapper.ProgressToBeReviewed))
+            {
+                TempData["Error"] = request.AssignedTechnicianUserId == UserId
+                    ? "This test is no longer awaiting a result, so it cannot be edited."
+                    : "This test is not on your workload. Select it from Waiting Selection before capturing a result.";
+                return RedirectToAction(nameof(SelectedTests));
+            }
 
             var tt = request.TestType;
 
@@ -481,7 +529,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (res == null) return NotFound();
 
             var req = _lab.GetWorkLine(res.TestRequestId);
-            var tt = req != null ? _lab.TestTypeById(req.TestTypeId) : null;
+            if (req == null || !_lab.IsQualifiedFor(UserId, req.TestTypeId))
+            {
+                TempData["Error"] = "You are not assigned to this test type, so you cannot verify its results.";
+                return RedirectToAction(nameof(VerifyTests));
+            }
+            var tt = _lab.TestTypeById(req.TestTypeId);
 
             var minVal = ParseRange(tt?.MinNormalRange);
             var maxVal = ParseRange(tt?.MaxNormalRange);
@@ -698,7 +751,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var lines = _lab.LinesForRequest(requestNumber);
             var first = lines[0];
 
-            var pdf = BuildPatientResultPdf(requestNumber, lines);
+            var pdf = ResultReportPdf.Build(requestNumber, lines, DateTime.Now, line => _lab.ResultsForTechnician(UserId)
+                .Where(r => r.TestRequestId == line.TestRequestId)
+                .OrderByDescending(r => r.CapturedAt)
+                .FirstOrDefault());
             var attachmentName = $"{requestNumber}-results.pdf";
             var recipient = string.IsNullOrWhiteSpace(first.RequestingDoctorEmail)
                 ? "doctor@nmbhdl.co.za"
@@ -727,63 +783,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 SentBy = UserName,
                 TestCount = lines.Count,
             });
-        }
-
-        private byte[] BuildPatientResultPdf(string requestNumber, List<StubTestRequest> lines)
-        {
-            var first = lines[0];
-            var pdf = new PdfBuilder(
-                "Laboratory Results Report",
-                $"NMB Health Laboratory  |  {requestNumber}  |  issued {DateTime.Now:dd MMM yyyy HH:mm}");
-
-            pdf.SubHeading("Patient");
-            pdf.Text($"{first.PatientName}   Patient no. {first.PatientNumber}   " +
-                     $"{first.PatientAge} yrs   {first.PatientGender}");
-            pdf.Text($"Requested {first.RequestDate:dd MMM yyyy HH:mm} by {first.RequestingDoctorEmail}   " +
-                     $"Urgency: {first.Urgency}");
-
-            if (!string.IsNullOrWhiteSpace(first.ClinicalNotes))
-                pdf.Text($"Clinical notes: {first.ClinicalNotes}");
-
-            pdf.Space(4);
-            pdf.SubHeading("Results");
-
-            float[] widths = { 132, 78, 96, 68, 125 };
-            pdf.TableHeader(new[] { "Test", "Result", "Reference range", "Flag", "Verified by" }, widths);
-
-            foreach (var line in lines)
-            {
-                var result = line.TestResults
-                    .OrderByDescending(r => r.CapturedAt)
-                    .FirstOrDefault()
-                    ?? _lab.ResultsForTechnician(UserId)
-                        .Where(r => r.TestRequestId == line.TestRequestId)
-                        .OrderByDescending(r => r.CapturedAt)
-                        .FirstOrDefault();
-
-                var type = line.TestType;
-                var unit = type?.UnitOfMeasurement ?? "";
-                var range = $"{type?.MinNormalRange} - {type?.MaxNormalRange} {unit}".Trim();
-                var value = $"{result?.ResultData} {unit}".Trim();
-
-                pdf.Row(new[]
-                {
-                    type?.TestName ?? "Test",
-                    value,
-                    range,
-                    IsOutOfRange(result?.ResultData, type) ? "ABNORMAL" : "Normal",
-                    result?.VerifiedBy ?? "",
-                }, widths);
-
-                if (!string.IsNullOrWhiteSpace(result?.Notes))
-                    pdf.Text($"      Note: {result.Notes}", size: 8f);
-            }
-
-            pdf.Rule();
-            pdf.Text("Every result above was captured by one technician and independently verified by " +
-                     "a second. Abnormal values are flagged against the laboratory reference range.", size: 8f);
-
-            return pdf.Build();
         }
 
         [HttpGet]
@@ -1034,15 +1033,17 @@ namespace NMB_HlabSystem_Backend_.Controllers
             : "Routine";
 
         private bool IsAwaitingSelection(StubTestRequest r) =>
-            r.SampleReceivedAt.HasValue
+            r.IsOpen
+            && r.SampleReceivedAt.HasValue
             && r.TestProgressStatusLookupId == _lab.ProgressStatusId(StatusNames.ProgressSubmitted);
 
         private static bool IsNearingLimit(StubTestRequest r)
         {
-            if (!r.DueDate.HasValue || r.DueDate.Value < DateTime.Now) return false;
+            if (!r.IsOpen || !r.DueDate.HasValue || r.DueDate.Value < DateTime.Now) return false;
 
             var remaining = r.DueDate.Value - DateTime.Now;
-            return remaining <= TimeSpan.FromMinutes(r.TurnaroundMinutes);
+            // Last quarter of the turnaround window (minimum 15 minutes).
+            return remaining <= TimeSpan.FromMinutes(Math.Max(15, r.TurnaroundMinutes * 0.25));
         }
 
         private List<StubTestRequest> MyActiveTests()
@@ -1105,27 +1106,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         // -- Settings / Profile (persist to User via Db) --
-        public override async Task<IActionResult> Profile()
-            => RedirectToAction(nameof(Settings));
-
         [HttpGet]
-        public async Task<IActionResult> Settings()
-        {
-            var user = await Db.Users.FindAsync(CurrentUserId);
-            if (user == null) return NotFound();
-
-            ViewBag.DisplayName = $"{user.FirstName} {user.Surname}".Trim();
-            ViewBag.FirstName = user.FirstName;
-            ViewBag.Surname = user.Surname;
-            ViewBag.Email = user.Email;
-            ViewBag.Phone = user.Phone;
-            ViewBag.LastUpdated = user.LastPasswordChangeAt?.ToLocalTime().ToString("g")
-                ?? user.CreatedAt.ToLocalTime().ToString("g");
-            ViewBag.Role = user.Role.ToString();
-            ViewData["ActivePage"] = "Settings";
-            ViewData["Layout"] = LayoutPath;
-            return View();
-        }
+        public IActionResult Settings()
+            => RedirectToAction(nameof(ProfileSettings));
 
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -1191,12 +1174,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         [HttpGet]
         public IActionResult ChangePassword()
-            => RedirectToAction(nameof(UpdatePassword));
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult ChangePassword(ChangePasswordViewModel model)
-            => RedirectToAction(nameof(UpdatePassword));
+            => RedirectToAction(nameof(ProfileSettings), null, null, "password");
 
         private static List<string> SplitSnapshot(string? value) =>
             string.IsNullOrWhiteSpace(value)
@@ -1228,8 +1206,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult MarkNotificationRead(int notificationId)
         {
+            if (!Db.LabTechnicianNotifications.Any(n => n.NotificationId == notificationId && n.LabTechnicianUserId == CurrentUserId))
+                return NotFound(new { success = false });
             _lab.MarkNotificationAsRead(notificationId);
             return Json(new { success = true });
         }
@@ -1357,6 +1338,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var request = _lab.GetWorkLine(result.TestRequestId);
             if (request == null) return NotFound();
+
+            if (!_lab.IsQualifiedFor(UserId, request.TestTypeId) ||
+                string.Equals(result.VerifiedBy, UserName, StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = _lab.IsQualifiedFor(UserId, request.TestTypeId)
+                    ? "You rejected this result, so a different technician must re-capture it."
+                    : "You are not assigned to this test type, so you cannot re-capture its result.";
+                return RedirectToAction(nameof(RejectedForRecapture));
+            }
 
             var testType = request.TestType;
 
@@ -1489,20 +1479,30 @@ namespace NMB_HlabSystem_Backend_.Controllers
                                .OrderBy(c => c)
                                .ToList();
 
+            var techNames = Db.LabTechnicianProfiles.AsNoTracking()
+                .Select(t => new { t.UserId, Name = t.User.FirstName + " " + t.User.Surname })
+                .ToDictionary(t => t.UserId.ToString(), t => t.Name);
+
             var vm = new FilteredTestListViewModel
             {
-                Tests = filteredList.ConvertAll(r => new TestListItemViewModel
+                Tests = filteredList.ConvertAll(r =>
                 {
-                    TestRequestId = r.TestRequestId,
-                    RequestNumber = r.RequestNumber,
-                    PatientName = r.PatientName,
-                    TestName = r.TestType?.TestName ?? "",
-                    Urgency = r.Urgency,
-                    Status = r.RequestStatus?.StatusName ?? "",
-                    Category = r.TestType?.TestCategory?.CategoryName ?? "",
-                    DueDate = r.DueDate,
-                    RequestDate = r.RequestDate,
-                    IsOverdue = r.IsOverdue,
+                    var row = new TestListItemViewModel
+                    {
+                        TestRequestId = r.TestRequestId,
+                        RequestNumber = r.RequestNumber,
+                        PatientName = r.PatientName,
+                        TestName = r.TestType?.TestName ?? "",
+                        Urgency = r.Urgency,
+                        Status = r.RequestStatus?.StatusName ?? "",
+                        Category = r.TestType?.TestCategory?.CategoryName ?? "",
+                        DueDate = r.DueDate,
+                        RequestDate = r.RequestDate,
+                        IsOverdue = r.IsOverdue,
+                        ItemStatus = r.TestProgressStatus?.StatusName ?? "",
+                    };
+                    ApplyRowAction(row, r, techNames);
+                    return row;
                 }),
                 CurrentFilter = new TableFilterViewModel
                 {
@@ -1533,6 +1533,57 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             ViewData["ActivePage"] = "FilteredTests";
             return View(vm);
+        }
+
+        /// <summary>
+        /// Decides what, if anything, the current technician may do with a search row.
+        /// Only lines on their own workload can be edited; everything else is read-only.
+        /// </summary>
+        private void ApplyRowAction(TestListItemViewModel row, StubTestRequest line, IReadOnlyDictionary<string, string> techNames)
+        {
+            var assignedTo = line.AssignedTechnicianUserId;
+            var mine = assignedTo == UserId;
+            var owner = !string.IsNullOrEmpty(assignedTo) && techNames.TryGetValue(assignedTo, out var n) ? n : null;
+            var latest = line.TestResults.OrderByDescending(t => t.AttemptNumber).FirstOrDefault();
+
+            if (line.RequestStatusLookupId is StatusMapper.RequestCancelled or StatusMapper.RequestReleased)
+            {
+                row.LockReason = $"Request {row.Status.ToLowerInvariant()}";
+                return;
+            }
+
+            switch (line.TestProgressStatusLookupId)
+            {
+                case StatusMapper.ProgressSubmitted when line.SampleReceivedAt == null:
+                    row.Action = "Receive";
+                    return;
+                case StatusMapper.ProgressSubmitted when string.IsNullOrEmpty(assignedTo):
+                    row.Action = "Select";
+                    return;
+                case StatusMapper.ProgressInProgress when mine:
+                    row.Action = "Capture";
+                    return;
+                case StatusMapper.ProgressToBeReviewed when latest != null
+                        && !string.Equals(latest.VerifiedBy, UserName, StringComparison.OrdinalIgnoreCase):
+                    row.Action = "Recapture";
+                    row.ResultId = latest.TestResultId;
+                    return;
+                case StatusMapper.ProgressCompleted when latest != null
+                        && latest.ResultStatusLookupId == StatusMapper.ResultCaptured
+                        && !string.Equals(latest.CapturedBy, UserName, StringComparison.OrdinalIgnoreCase):
+                    row.Action = "Verify";
+                    row.ResultId = latest.TestResultId;
+                    return;
+            }
+
+            row.LockReason = line.TestProgressStatusLookupId switch
+            {
+                StatusMapper.ProgressVerified => "Verified",
+                StatusMapper.ProgressCompleted => "Your result – awaiting a peer",
+                StatusMapper.ProgressToBeReviewed => "You rejected this result",
+                _ when owner != null && !mine => $"Assigned to {owner}",
+                _ => "Not on your workload"
+            };
         }
 
         private static Func<StubTestRequest, object> GetSortExpression(string? sortBy) => sortBy?.ToLower() switch

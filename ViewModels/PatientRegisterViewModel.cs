@@ -3,8 +3,15 @@ using System.ComponentModel.DataAnnotations;
 
 namespace NMB_HlabSystem_Backend_.ViewModels
 {
-    public class PatientRegisterViewModel
+    public class PatientRegisterViewModel : IValidatableObject
     {
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            var error = SouthAfricanIdAttribute.DateOfBirthError(SouthAfricanIdNumber, DateOfBirth);
+            if (error != null)
+                yield return new ValidationResult(error, new[] { nameof(DateOfBirth) });
+        }
+
         [Required, MaxLength(100)]
         public string FirstName { get; set; } = string.Empty;
 
@@ -22,7 +29,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [Required, Phone]
         public string Cellphone { get; set; } = string.Empty;
 
-        [Required, EmailAddress]
+        [Required, EmailAddress, MaxLength(256)]
         public string Email { get; set; } = string.Empty;
 
         [Required, MaxLength(250)]
@@ -33,7 +40,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public string Password { get; set; } = string.Empty;
 
         // Set from Email in AccountController.Register (email = username policy).
-        [MaxLength(50)]
+        [MaxLength(256)]
         public string Username { get; set; } = string.Empty;
 
         [Required, MaxLength(150)]

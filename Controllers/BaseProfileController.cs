@@ -14,6 +14,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
     [Authorize]
     public abstract class BaseProfileController : Controller
     {
+        private const string SettingsView = "~/Views/Shared/ProfileSettings.cshtml";
+
         protected readonly ApplicationDbContext Db;
         protected readonly PasswordHasher<User> PasswordHasher;
 
@@ -29,29 +31,49 @@ namespace NMB_HlabSystem_Backend_.Controllers
         protected int CurrentUserId =>
             int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+        private static readonly HashSet<string> ForcedChangeAllowedActions =
+            new(StringComparer.OrdinalIgnoreCase) { nameof(UpdatePassword), nameof(ProfileSettings) };
+
+        // A pending forced password change gates every portal page, not just the post-login redirect.
+        public override async Task OnActionExecutionAsync(
+            Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context,
+            Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
+        {
+            var action = (context.ActionDescriptor as Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor)?.ActionName;
+            if (User.Identity?.IsAuthenticated == true
+                && action != null
+                && !ForcedChangeAllowedActions.Contains(action)
+                && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                && await Db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.MustChangePassword))
+            {
+                var isAjax = Request.Headers.XRequestedWith == "XMLHttpRequest"
+                             || Request.Path.StartsWithSegments("/api");
+                context.Result = isAjax
+                    ? new ObjectResult(new { ok = false, message = "You must change your password before continuing." }) { StatusCode = StatusCodes.Status403Forbidden }
+                    : RedirectToAction(nameof(UpdatePassword));
+                return;
+            }
+
+            await next();
+        }
 
 
+
+        // One "Profile Settings" page per role: personal details + change password.
         [HttpGet]
-        public virtual async Task<IActionResult> Profile()
+        public virtual async Task<IActionResult> ProfileSettings()
         {
             var user = await Db.Users.FindAsync(CurrentUserId);
 
             if (user == null)
                 return NotFound();
 
-
-            ViewData["Layout"] = LayoutPath;
-
-            ViewBag.FirstName = user.FirstName;
-            ViewBag.Surname = user.Surname;
-            ViewBag.Phone = user.Phone;
-            ViewBag.Email = user.Email;
-            ViewBag.Username = user.Username;
-            ViewBag.Role = user.Role.ToString();
-
-
-            return View("~/Views/Shared/Profile.cshtml");
+            return RenderSettings(user, forced: user.MustChangePassword);
         }
+
+        [HttpGet]
+        public virtual Task<IActionResult> Profile()
+            => Task.FromResult<IActionResult>(RedirectToAction(nameof(ProfileSettings)));
 
 
 
@@ -60,12 +82,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public virtual async Task<IActionResult> UpdateProfile(UpdateProfileViewModel model)
         {
             if (!ModelState.IsValid)
-            {
-                TempData["ProfileError"] =
-                    "Please correct the highlighted fields and try again.";
-
-                return RedirectToAction(nameof(Profile));
-            }
+                return SettingsError("Your details were not saved.", ModelErrors());
 
 
             var user = await Db.Users.FindAsync(CurrentUserId);
@@ -80,16 +97,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 user.PasswordHash,
                 model.CurrentPassword);
 
-
-
             if (verifyResult == PasswordVerificationResult.Failed)
-            {
-                TempData["ProfileError"] =
-                    "Current password is incorrect. Your details were not updated.";
-
-                return RedirectToAction(nameof(Profile));
-            }
-
+                return SettingsError("Current password is incorrect. Your details were not updated.");
 
 
 
@@ -123,14 +132,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     (u.Email.ToLower() == newEmail.ToLower()
                      || u.Username.ToLower() == newEmail.ToLower()));
 
-
                 if (emailTaken)
-                {
-                    TempData["ProfileError"] =
-                        "That email address is already in use by another account.";
-
-                    return RedirectToAction(nameof(Profile));
-                }
+                    return SettingsError("That email address is already in use by another account.");
             }
 
             if (usernameChanged)
@@ -141,14 +144,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                      || u.Email.ToLower() == newUsername.ToLower()));
 
                 if (usernameTaken)
-                {
-                    TempData["ProfileError"] =
-                        "That username is already in use by another account.";
-
-                    return RedirectToAction(nameof(Profile));
-                }
+                    return SettingsError("That username is already in use by another account.");
             }
-
 
 
 
@@ -158,19 +155,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
             user.Email = newEmail;
             user.Username = newUsername;
 
-
-
             await Db.SaveChangesAsync();
 
             await RefreshUserClaimsAsync(user);
 
+            Notice("Your profile was updated successfully.", "Profile saved");
 
-
-            TempData["ProfileSuccess"] =
-                "Your profile was updated successfully.";
-
-
-            return RedirectToAction(nameof(Profile));
+            return RedirectToAction(nameof(ProfileSettings));
         }
 
 
@@ -183,11 +174,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (user == null)
                 return NotFound();
 
-            ViewData["Layout"] = LayoutPath;
-            ViewBag.MustChangePassword = user.MustChangePassword;
+            if (user.MustChangePassword)
+                return RenderSettings(user, forced: true);
 
-            // One shared view for every role - see Views/Shared/UpdatePassword.cshtml
-            return View("~/Views/Shared/UpdatePassword.cshtml");
+            return RedirectToAction(nameof(ProfileSettings), null, null, "password");
         }
 
         [HttpPost]
@@ -195,21 +185,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public virtual async Task<IActionResult> UpdatePassword(UpdatePasswordViewModel model)
         {
             if (!ModelState.IsValid)
-            {
-                TempData["ProfileError"] =
-                    "Please correct the highlighted fields and try again.";
-
-                return RedirectToAction(nameof(Profile));
-            }
-
+                return SettingsError("Your password was not changed.", ModelErrors(), "password");
 
 
             var user = await Db.Users.FindAsync(CurrentUserId);
 
-
             if (user == null)
                 return NotFound();
-
 
 
 
@@ -218,47 +200,84 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 user.PasswordHash,
                 model.CurrentPassword);
 
-
-
-
             if (verifyResult == PasswordVerificationResult.Failed)
-            {
-                TempData["ProfileError"] =
-                    "Current password is incorrect. Your password was not changed.";
+                return SettingsError("Current password is incorrect. Your password was not changed.", null, "password");
 
-                return RedirectToAction(nameof(Profile));
-            }
+            if (model.NewPassword == model.CurrentPassword)
+                return SettingsError("Your new password must be different from your current password.", null, "password");
 
 
 
-
+            bool wasForced = user.MustChangePassword;
 
             user.PasswordHash =
                 PasswordHasher.HashPassword(user, model.NewPassword);
 
-
             user.LastPasswordChangeAt = DateTime.UtcNow;
-
 
             // Removes forced password change requirement
             user.MustChangePassword = false;
-
-
 
             await Db.SaveChangesAsync();
 
 
 
-            TempData["ProfileSuccess"] =
-                "Your password was updated successfully.";
+            Notice("Your password was updated successfully. Use the new password next time you sign in.", "Password changed");
 
-
-
-            // Redirect user to their role dashboard
-            return RedirectAfterPasswordChange();
+            // A forced change was the gate into the portal, so continue to the dashboard.
+            return wasForced
+                ? RedirectAfterPasswordChange()
+                : RedirectToAction(nameof(ProfileSettings));
         }
 
 
+
+
+        private IActionResult RenderSettings(User user, bool forced)
+        {
+            ViewData["Layout"] = LayoutPath;
+            ViewData["ActivePage"] = "ProfileSettings";
+            ViewData["Title"] = forced ? "Change Password" : "Profile Settings";
+
+            ViewBag.MustChangePassword = forced;
+            ViewBag.Controller = ControllerContext.ActionDescriptor.ControllerName;
+
+            var model = new UpdateProfileViewModel
+            {
+                FirstName = user.FirstName,
+                Surname = user.Surname,
+                Phone = user.Phone ?? string.Empty,
+                Email = user.Email,
+                Username = user.Username
+            };
+
+            ViewBag.Role = user.Role.ToString();
+            ViewBag.LastPasswordChangeAt = user.LastPasswordChangeAt;
+
+            return View(SettingsView, model);
+        }
+
+        private IActionResult SettingsError(string message, IEnumerable<string>? details = null, string? fragment = null)
+        {
+            var list = details?.Where(d => !string.IsNullOrWhiteSpace(d)).Distinct().ToList();
+
+            Notice(
+                list is { Count: > 0 } ? message + " " + string.Join(" ", list) : message,
+                "Please check your details",
+                "error");
+
+            return RedirectToAction(nameof(ProfileSettings), null, null, fragment);
+        }
+
+        private IEnumerable<string> ModelErrors() =>
+            ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);
+
+        protected void Notice(string message, string title, string tone = "success")
+        {
+            TempData["ShellNotice"] = message;
+            TempData["ShellNoticeTitle"] = title;
+            TempData["ShellNoticeTone"] = tone;
+        }
 
 
 
@@ -267,31 +286,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var role = User.FindFirstValue(ClaimTypes.Role);
 
-
             return role switch
             {
-                "Admin" =>
-                    RedirectToAction("Dashboard", "Admin"),
-
-
-                "Doctor" =>
-                    RedirectToAction("Dashboard", "Doctor"),
-
-
-                "LabTechnician" =>
-                    RedirectToAction("Dashboard", "LabTechnician"),
-
-
-                "LabManager" =>
-                    RedirectToAction("Dashboard", "LabManager"),
-
-
-                "Patient" =>
-                    RedirectToAction("Dashboard", "Patient"),
-
-
-                _ =>
-                    RedirectToAction(nameof(Profile))
+                "Admin" => RedirectToAction("Dashboard", "Admin"),
+                "Doctor" => RedirectToAction("Dashboard", "Doctor"),
+                "LabTechnician" => RedirectToAction("Dashboard", "LabTechnician"),
+                "LabManager" => RedirectToAction("Dashboard", "LabManager"),
+                "Patient" => RedirectToAction("Dashboard", "Patient"),
+                _ => RedirectToAction(nameof(ProfileSettings))
             };
         }
 
@@ -302,38 +304,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var claims = new List<Claim>
             {
-                new Claim(
-                    ClaimTypes.NameIdentifier,
-                    user.Id.ToString()),
-
-
-                new Claim(
-                    ClaimTypes.Name,
-                    $"{user.FirstName} {user.Surname}"),
-
-
-                new Claim(
-                    ClaimTypes.Email,
-                    user.Email),
-
-
-                new Claim(
-                    ClaimTypes.Role,
-                    user.Role.ToString())
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim(ClaimTypes.Name, $"{user.FirstName} {user.Surname}"),
+                new Claim(ClaimTypes.Email, user.Email),
+                new Claim(ClaimTypes.Role, user.Role.ToString())
             };
 
-
-
-            var identity =
-                new ClaimsIdentity(
-                    claims,
-                    CookieAuthenticationDefaults.AuthenticationScheme);
-
-
+            var identity = new ClaimsIdentity(
+                claims,
+                CookieAuthenticationDefaults.AuthenticationScheme);
 
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
-                new ClaimsPrincipal(identity));
+                new ClaimsPrincipal(identity),
+                new AuthenticationProperties { IsPersistent = true });
         }
     }
 }

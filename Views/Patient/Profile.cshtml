@@ -1,4 +1,4 @@
-@{
+﻿@{
     ViewData["Title"] = "My Profile";
     ViewData["ActivePage"] = "Profile";
 
@@ -62,7 +62,7 @@
 
         .card h3 {
             margin-top: 0;
-            font-family: 'DM Serif Display', serif;
+            font-family: var(--nmb-font); font-weight: 700;
             font-size: 17px;
         }
 
@@ -331,36 +331,11 @@
         <h3>Change Password</h3>
         <p class="card-desc">Choose a strong password with at least 8 characters, including uppercase, a number, and a special character.</p>
 
-        <form asp-action="UpdatePassword" method="post">
-            @Html.AntiForgeryToken()
-
-            <div class="form-group" style="margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
-                <label for="currentPasswordProfile">Confirm Current Password <span class="text-danger">*</span></label>
-                <input id="currentPasswordProfile" name="currentPassword" type="password" class="form-control" autocomplete="current-password" required />
-            </div>
-
-            <div class="form-group">
-                <label for="pwdNew">New Password</label>
-                <input id="pwdNew" name="newPassword" type="password" class="form-control" autocomplete="new-password" required />
-                <div class="pw-strength-bars" id="pwBars" aria-hidden="true" style="display:flex;gap:4px;margin-top:5px;">
-                    <span></span><span></span><span></span><span></span>
-                </div>
-                <div class="pw-hint">Uppercase, number, and special character all improve strength.</div>
-            </div>
-
-            <div class="form-group">
-                <label for="pwdConfirm">Confirm New Password</label>
-                <input id="pwdConfirm" name="confirmPassword" type="password" class="form-control" autocomplete="new-password" required />
-                <div class="pw-hint" id="pwMatchHint" style="display:none;color:#a52a2a;">Passwords don't match.</div>
-            </div>
-
-            <button type="submit" class="btn-primary" id="pwSubmitBtn">
-                <i class="bi bi-shield-lock"></i>
-                Update Password
-            </button>
-
-            
-        </form>
+        <a href="/Patient/ProfileSettings#password" class="btn-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+            <i class="bi bi-shield-lock"></i>
+            Change Password
+        </a>
+        <p class="card-desc" style="margin-top:10px;">Opens Profile Settings, where your new password is checked before it is saved.</p>
 
     </section>
 

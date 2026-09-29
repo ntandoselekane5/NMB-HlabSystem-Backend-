@@ -183,16 +183,56 @@ else
                         </td>
                         <td>
                             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">@test.Status</span>
+                            @if (!string.IsNullOrEmpty(test.ItemStatus))
+                            {
+                                <div class="small text-muted mt-1">Test: @test.ItemStatus</div>
+                            }
                         </td>
                         <td class="small">@test.RequestDate.ToString("dd MMM HH:mm")</td>
                         <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
-                            @(test.DueDate?.ToString("dd MMM HH:mm") ?? "—")
+                            @(test.DueDate?.ToString("dd MMM HH:mm") ?? "?")
                         </td>
-                        <td class="text-end pe-3">
-                            <a href="~/LabTechnician/CaptureResultForm?requestId=@test.TestRequestId"
-                               class="btn btn-sm btn-outline-primary tech-action-btn">
-                                <i class="bi bi-pencil"></i>
-                            </a>
+                        <td class="text-end pe-3 text-nowrap">
+                            @switch (test.Action)
+                            {
+                                case "Receive":
+                                    <a asp-action="ReceiveSampleDetails" asp-route-requestNumber="@test.RequestNumber"
+                                       class="btn btn-sm btn-outline-secondary tech-action-btn" title="Book in the sample">
+                                        <i class="bi bi-box-arrow-in-down me-1"></i>Receive
+                                    </a>
+                                    break;
+                                case "Select":
+                                    <form asp-action="SelectTest" method="post" class="d-inline">
+                                        <input type="hidden" name="requestId" value="@test.TestRequestId" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary tech-action-btn" title="Add to my workload">
+                                            <i class="bi bi-plus-circle me-1"></i>Select
+                                        </button>
+                                    </form>
+                                    break;
+                                case "Capture":
+                                    <a asp-action="CaptureResultForm" asp-route-requestId="@test.TestRequestId"
+                                       class="btn btn-sm btn-outline-primary tech-action-btn" title="Capture result">
+                                        <i class="bi bi-pencil me-1"></i>Capture
+                                    </a>
+                                    break;
+                                case "Recapture":
+                                    <a asp-action="RecaptureForm" asp-route-testResultId="@test.ResultId"
+                                       class="btn btn-sm btn-outline-warning tech-action-btn" title="Re-capture rejected result">
+                                        <i class="bi bi-arrow-repeat me-1"></i>Re-capture
+                                    </a>
+                                    break;
+                                case "Verify":
+                                    <a asp-action="VerifyResultForm" asp-route-resultId="@test.ResultId"
+                                       class="btn btn-sm btn-outline-success tech-action-btn" title="Review and verify">
+                                        <i class="bi bi-check2-circle me-1"></i>Verify
+                                    </a>
+                                    break;
+                                default:
+                                    <span class="badge bg-light text-muted border" title="Read only">
+                                        <i class="bi bi-lock me-1"></i>@test.LockReason
+                                    </span>
+                                    break;
+                            }
                         </td>
                     </tr>
                 }

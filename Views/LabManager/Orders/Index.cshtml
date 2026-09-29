@@ -15,7 +15,7 @@
     }
 
     .mgr-page-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 24px;
         color: var(--mgr-text-dark, #1e2420);
         margin: 0;
@@ -83,8 +83,8 @@
 
 @if (TempData["StatusMessage"] != null)
 {
-    <div class="alert alert-success border-0 shadow-sm">
-        <i class="bi bi-check-circle-fill me-2"></i> @TempData["StatusMessage"]
+    <div class="alert alert-info border-0 shadow-sm">
+        <i class="bi bi-info-circle-fill me-2"></i> @TempData["StatusMessage"]
     </div>
 }
 
@@ -196,10 +196,6 @@
                 }
             </tbody>
         </table>
-    }
-    @if (TempData["StatusMessage"] != null)
-    {
-        <div class="alert alert-success mt-3">@TempData["StatusMessage"]</div>
     }
 </div>
 <div class="modal fade" id="cancelOrderModal" tabindex="-1" aria-labelledby="cancelOrderModalLabel" aria-hidden="true">

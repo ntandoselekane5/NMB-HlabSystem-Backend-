@@ -208,6 +208,29 @@
                 </table>
             </div>
         </div>
+
+        <div class="tech-card mt-3">
+            <div class="tech-card-header text-danger">
+                <i class="bi bi-x-octagon me-2"></i>Cancel this request (e.g. clotted, haemolysed or unlabelled sample)
+            </div>
+            <div class="card-body">
+                <form method="post" asp-action="CancelRequest">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestNumber" value="@Model.RequestNumber" />
+                    <label class="form-label small mb-1" for="cancellationReason">Reason (sent to the requesting doctor)</label>
+                    <textarea id="cancellationReason" name="cancellationReason" class="form-control mb-2" rows="2"
+                              maxlength="500" required></textarea>
+                    <button type="submit" class="btn btn-outline-danger"
+                            data-tech-confirm
+                            data-confirm-title="Cancel @Model.RequestNumber?"
+                            data-confirm-body="The request will be closed and the requesting doctor will be emailed the reason."
+                            data-confirm-action="Yes, cancel request"
+                            data-confirm-variant="btn-danger">
+                        <i class="bi bi-x-circle me-1"></i>Cancel request
+                    </button>
+                </form>
+            </div>
+        </div>
     </div>
 </div>
 

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Services;
 
 namespace NMB_HlabSystem_Backend_.Controllers
 {
@@ -23,13 +24,28 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var categories = _labManagerService.GetCategories().ToList();
             var testTypes = _labManagerService.GetTestTypes().ToList();
-            var consumables = _labManagerService.GetConsumables().ToList();
             var orders = _labManagerService.GetOrders().ToList();
+            var alerts = _labManagerService.GetReorderAlerts().Count();
+
+            var activeRequests = Db.LabTestRequests.Count(r =>
+                r.RequestStatusId != StatusMapper.RequestReleased
+                && r.RequestStatusId != StatusMapper.RequestCancelled);
+            // Captured results still waiting for a second technician to verify them.
+            var awaitingReview = Db.LabRequestItems.Count(i =>
+                i.ProgressStatusId == StatusMapper.ProgressCompleted
+                && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled);
+            var urgent = Db.LabTestRequests.Count(r =>
+                (r.Urgency == "Stat" || r.Urgency == "STAT" || r.Urgency == "Urgent")
+                && r.RequestStatusId != StatusMapper.RequestReleased
+                && r.RequestStatusId != StatusMapper.RequestCancelled);
 
             ViewBag.CategoryCount = categories.Count;
             ViewBag.TestTypeCount = testTypes.Count;
-            ViewBag.ConsumableAlertCount = _labManagerService.GetReorderAlerts().Count();
+            ViewBag.ConsumableAlertCount = alerts;
             ViewBag.OrderCount = orders.Count;
+            ViewBag.ActiveRequestCount = activeRequests;
+            ViewBag.AwaitingReviewCount = awaitingReview;
+            ViewBag.UrgentCount = urgent;
 
             return View();
         }
@@ -67,12 +83,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var reorderLevel = int.Parse(GetValue(form, "ReorderLevel", "Reorder") ?? "0");
                 var quantityOnHand = int.Parse(GetValue(form, "QuantityOnHand", "Quantity") ?? "0");
                 var supplierId = int.Parse(GetValue(form, "SupplierId", "Supplier") ?? "0");
-                _labManagerService.CreateConsumable(name, reorderLevel, quantityOnHand, supplierId);
+                _labManagerService.CreateConsumable(name ?? string.Empty, reorderLevel, quantityOnHand, supplierId);
+                TempData["StatusMessage"] = "Consumable created.";
                 return RedirectToAction(nameof(Consumables));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to create consumable. Please verify your values.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create consumable. Please verify your values.");
                 return RedirectToAction(nameof(Consumables));
             }
         }
@@ -98,18 +115,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var reorderLevel = int.TryParse(form["ReorderLevel"], out var parsedReorder) ? parsedReorder : 0;
                 var quantityOnHand = int.TryParse(form["QuantityOnHand"], out var parsedQty) ? parsedQty : 0;
 
-                // Pass them to your service to save
-                _labManagerService.UpdateConsumable(id, name, reorderLevel, quantityOnHand, supplierId);
-
-                // Flash a success message and redirect
-                TempData["StatusMessage"] = "Consumable updated successfully.";
+                TempData["StatusMessage"] = _labManagerService.UpdateConsumable(id, name, reorderLevel, quantityOnHand, supplierId) == null
+                    ? "That consumable no longer exists."
+                    : "Consumable updated successfully.";
                 return RedirectToAction(nameof(Consumables));
             }
             catch (Exception ex)
             {
-                var receivedId = form["SupplierId"].ToString();
-
-                TempData["StatusMessage"] = $"Failed: {ex.Message} (The form sent Supplier ID: '{receivedId}')";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to update consumable. Please verify your values.");
                 return RedirectToAction(nameof(Consumables));
             }
         }
@@ -141,7 +154,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult DeleteConsumable(int id, int? consumableId)
         {
             var deleteId = consumableId ?? id;
-            _labManagerService.DeleteConsumable(deleteId);
+            TempData["StatusMessage"] = _labManagerService.DeleteConsumable(deleteId)
+                ? "Consumable deactivated."
+                : "Unable to deactivate this consumable. It may not exist, or active test types still use it.";
             return RedirectToAction(nameof(Consumables));
         }
 
@@ -173,7 +188,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var consumableId = int.Parse(GetValue(form, "ConsumableId", "ConsumableID") ?? "0");
                 var adjustAmount = int.Parse(GetValue(form, "AdjustAmount", "AdjustmentValue") ?? "0");
                 var success = consumableId > 0 && adjustAmount > 0 && _labManagerService.AdjustStock(consumableId, adjustAmount, "decrease");
-                TempData["StatusMessage"] = success ? "Stock decreased successfully." : "Unable to decrease stock.";
+                TempData["StatusMessage"] = success ? "Stock decreased successfully." : "Unable to decrease stock. The amount must be positive and cannot exceed the quantity on hand.";
                 return RedirectToAction(nameof(ConsumableDetails), new { id = consumableId });
             }
             catch (Exception)
@@ -192,7 +207,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var consumableId = int.Parse(GetValue(form, "ConsumableId", "ConsumableID") ?? "0");
                 var newQuantity = int.Parse(GetValue(form, "NewQuantity", "NewValue") ?? "0");
                 var success = consumableId > 0 && _labManagerService.AdjustStock(consumableId, newQuantity, "set");
-                TempData["StatusMessage"] = success ? "Stock level updated." : "Unable to set stock level.";
+                TempData["StatusMessage"] = success ? "Stock level updated." : "Unable to set stock level. The quantity cannot be negative.";
                 return RedirectToAction(nameof(ConsumableDetails), new { id = consumableId });
             }
             catch (Exception)
@@ -307,7 +322,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             catch (Exception ex)
             {
                 // If it fails (like a duplicate name), output exactly why
-                TempData["StatusMessage"] = $"Unable to create test type. Error: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create test type.");
                 return RedirectToAction(nameof(TestTypes));
             }
         }
@@ -395,7 +410,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Unable to update test type. Error: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to update test type.");
                 return RedirectToAction(nameof(TestTypes));
             }
         }
@@ -438,14 +453,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 }
                 else
                 {
-                    TempData["StatusMessage"] = "Unable to delete test type. It may not exist.";
+                    TempData["StatusMessage"] = "Unable to delete test type. It may not exist, or it still has open lab requests.";
                 }
 
                 return RedirectToAction(nameof(TestTypes));
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Error deleting test type: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Error deleting test type.");
                 return RedirectToAction(nameof(TestTypes));
             }
         }
@@ -479,9 +494,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.CreateCategory(categoryName, description);
                 return RedirectToAction(nameof(TestCategories));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to create category.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create category.");
                 return RedirectToAction(nameof(TestCategories));
             }
         }
@@ -503,18 +518,28 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 return NotFound();
             }
+            // Only the name is required, matching CreateTestCategory.
+            foreach (var key in ModelState.Keys.Where(k => k != nameof(TestCategory.CategoryName)).ToList())
+                ModelState.Remove(key);
+            category.Description ??= string.Empty;
+            if (string.IsNullOrWhiteSpace(category.CategoryName))
+                ModelState.AddModelError(nameof(TestCategory.CategoryName), "Category name is required.");
             if (ModelState.IsValid)
             {
                 try
                 {
-                    _labManagerService.UpdateCategory(category.Id, category.CategoryName, category.Description);
+                    _labManagerService.UpdateCategory(category.Id, category.CategoryName.Trim(), category.Description.Trim());
 
                     TempData["StatusMessage"] = "Category updated successfully.";
                     return RedirectToAction(nameof(TestCategories));
                 }
+                catch (InvalidOperationException ex)
+                {
+                    ModelState.AddModelError(string.Empty, ex.Message);
+                }
                 catch (Exception)
                 {
-                    TempData["StatusMessage"] = "Unable to update category.";
+                    ModelState.AddModelError(string.Empty, "Unable to update category.");
                 }
             }
             return View("TestCategories/Edit", category);
@@ -534,7 +559,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult DeleteTestCategory(int id, int? testCategoryId)
         {
             var deleteId = testCategoryId ?? id;
-            _labManagerService.DeleteCategory(deleteId);
+            TempData["StatusMessage"] = _labManagerService.DeleteCategory(deleteId)
+                ? "Test category deactivated."
+                : "Unable to deactivate this category. It may not exist, or active test types still use it.";
             return RedirectToAction(nameof(TestCategories));
         }
 
@@ -568,9 +595,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.CreateSupplier(supplierName, contactPerson, emailAddress);
                 return RedirectToAction(nameof(Suppliers));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to create supplier.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create supplier.");
                 return RedirectToAction(nameof(Suppliers));
             }
         }
@@ -595,9 +622,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.UpdateSupplier(id, supplierName, contactPerson, emailAddress);
                 return RedirectToAction(nameof(Suppliers));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to update supplier.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to update supplier.");
                 return RedirectToAction(nameof(Suppliers));
             }
         }
@@ -615,7 +642,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult DeleteSupplier(int id, int? supplierId)
         {
             var deleteId = supplierId ?? id;
-            _labManagerService.DeleteSupplier(deleteId);
+            TempData["StatusMessage"] = _labManagerService.DeleteSupplier(deleteId)
+                ? "Supplier deactivated."
+                : "Unable to deactivate this supplier. It may not exist, or active consumables are still supplied by it.";
             return RedirectToAction(nameof(Suppliers));
         }
 
@@ -655,9 +684,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 TempData["StatusMessage"] = "Doctor registered. Temporary password emailed — they must change it on first login.";
                 return RedirectToAction(nameof(Doctors));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to create doctor user.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create doctor user.");
                 return RedirectToAction(nameof(Doctors));
             }
         }
@@ -685,9 +714,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.UpdateDoctor(id, name, surname, hpcsaNumber, specialty, emailAddress, contactNumber);
                 return RedirectToAction(nameof(Doctors));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to update doctor user.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to update doctor user.");
                 return RedirectToAction(nameof(Doctors));
             }
         }
@@ -705,7 +734,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult DeleteDoctor(int id, int? doctorId)
         {
             var deleteId = doctorId ?? id;
-            _labManagerService.DeleteDoctor(deleteId);
+            TempData["StatusMessage"] = _labManagerService.DeleteDoctor(deleteId)
+                ? "Doctor deactivated."
+                : "Unable to deactivate this doctor. The account may not exist, or the doctor still has open lab requests.";
             return RedirectToAction(nameof(Doctors));
         }
 
@@ -767,7 +798,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Unable to create technician: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create technician.");
                 return RedirectToAction(nameof(LabTechnicians));
             }
         }
@@ -797,9 +828,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.UpdateLabTechnician(id, name, surname, southAfricanIdNumber, employeeNumber, emailAddress, contactNumber, assignedTestTypeIds);
                 return RedirectToAction(nameof(LabTechnicians));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to update technician.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to update technician.");
                 return RedirectToAction(nameof(LabTechnicians));
             }
         }
@@ -817,7 +848,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult DeleteLabTechnician(int id, int? technicianId)
         {
             var deleteId = technicianId ?? id;
-            _labManagerService.DeleteLabTechnician(deleteId);
+            TempData["StatusMessage"] = _labManagerService.DeleteLabTechnician(deleteId)
+                ? "Lab technician deactivated."
+                : "Unable to deactivate this technician. The account may not exist, or tests are still in progress or awaiting their recapture.";
             return RedirectToAction(nameof(LabTechnicians));
         }
 
@@ -851,9 +884,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.CreateSampleType(name, description, tubeColour);
                 return RedirectToAction(nameof(SampleTypes));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to create sample type.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to create sample type.");
                 return RedirectToAction(nameof(SampleTypes));
             }
         }
@@ -878,9 +911,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 _labManagerService.UpdateSampleType(id, name, description, tubeColour);
                 return RedirectToAction(nameof(SampleTypes));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                TempData["StatusMessage"] = "Unable to update sample type.";
+                TempData["StatusMessage"] = Friendly(ex, "Unable to update sample type.");
                 return RedirectToAction(nameof(SampleTypes));
             }
         }
@@ -904,13 +937,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             try
             {
-                _labManagerService.DeleteSampleType(id);
-                TempData["StatusMessage"] = "Sample type deleted successfully.";
+                TempData["StatusMessage"] = _labManagerService.DeleteSampleType(id)
+                    ? "Sample type deactivated."
+                    : "Unable to deactivate this sample type. It may not exist, or active test types still use it.";
                 return RedirectToAction(nameof(SampleTypes));
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Error deleting sample type: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Error deleting sample type.");
                 return RedirectToAction(nameof(SampleTypes));
             }
         }
@@ -1001,7 +1035,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Failed to create order: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Failed to create order.");
                 return RedirectToAction("CreateOrder");
             }
         }
@@ -1010,8 +1044,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult DeleteOrder(int id)
         {
-            _labManagerService.DeleteOrder(id);
-            TempData["StatusMessage"] = "Order deleted.";
+            TempData["StatusMessage"] = _labManagerService.DeleteOrder(id)
+                ? "Order deleted."
+                : "This order cannot be deleted. Orders with received stock must be kept; cancel it instead if items are still outstanding.";
             return RedirectToAction(nameof(Orders));
         }
 
@@ -1021,13 +1056,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             try
             {
-                _labManagerService.ReceiveOrder(id);
-                TempData["StatusMessage"] = "Order marked complete. Inventory quantities have been updated automatically.";
+                TempData["StatusMessage"] = _labManagerService.ReceiveOrder(id)
+                    ? "Order marked complete. Inventory quantities have been updated automatically."
+                    : "This order cannot be received. It may not exist, or it is already complete or cancelled.";
                 return RedirectToAction(nameof(Orders));
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Failed to receive order: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Failed to receive order.");
                 return RedirectToAction(nameof(Orders));
             }
         }
@@ -1046,7 +1082,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Failed to receive item: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Failed to receive item.");
                 return RedirectToAction(nameof(OrderDetails), new { id });
             }
         }
@@ -1077,7 +1113,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = $"Failed to cancel order: {ex.Message}";
+                TempData["StatusMessage"] = Friendly(ex, "Failed to cancel order.");
                 return RedirectToAction(nameof(OrderDetails), new { id = id });
             }
         }
@@ -1114,11 +1150,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return File(pdf, "application/pdf", $"lab-manager-report-{startDate:yyyyMMdd}-{endDate:yyyyMMdd}.pdf");
         }
 
-        public IActionResult Profile()
-        {
-            return View("Profile");
-        }
-
         private List<(int ConsumableId, int Quantity)> ParseOrderItems(IFormCollection form)
         {
             var rawItems = GetValue(form, "OrderItems", "Items");
@@ -1138,6 +1169,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Where(item => item.consumableId > 0 && item.quantity > 0)
                 .ToList();
         }
+
+        /// <summary>Validation messages from the service are user-facing; anything else is not.</summary>
+        private static string Friendly(Exception ex, string fallback) =>
+            ex is InvalidOperationException or FormatException
+                ? (ex is FormatException ? "Please enter whole numbers in the numeric fields." : ex.Message)
+                : fallback;
 
         private static string GetValue(IFormCollection form, params string[] keys)
         {

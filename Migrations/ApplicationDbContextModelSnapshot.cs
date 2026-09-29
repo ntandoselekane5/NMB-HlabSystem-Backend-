@@ -242,7 +242,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("ConsumableName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -257,6 +257,10 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ConsumableName")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
                     b.HasIndex("SupplierId");
 
@@ -1036,7 +1040,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("OrderNumber")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1046,6 +1050,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique();
 
                     b.HasIndex("SupplierId");
 
@@ -1216,9 +1223,6 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
-                    b.Property<int>("PatientProfileUserId")
-                        .HasColumnType("int");
-
                     b.Property<int>("PatientUserId")
                         .HasColumnType("int");
 
@@ -1227,7 +1231,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PatientProfileUserId");
+                    b.HasIndex("PatientUserId");
 
                     b.ToTable("PatientTestResults");
                 });
@@ -1246,14 +1250,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<DateTime>("GrantedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("PatientProfileUserId")
-                        .HasColumnType("int");
-
                     b.HasKey("PatientUserId", "DoctorUserId", "ResultId");
 
                     b.HasIndex("DoctorUserId");
-
-                    b.HasIndex("PatientProfileUserId");
 
                     b.HasIndex("ResultId");
 
@@ -1277,13 +1276,17 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("TubeColour")
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("SampleTypes");
                 });
@@ -1309,9 +1312,13 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("SupplierName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SupplierName")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("Suppliers");
                 });
@@ -1326,7 +1333,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("CategoryName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -1336,6 +1343,10 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasColumnType("bit");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryName")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("TestCategories");
                 });
@@ -1367,7 +1378,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("TestName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<int>("TurnaroundTimeMinutes")
                         .HasColumnType("int");
@@ -1381,6 +1392,10 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("SampleTypeId");
+
+                    b.HasIndex("TestName")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("TestTypes");
                 });
@@ -1448,8 +1463,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("Username")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
 
@@ -1526,7 +1541,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasOne("NMB_HlabSystem_Backend_.Models.Supplier", "Supplier")
                         .WithMany("Consumables")
                         .HasForeignKey("SupplierId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Supplier");
@@ -1578,7 +1593,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
                         .WithMany("Technicians")
                         .HasForeignKey("TestTypeId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("NMB_HlabSystem_Backend_.Models.User", "User")
                         .WithOne("LabTechnicianProfile")
@@ -1602,7 +1617,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
                         .WithMany()
                         .HasForeignKey("TestTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Technician");
@@ -1779,7 +1794,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasOne("NMB_HlabSystem_Backend_.Models.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Supplier");
@@ -1887,7 +1902,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
                         .WithMany()
-                        .HasForeignKey("PatientProfileUserId")
+                        .HasForeignKey("PatientUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1904,14 +1919,14 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.HasOne("NMB_HlabSystem_Backend_.Models.PatientProfile", "PatientProfile")
                         .WithMany()
-                        .HasForeignKey("PatientProfileUserId")
+                        .HasForeignKey("PatientUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("NMB_HlabSystem_Backend_.Models.PatientTestResult", "Result")
                         .WithMany()
                         .HasForeignKey("ResultId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("DoctorProfile");
@@ -1926,13 +1941,13 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasOne("NMB_HlabSystem_Backend_.Models.TestCategory", "Category")
                         .WithMany("TestTypes")
                         .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("NMB_HlabSystem_Backend_.Models.SampleType", "SampleType")
                         .WithMany("TestTypes")
                         .HasForeignKey("SampleTypeId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Category");

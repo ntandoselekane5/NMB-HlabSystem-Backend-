@@ -19,7 +19,7 @@
     }
 
     .mgr-form-title {
-        font-family: 'DM Serif Display', serif;
+        font-family: var(--nmb-font); font-weight: 700;
         font-size: 20px;
         color: var(--mgr-text-dark, #1e2420);
         margin-bottom: 6px;
@@ -60,6 +60,7 @@
             @Html.AntiForgeryToken()
 
             <input type="hidden" name="id" value="@Model.Id" />
+            <div asp-validation-summary="All" class="text-danger small mb-2"></div>
 
             <div class="mb-3">
                 <label class="form-label fw-semibold">Test Category Name</label>

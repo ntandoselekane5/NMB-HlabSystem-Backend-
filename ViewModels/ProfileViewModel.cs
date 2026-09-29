@@ -24,7 +24,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Username is required")]
-        [MaxLength(50)]
+        [MaxLength(256)]
         public string Username { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Current password is required to save changes")]

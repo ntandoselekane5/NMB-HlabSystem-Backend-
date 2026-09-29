@@ -194,7 +194,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             status = StatusNames.SamplesReceived;
 
         request.RequestStatusId = StatusMapper.RequestStatusId(status);
-        request.UpdatedAt = DateTime.UtcNow;
+        request.UpdatedAt = DateTime.Now;
         _db.SaveChanges();
     }
 
@@ -219,6 +219,21 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         if (idGroups.Length == 0)
             return SelectTestResultDto.Fail("No sample containers were submitted. Open the request and confirm again.");
+
+        var submitted = barcodes.Take(idGroups.Length)
+            .Select(b => b?.Trim())
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Select(b => b!)
+            .ToList();
+        var repeated = submitted.GroupBy(b => b, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+        if (repeated != null)
+            return SelectTestResultDto.Fail($"Barcode {repeated.Key} was entered for more than one container.");
+        var taken = _db.LabSamples
+            .Where(s => s.TestRequestId != request.TestRequestId && s.Barcode != null && submitted.Contains(s.Barcode))
+            .Select(s => s.Barcode)
+            .FirstOrDefault();
+        if (taken != null)
+            return SelectTestResultDto.Fail($"Barcode {taken} is already assigned to a sample on another request.");
 
         var received = 0;
         var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? "Lab Technician" : dto.TechnicianName;
@@ -275,7 +290,10 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             return SelectTestResultDto.Fail("Test line not found.");
 
         var sample = item.Sample ?? EnsureSampleForItem(item.TestRequest, item);
-        sample.Barcode = barcode.Trim();
+        var trimmed = barcode.Trim();
+        if (_db.LabSamples.Any(s => s.SampleId != sample.SampleId && s.Barcode == trimmed))
+            return SelectTestResultDto.Fail($"Barcode {trimmed} is already assigned to another sample.");
+        sample.Barcode = trimmed;
         _db.SaveChanges();
 
         return SelectTestResultDto.Ok($"Barcode updated to {sample.Barcode}.");
@@ -475,9 +493,9 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 IsPublished = false
             });
         }
-        else
+        else if (!published.IsPublished)
         {
-            published.IsPublished = false;
+            // A row the doctor already released stays visible until the next release.
             published.Category = category;
             published.ResultDateUtc = DateTime.UtcNow;
         }
@@ -542,6 +560,21 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         item.VerifiedBy = null;
         item.VerifiedAt = null;
 
+        if (item.AssignedLabTechnicianUserId is int capturerId && capturerId != tech.UserId)
+        {
+            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
+            {
+                LabTechnicianUserId = capturerId,
+                Title = $"Result sent back: {item.TestRequest.RequestNumber}",
+                Message = $"{techName} rejected your result ({result.ResultData}). {dto.ValidationNotes.Trim()}",
+                NotificationType = "Rejection",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedRequestItemId = item.RequestItemId,
+                RelatedTestResultId = result.TestResultId
+            });
+        }
+
         SyncRequestStatus(item.TestRequest.RequestNumber);
 
         return SelectTestResultDto.Ok(
@@ -571,17 +604,12 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (result.ResultStatusId != StatusMapper.ResultToBeReviewed)
             return SelectTestResultDto.Fail("Only rejected results can be re-captured.");
 
-        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? TechDisplayName(tech) : dto.TechnicianName;
+        if (!IsQualifiedFor(tech.UserId.ToString(), result.RequestItem.TestTypeId))
+            return SelectTestResultDto.Fail("You are not assigned to this test type, so you cannot re-capture its result.");
 
-        _db.LabRejectionLogs.Add(new LabRejectionLog
-        {
-            TestResultId = result.TestResultId,
-            RejectedBy = result.VerifiedBy ?? "Verifier",
-            RejectionNotes = result.VerificationNotes ?? "",
-            PreviousResultData = result.ResultData,
-            PreviousTechnicianNotes = result.Notes,
-            RejectedAt = result.VerifiedAt ?? DateTime.Now
-        });
+        var techName = string.IsNullOrWhiteSpace(dto.TechnicianName) ? TechDisplayName(tech) : dto.TechnicianName;
+        if (string.Equals(result.VerifiedBy, techName, StringComparison.OrdinalIgnoreCase))
+            return SelectTestResultDto.Fail("You rejected this result, so a different technician must re-capture it.");
 
         result.ResultData = normalized;
         result.Notes = dto.NewNotes ?? "";
@@ -606,6 +634,53 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         return SelectTestResultDto.Ok(
             "Result recaptured and marked Complete. Awaiting peer verification.",
             $"#{item.TestRequest.RequestNumber}");
+    }
+
+    /// <summary>
+    /// Laboratory-side cancellation (e.g. rejected or haemolysed sample). Not allowed once
+    /// every test is captured, released, or already cancelled.
+    /// </summary>
+    public SelectTestResultDto CancelRequest(string requestNumber, string reason, string? techExternalKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            return SelectTestResultDto.Fail("A cancellation reason is required.");
+
+        var tech = GetTechnician(techExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var request = _db.LabTestRequests.FirstOrDefault(r => r.RequestNumber == requestNumber);
+        if (request == null)
+            return SelectTestResultDto.Fail("Request not found.");
+
+        if (request.RequestStatusId is StatusMapper.RequestCompleted
+            or StatusMapper.RequestReleased
+            or StatusMapper.RequestCancelled)
+            return SelectTestResultDto.Fail("This request can no longer be cancelled.");
+
+        var qualifiedIds = AssignedTestTypeIds(tech.UserId.ToString());
+        if (!_db.LabRequestItems.Any(i => i.TestRequestId == request.TestRequestId && qualifiedIds.Contains(i.TestTypeId)))
+            return SelectTestResultDto.Fail("You are not assigned to any test on this request, so you cannot cancel it.");
+
+        var techName = TechDisplayName(tech);
+        var now = DateTime.Now;
+        request.RequestStatusId = StatusMapper.RequestCancelled;
+        request.CancellationReason = reason.Trim();
+        request.CancelledAt = now;
+        request.CancelledBy = techName;
+        request.UpdatedAt = now;
+
+        _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+        {
+            TestRequestId = request.TestRequestId,
+            At = now,
+            Label = "Cancelled by laboratory",
+            ByName = techName,
+            Detail = request.CancellationReason
+        });
+        _db.SaveChanges();
+
+        return SelectTestResultDto.Ok($"{requestNumber} cancelled. The requesting doctor will be notified.", $"#{requestNumber}");
     }
 
     // ── Consumables ──────────────────────────────────────────
@@ -707,15 +782,13 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         var userId = tech.UserId.ToString();
         var all = RequestsForTechnician(userId);
-        var completedId = StatusMapper.RequestCompleted;
 
         var stale = _db.LabTechnicianNotifications
             .Where(n => n.LabTechnicianUserId == tech.UserId && n.NotificationType != "Rejection")
             .ToList();
         _db.LabTechnicianNotifications.RemoveRange(stale);
 
-        foreach (var req in all.Where(r =>
-                     (r.Urgency == "STAT" || r.Urgency == "Urgent") && r.RequestStatusLookupId != completedId))
+        foreach (var req in all.Where(r => r.IsUrgent && r.IsOpen))
         {
             _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
             {
@@ -730,10 +803,10 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         }
 
         foreach (var req in all.Where(r =>
-                     r.DueDate.HasValue
+                     r.IsOpen
+                     && r.DueDate.HasValue
                      && r.DueDate.Value <= DateTime.Now.AddDays(2)
-                     && r.DueDate.Value > DateTime.Now
-                     && r.RequestStatusLookupId != completedId))
+                     && r.DueDate.Value > DateTime.Now))
         {
             var hoursRemaining = (req.DueDate!.Value - DateTime.Now).TotalHours;
             _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
@@ -748,10 +821,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             });
         }
 
-        foreach (var req in all.Where(r =>
-                     r.DueDate.HasValue
-                     && r.DueDate.Value < DateTime.Now
-                     && r.RequestStatusLookupId != completedId))
+        foreach (var req in all.Where(r => r.IsOverdue))
         {
             var hoursOverdue = (DateTime.Now - req.DueDate!.Value).TotalHours;
             _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
@@ -898,11 +968,9 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         var all = RequestsForTechnician(key);
         var results = ResultsForTechnician(key);
-        var completedId = StatusMapper.RequestCompleted;
         var inProgressId = StatusMapper.ProgressInProgress;
         var capturedId = StatusMapper.ResultCaptured;
         var reviewId = StatusMapper.ResultToBeReviewed;
-        var pendingId = StatusMapper.RequestPending;
 
         return new LabDashboardStatsDto
         {
@@ -913,13 +981,11 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 string.IsNullOrWhiteSpace(r.AssignedTechnicianUserId)
                 && r.SampleReceivedAt.HasValue
                 && r.TestProgressStatusLookupId == StatusMapper.ProgressSubmitted),
-            AwaitingSampleReceipt = all.Count(r =>
-                r.RequestStatusLookupId == pendingId || (!r.SampleReceivedAt.HasValue && r.RequestStatusLookupId != completedId)),
+            AwaitingSampleReceipt = all.Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
             WaitingToBeVerified = results.Count(r => r.ResultStatusLookupId == capturedId),
             WaitingToBeReviewed = results.Count(r => r.ResultStatusLookupId == reviewId),
-            UrgentTests = all.Count(r =>
-                (r.Urgency == "STAT" || r.Urgency == "Urgent") && r.RequestStatusLookupId != completedId),
-            OverdueTests = all.Count(r => r.IsOverdue && r.RequestStatusLookupId != completedId),
+            UrgentTests = all.Count(r => r.IsUrgent && r.IsOpen),
+            OverdueTests = all.Count(r => r.IsOverdue),
             BlockedByStock = all.Count(r =>
                 string.IsNullOrWhiteSpace(r.AssignedTechnicianUserId)
                 && r.SampleReceivedAt.HasValue
@@ -1032,7 +1098,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             TestRequestId = item.RequestItemId,
             RequestNumber = req.RequestNumber,
             PatientName = patientUser == null ? "" : $"{patientUser.FirstName} {patientUser.Surname}".Trim(),
-            Urgency = req.Urgency,
+            // Doctors store "Stat"; technician screens compare against "STAT".
+            Urgency = string.Equals(req.Urgency, "Stat", StringComparison.OrdinalIgnoreCase) ? "STAT" : req.Urgency,
             RequestDate = req.RequestDate,
             DueDate = item.DueDate,
             ClinicalNotes = req.ClinicalNotes ?? "",
