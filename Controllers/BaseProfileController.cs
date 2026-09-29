@@ -54,7 +54,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return;
             }
 
-            await next();
+            // Controller's implementation runs the derived OnActionExecuting/OnActionExecuted hooks.
+            await base.OnActionExecutionAsync(context, next);
         }
 
 

@@ -502,11 +502,18 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var patient = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == patientId);
                 if (doctor != null && patient != null)
                 {
-                    await _email.SendAsync(
-                        doctor.Email,
-                        "Patient shared previous test results with you",
-                        $"<p>Hello Dr. {doctor.Surname},</p>" +
-                        $"<p>{patient.FirstName} {patient.Surname} has granted you access to {ids.Count} previous test result(s).</p>");
+                    try
+                    {
+                        await _email.SendAsync(
+                            doctor.Email,
+                            "Patient shared previous test results with you",
+                            $"<p>Hello Dr. {doctor.Surname},</p>" +
+                            $"<p>{patient.FirstName} {patient.Surname} has granted you access to {ids.Count} previous test result(s).</p>");
+                    }
+                    catch
+                    {
+                        // Consent stands even if the notification cannot be sent.
+                    }
                 }
             }
             TempData["ConsentSuccess"] = "Access settings saved.";
@@ -584,11 +591,18 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var patient = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == patientId);
                 if (doctor != null && patient != null)
                 {
-                    await _email.SendAsync(
-                        doctor.Email,
-                        "Patient granted access to previous test results",
-                        $"<p>Hello Dr. {doctor.Surname},</p>" +
-                        $"<p>{patient.FirstName} {patient.Surname} approved your request to view previous test results.</p>");
+                    try
+                    {
+                        await _email.SendAsync(
+                            doctor.Email,
+                            "Patient granted access to previous test results",
+                            $"<p>Hello Dr. {doctor.Surname},</p>" +
+                            $"<p>{patient.FirstName} {patient.Surname} approved your request to view previous test results.</p>");
+                    }
+                    catch
+                    {
+                        // Consent stands even if the notification cannot be sent.
+                    }
                 }
             }
 
@@ -620,6 +634,24 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
                 });
                 await _db.SaveChangesAsync();
+
+                var doctor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == doctorUserId);
+                var patient = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == patientId);
+                if (doctor != null && patient != null)
+                {
+                    try
+                    {
+                        await _email.SendAsync(
+                            doctor.Email,
+                            "Patient revoked access to shared test results",
+                            $"<p>Hello Dr. {doctor.Surname},</p>" +
+                            $"<p>{patient.FirstName} {patient.Surname} has revoked your access to the test results they previously shared with you.</p>");
+                    }
+                    catch
+                    {
+                        // Revocation stands even if the notification cannot be sent.
+                    }
+                }
             }
             TempData["ConsentSuccess"] = "Access revoked.";
             return RedirectToAction(nameof(Consent));

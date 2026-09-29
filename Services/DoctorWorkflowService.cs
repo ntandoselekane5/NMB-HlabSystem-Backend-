@@ -489,6 +489,65 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         return $"Pending consent request for {patient.FullName} was cancelled.";
     }
 
+    public List<DocSharedResult> SharedResults(int patientId)
+    {
+        EnsureDoctor();
+        var shared = ResultAccessService.VisibleToDoctor(_db, CurrentDoctorId)
+            .Where(r => r.PatientUserId == patientId)
+            .Select(r => new
+            {
+                r.Id, r.Name, r.Category, r.ResultDateUtc,
+                SharedAt = _db.ResultConsents
+                    .Where(c => c.ResultId == r.Id && c.DoctorUserId == CurrentDoctorId)
+                    .Select(c => c.GrantedAtUtc).FirstOrDefault()
+            })
+            .OrderByDescending(r => r.ResultDateUtc)
+            .ToList();
+        if (shared.Count == 0) return new List<DocSharedResult>();
+
+        var names = shared.Select(s => s.Name).Distinct().ToList();
+        var released = _db.LabTestResults.AsNoTracking()
+            .Where(r => r.ResultStatusId == StatusMapper.ResultVerified
+                        && r.RequestItem.TestRequest.PatientUserId == patientId
+                        && r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                        && r.RequestItem.TestType != null
+                        && names.Contains(r.RequestItem.TestType.TestName))
+            .Select(r => new
+            {
+                r.RequestItem.TestType!.TestName,
+                r.ResultData,
+                r.RequestItem.IsAbnormal,
+                At = r.VerifiedAt ?? r.CapturedAt,
+                r.RequestItem.TestType.UnitOfMeasurement,
+                r.RequestItem.TestType.NormalRangeMin,
+                r.RequestItem.TestType.NormalRangeMax,
+                r.RequestItem.TestRequest.RequestNumber,
+                DoctorFirst = r.RequestItem.TestRequest.DoctorUser!.FirstName,
+                DoctorLast = r.RequestItem.TestRequest.DoctorUser!.Surname
+            })
+            .ToList();
+
+        return shared.Select(s =>
+        {
+            var lab = released.Where(r => r.TestName == s.Name).OrderByDescending(r => r.At).FirstOrDefault();
+            return new DocSharedResult
+            {
+                ResultId = s.Id,
+                TestName = s.Name,
+                Category = s.Category,
+                ResultDate = s.ResultDateUtc.ToLocalTime(),
+                SharedAt = s.SharedAt.ToLocalTime(),
+                Value = lab?.ResultData,
+                Unit = lab?.UnitOfMeasurement ?? "",
+                RefRange = lab == null ? "" :
+                    $"{lab.NormalRangeMin.ToString("0.##", CultureInfo.InvariantCulture)} - {lab.NormalRangeMax.ToString("0.##", CultureInfo.InvariantCulture)}",
+                IsAbnormal = lab?.IsAbnormal ?? false,
+                RequestNumber = lab?.RequestNumber,
+                OrderedBy = lab == null ? null : $"Dr {lab.DoctorFirst} {lab.DoctorLast}".Trim()
+            };
+        }).ToList();
+    }
+
     // ── Catalogue helpers ───────────────────────────────────
 
     public DocTestType? TestTypeOf(int id) =>
@@ -1296,7 +1355,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             Cellphone = u.Phone,
             Email = u.Email,
             ConsentStatus = consentStatus,
-            CanOpenRecord = isMine, // clinical file for treating doctors; SA-ID order path assigns on submit
+            CanOpenRecord = isMine || hasShared, // treating doctors, or doctors the patient shared results with
             CreatedAt = u.CreatedAt,
             MustChangePassword = u.MustChangePassword,
             Conditions = conditions,

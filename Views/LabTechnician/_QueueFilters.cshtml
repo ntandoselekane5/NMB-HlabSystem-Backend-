@@ -102,13 +102,16 @@
                                     Only tests with consumables in stock
                                 </label>
                             </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="ShowUnqualified" value="true"
-                                       id="showUnqualified" checked="@f.ShowUnqualified" />
-                                <label class="form-check-label small" for="showUnqualified">
-                                    Include test types I am not assigned to
-                                </label>
-                            </div>
+                            @if (Model.QueueKey != "Receive")
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="ShowUnqualified" value="true"
+                                           id="showUnqualified" checked="@f.ShowUnqualified" />
+                                    <label class="form-check-label small" for="showUnqualified">
+                                        Include test types I am not assigned to
+                                    </label>
+                                </div>
+                            }
                         </div>
                     </div>
 

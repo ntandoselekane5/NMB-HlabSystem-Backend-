@@ -67,6 +67,7 @@ public interface IDoctorWorkflowService
     DocPatient SavePatient(DocPatient patient);
     string? RequestConsent(int patientId);
     string? RetractConsentRequest(int patientId);
+    List<DocSharedResult> SharedResults(int patientId);
     DocRequest? CancelRequest(CancelRequestDto dto);
     DocRequest? ReleaseResults(ReleaseResultsDto dto);
     DashboardStatsDto GetDashboardStats();

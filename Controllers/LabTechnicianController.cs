@@ -51,7 +51,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 SelectedByTechnician = all.Count(r => r.AssignedTechnicianUserId == UserId
                                                    && r.TestProgressStatusLookupId == inProgressId),
                 WaitingToBeSelected = all.Count(IsAwaitingSelection),
-                AwaitingSampleReceipt = all.Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
+                AwaitingSampleReceipt = _lab.AllRequests().Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
                 AwaitingSelection = all.Count(IsAwaitingSelection),
                 BlockedByStock = all.Count(r => IsAwaitingSelection(r) && !_lab.HasSufficientConsumables(r.TestTypeId)),
                 QualifiedTestTypes = _lab.AssignedTestTypeIds(UserId)
@@ -139,9 +139,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var vm = BuildQueue(
                 queueKey: "Receive",
                 title: "Receive Samples",
-                description: "Requests waiting for their physical samples to be booked in. Open a request to see which containers to fetch and confirm their barcodes.",
+                description: "Requests from all doctors waiting for their physical samples to be booked in. Open a request to see which containers to fetch and confirm their barcodes.",
                 predicate: r => !r.SampleReceivedAt.HasValue,
-                filter: filter ?? new QueueFilterViewModel());
+                filter: filter ?? new QueueFilterViewModel(),
+                includeAllTestTypes: true);
 
             ViewData["ActivePage"] = "ReceiveSamples";
             return View(vm);
@@ -802,11 +803,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return View(_lab.GetDeliveries());
         }
         private TechnicianQueueViewModel BuildQueue(string queueKey, string title, string description,
-                                                    Func<StubTestRequest, bool> predicate, QueueFilterViewModel filter)
+                                                    Func<StubTestRequest, bool> predicate, QueueFilterViewModel filter,
+                                                    bool includeAllTestTypes = false)
         {
             var qualifiedTypeIds = _lab.AssignedTestTypeIds(UserId);
 
-            var source = filter.ShowUnqualified ? _lab.AllRequests() : _lab.RequestsForTechnician(UserId);
+            // Any technician may book samples in; qualification only limits which tests they can select.
+            var source = includeAllTestTypes || filter.ShowUnqualified
+                ? _lab.AllRequests()
+                : _lab.RequestsForTechnician(UserId);
             var matching = source.Where(predicate).ToList();
 
             filter.AvailableCategories = matching

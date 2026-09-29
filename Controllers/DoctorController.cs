@@ -183,6 +183,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             ViewBag.Requests =
                 _doctor.RequestsForPatient(id).ToList();
+            ViewBag.SharedResults = _doctor.SharedResults(id);
 
             ViewData["Title"] = patient.FullName;
             ViewData["ActiveNav"] = "patients";
@@ -484,7 +485,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult RequestConsent(int patientId)
+        public IActionResult RequestConsent(int patientId, bool fromDetail = false)
         {
             var patient = _doctor.PatientOf(patientId);
             if (patient.PatientId <= 0)
@@ -492,12 +493,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var message = _doctor.RequestConsent(patientId)
                           ?? $"Ask {patient.FullName} to share results from the patient portal.";
-            return Envelope(true, message, PatientGridRefresh());
+            return Envelope(true, message, fromDetail ? new { reload = true } : PatientGridRefresh());
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult RetractConsent(int patientId)
+        public IActionResult RetractConsent(int patientId, bool fromDetail = false)
         {
             var patient = _doctor.PatientOf(patientId);
             if (patient.PatientId <= 0)
@@ -505,7 +506,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var message = _doctor.RetractConsentRequest(patientId)
                           ?? "Result sharing is managed by the patient from their portal.";
-            return Envelope(true, message, PatientGridRefresh());
+            return Envelope(true, message, fromDetail ? new { reload = true } : PatientGridRefresh());
         }
 
         private static bool IsLettersName(string value) =>

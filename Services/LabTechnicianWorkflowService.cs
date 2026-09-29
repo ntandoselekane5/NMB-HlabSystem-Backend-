@@ -1004,7 +1004,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 string.IsNullOrWhiteSpace(r.AssignedTechnicianUserId)
                 && r.SampleReceivedAt.HasValue
                 && r.TestProgressStatusLookupId == StatusMapper.ProgressSubmitted),
-            AwaitingSampleReceipt = all.Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
+            AwaitingSampleReceipt = AllRequests().Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
             WaitingToBeVerified = results.Count(r => r.ResultStatusLookupId == capturedId),
             WaitingToBeReviewed = results.Count(r => r.ResultStatusLookupId == reviewId),
             UrgentTests = all.Count(r => r.IsUrgent && r.IsOpen),

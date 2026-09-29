@@ -1,6 +1,7 @@
 @model DocPatient
 @{
     var requests = ViewBag.Requests as List<DocRequest> ?? new List<DocRequest>();
+    var sharedResults = ViewBag.SharedResults as List<DocSharedResult> ?? new List<DocSharedResult>();
 }
 
 <span data-dc-set-title="@Model.FullName" hidden></span>
@@ -115,7 +116,85 @@
             </text>
         }
     </p>
-    <span class="chip chip--@AccessStatus.Tone(Model.ConsentStatus) no-dot">@AccessStatus.Label(Model.ConsentStatus)</span>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="chip chip--@AccessStatus.Tone(Model.ConsentStatus) no-dot">@AccessStatus.Label(Model.ConsentStatus)</span>
+        @if (Model.ConsentStatus == AccessStatus.Locked)
+        {
+            <form asp-controller="Doctor" asp-action="RequestConsent" method="post" data-dc-ajax>
+                <input type="hidden" name="patientId" value="@Model.PatientId" />
+                <input type="hidden" name="fromDetail" value="true" />
+                <button type="submit" class="btn btn-sm">Request consent</button>
+            </form>
+        }
+        else if (Model.ConsentStatus == AccessStatus.Awaiting)
+        {
+            <form asp-controller="Doctor" asp-action="RetractConsent" method="post" data-dc-ajax>
+                <input type="hidden" name="patientId" value="@Model.PatientId" />
+                <input type="hidden" name="fromDetail" value="true" />
+                <button type="submit" class="btn btn-sm btn-ghost">Retract request</button>
+            </form>
+        }
+    </div>
+</section>
+
+<section class="drawer-section">
+    <h3>Results shared with you</h3>
+    @if (sharedResults.Any())
+    {
+        <div class="table-wrap">
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Test</th>
+                            <th scope="col">Result</th>
+                            <th scope="col">Reference</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Request</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in sharedResults)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="primary">@s.TestName</span>
+                                    <span class="td-sm" style="display:block">@s.Category</span>
+                                </td>
+                                <td>
+                                    @if (string.IsNullOrWhiteSpace(s.Value))
+                                    {
+                                        <span class="td-sm">Not available</span>
+                                    }
+                                    else
+                                    {
+                                        <strong>@s.Value</strong> <span class="td-sm">@s.Unit</span>
+                                        @if (s.IsAbnormal)
+                                        {
+                                            <span class="flag-pill">ABN</span>
+                                        }
+                                    }
+                                </td>
+                                <td class="td-sm">@s.RefRange @s.Unit</td>
+                                <td class="td-sm">@s.ResultDate.ToString("dd MMM yyyy")</td>
+                                <td class="td-sm">
+                                    @s.RequestNumber
+                                    @if (!string.IsNullOrWhiteSpace(s.OrderedBy))
+                                    {
+                                        <span style="display:block">@s.OrderedBy</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else
+    {
+        <p class="field-help" style="margin:0">The patient has not shared any published results with you.</p>
+    }
 </section>
 
 <section class="drawer-section">

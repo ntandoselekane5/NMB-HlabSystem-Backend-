@@ -239,6 +239,22 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public bool HasResult => !string.IsNullOrWhiteSpace(ResultValue);
     }
 
+    /// <summary>A published result the patient has shared with the current doctor.</summary>
+    public class DocSharedResult
+    {
+        public int ResultId { get; set; }
+        public string TestName { get; set; } = "";
+        public string Category { get; set; } = "";
+        public DateTime ResultDate { get; set; }
+        public DateTime SharedAt { get; set; }
+        public string? Value { get; set; }
+        public string Unit { get; set; } = "";
+        public string RefRange { get; set; } = "";
+        public bool IsAbnormal { get; set; }
+        public string? RequestNumber { get; set; }
+        public string? OrderedBy { get; set; }
+    }
+
     public class DocEvent
     {
         public int EventId { get; set; }
