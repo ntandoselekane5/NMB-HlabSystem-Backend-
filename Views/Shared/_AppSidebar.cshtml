@@ -109,13 +109,18 @@
 
         case "Patient":
             Section("My Portal",
-                L("Dashboard", "bi-speedometer2", "/Patient/Dashboard", "Dashboard"),
-                L("My Profile", "bi-person-vcard", "/Patient/Profile", "Profile"));
+                L("Dashboard", "bi-speedometer2", "/Patient/Dashboard", "Dashboard")
+            // L("My Profile", "bi-person-vcard", "/Patient/Profile", "Profile")
+            );
+
             Section("Lab Results",
                 L("Test Requests", "bi-file-medical", "/Patient/TestRequests", "TestRequests"),
                 L("My Reports", "bi-file-earmark-pdf", "/Patient/Reports", "Reports"),
                 L("Consent", "bi-shield-check", "/Patient/Consent", "Consent"));
-            Section("Health", L("Medical History", "bi-heart-pulse", "/Patient/MedicalHistory", "MedicalHistory"));
+
+            Section("Health",
+                L("Medical History", "bi-heart-pulse", "/Patient/MedicalHistory", "MedicalHistory"));
+
             break;
     }
 
