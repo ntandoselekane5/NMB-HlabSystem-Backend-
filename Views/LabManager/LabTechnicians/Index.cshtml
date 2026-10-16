@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model List<LabTechnicianUser>
 @{
     ViewData["Title"] = "Lab Technicians";
@@ -74,7 +74,6 @@
 </style>
 
 <div class="mgr-page-header">
-    <h2 class="mgr-page-title">Lab Technicians</h2>
     <a asp-action="CreateLabTechnician" class="btn mgr-btn-primary">
         <i class="bi bi-plus-circle"></i> Add Technician
     </a>
@@ -104,8 +103,8 @@ else
                 <tr>
                     <td>@technician.Name @technician.Surname</td>
                     <td>@technician.EmployeeNumber</td>
-                    <td>@(string.IsNullOrWhiteSpace(technician.LabDepartment) ? "—" : technician.LabDepartment)</td>
-                    <td>@(string.IsNullOrWhiteSpace(technician.Shift) ? "—" : technician.Shift)</td>
+                    <td>@(string.IsNullOrWhiteSpace(technician.LabDepartment) ? "-" : technician.LabDepartment)</td>
+                    <td>@(string.IsNullOrWhiteSpace(technician.Shift) ? "-" : technician.Shift)</td>
                     <td><span class="badge mgr-badge">@technician.AssignedTestTypeIds.Count</span></td>
                     <td>@technician.EmailAddress</td>
                     <td class="text-center">

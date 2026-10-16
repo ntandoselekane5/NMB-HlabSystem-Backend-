@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Create Sample Type";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
 }
@@ -50,8 +50,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add New Sample Type</h5>
-        <p class="mgr-form-subtitle">Define a new sample type for the laboratory catalogue.</p>
 
         <!-- Display error messages if creation fails (e.g., duplicate name) -->
         @if (TempData["StatusMessage"] != null)
@@ -77,7 +75,7 @@
             <div class="mb-3">
                 <label for="TubeColour" class="form-label fw-semibold">Tube colour</label>
                 <select class="form-select" id="TubeColour" name="TubeColour">
-                    <option value="">— Not set —</option>
+                    <option value="">- Not set -</option>
                     <option value="Purple">Purple (EDTA)</option>
                     <option value="Blue">Light Blue (Citrate)</option>
                     <option value="Gold">Gold / Yellow (SST)</option>
@@ -85,6 +83,19 @@
                     <option value="Green">Green (Heparin)</option>
                     <option value="Grey">Grey (Fluoride)</option>
                 </select>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="SpecimenViabilityMinutes" class="form-label fw-semibold">Specimen viability (minutes)</label>
+                    <input type="text" class="form-control" id="SpecimenViabilityMinutes" name="SpecimenViabilityMinutes" data-kind="int" inputmode="numeric" required placeholder="e.g. 1440" />
+                    <div class="form-text">How long the specimen stays suitable after it is booked in.</div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="RefrigeratedStabilityMinutes" class="form-label fw-semibold">Refrigerated stability (minutes)</label>
+                    <input type="text" class="form-control" id="RefrigeratedStabilityMinutes" name="RefrigeratedStabilityMinutes" data-kind="int" inputmode="numeric" required placeholder="e.g. 2880" />
+                    <div class="form-text">How long it stays suitable in the fridge. The due time uses the shorter window.</div>
+                </div>
             </div>
 
             <div class="mgr-form-actions">

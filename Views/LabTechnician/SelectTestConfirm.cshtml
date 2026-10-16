@@ -6,13 +6,6 @@
 }
 
 <div class="tech-page-header">
-    <div>
-        <h2 class="tech-page-title">Confirm selection</h2>
-        <p class="tech-page-subtitle">
-            Check the details below before this test joins your workload. Selecting it reserves the consumables
-            and makes you responsible for meeting its turnaround time.
-        </p>
-    </div>
     <a href="~/LabTechnician/WaitingSelection" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-1"></i> Back to queue
     </a>
@@ -124,8 +117,9 @@ else if (!Model.SampleReceived)
                     <div class="col-md-4">
                         <span class="tech-meta-label">Due</span>
                         <span class="tech-meta-value fw-semibold @(Model.IsOverdue ? "text-danger" : "")">
-                            @(Model.DueDate?.ToString("dd MMM HH:mm") ?? "No deadline")
+                            @(Model.DueDate?.ToString("dd MMM HH:mm") ?? "Starts when the sample is booked in")
                         </span>
+                        <span class="small text-muted d-block mt-1">@Model.DueBasis</span>
                     </div>
                 </div>
 
@@ -134,7 +128,7 @@ else if (!Model.SampleReceived)
                     {
                         <div class="alert alert-danger py-2 mb-0">
                             <i class="bi bi-clock-history me-1"></i>
-                            This test is already past its turnaround deadline — it needs attention now.
+                            This test is already past the time the specimen stays usable. It needs attention now.
                         </div>
                     }
                     else if (!Model.FinishesBeforeDue)
@@ -166,6 +160,7 @@ else if (!Model.SampleReceived)
                 <i class="bi bi-box-seam me-2"></i>Consumables required
             </div>
             <div class="card-body">
+                <p class="text-muted small">Reagents are defined by the lab manager for this test.</p>
                 @await Html.PartialAsync("_ConsumableList", Model.Consumables)
             </div>
         </div>
@@ -176,11 +171,16 @@ else if (!Model.SampleReceived)
             </div>
             <div class="card-body">
                 <p class="text-muted small">
-                    The reagents and equipment you will need at the bench for a
-                    @Model.Category test.
+                    Equipment for this test is set by the lab manager. This list is what you lay out at the bench.
                 </p>
-                @await Html.PartialAsync("_EquipmentSetup",
-                    NMB_HlabSystem_Backend_.ViewModels.TestEquipment.ForCategory(Model.Category))
+                @if (Model.Equipment.Any())
+                {
+                    @await Html.PartialAsync("_EquipmentSetup", Model.Equipment)
+                }
+                else
+                {
+                    <p class="mb-0">The lab manager has not assigned equipment to this test yet.</p>
+                }
             </div>
         </div>
 

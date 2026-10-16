@@ -109,11 +109,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             try
             {
-                var id = int.TryParse(form["ConsumableId"], out var parsedId) ? parsedId : 0;
+                var id = ReadInt(form, "ConsumableId", "Consumable");
                 var name = form["ConsumableName"].ToString();
-                var supplierId = int.TryParse(form["SupplierId"], out var parsedSupplier) ? parsedSupplier : 0;
-                var reorderLevel = int.TryParse(form["ReorderLevel"], out var parsedReorder) ? parsedReorder : 0;
-                var quantityOnHand = int.TryParse(form["QuantityOnHand"], out var parsedQty) ? parsedQty : 0;
+                var supplierId = ReadInt(form, "SupplierId", "Supplier");
+                var reorderLevel = ReadInt(form, "ReorderLevel", "Reorder level");
+                var quantityOnHand = ReadInt(form, "QuantityOnHand", "Quantity on hand");
 
                 TempData["StatusMessage"] = _labManagerService.UpdateConsumable(id, name, reorderLevel, quantityOnHand, supplierId) == null
                     ? "That consumable no longer exists."
@@ -263,8 +263,16 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 NormalRangeMin = model.NormalRangeMin,
                 NormalRangeMax = model.NormalRangeMax,
                 TurnaroundTimeMinutes = model.TurnaroundTimeMinutes,
-                ConsumableNames = consumables.Select(c => c.ConsumableName).ToList(),
-                TechnicianNames = technicians.Select(t => $"{t.Name} {t.Surname}").ToList()
+                ConsumableNames = consumables.Select(c =>
+                {
+                    var qty = model.ConsumableQuantities.TryGetValue(c.Id, out var q) && q > 0 ? q : 1;
+                    return $"{c.ConsumableName} x {qty}";
+                }).ToList(),
+                TechnicianNames = technicians.Select(t => $"{t.Name} {t.Surname}").ToList(),
+                EquipmentNames = _labManagerService.GetBenchEquipment()
+                    .Where(e => model.BenchEquipmentIds.Contains(e.Id))
+                    .Select(e => e.Name)
+                    .ToList()
             };
             return View("TestTypes/Details", viewModel);
         }
@@ -275,7 +283,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.Categories = _labManagerService.GetCategories().ToList();
             ViewBag.SampleTypes = _labManagerService.GetSampleTypes().ToList();
             ViewBag.Consumables = _labManagerService.GetConsumables().ToList();
-            ViewBag.Technicians = _labManagerService.GetLabTechnicians().ToList();
+            ViewBag.Technicians = _labManagerService.GetLabTechnicians()
+                .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(t => t.Surname, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            ViewBag.Equipment = _labManagerService.GetBenchEquipment().ToList();
             return View("TestTypes/Create");
         }
 
@@ -287,33 +299,22 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 // Safe parsing of standard fields
                 var testName = form["TestName"].ToString();
-                var categoryId = int.TryParse(form["CategoryId"], out var parsedCat) ? parsedCat : 0;
-                var sampleTypeId = int.TryParse(form["SampleTypeId"], out var parsedSample) ? parsedSample : 0;
+                var categoryId = ReadInt(form, "CategoryId", "Category");
+                var sampleTypeId = ReadInt(form, "SampleTypeId", "Sample type");
                 var unitOfMeasurement = form["UnitOfMeasurement"].ToString();
-                var minRange = decimal.TryParse(form["NormalRangeMin"], out var parsedMin) ? parsedMin : 0m;
-                var maxRange = decimal.TryParse(form["NormalRangeMax"], out var parsedMax) ? parsedMax : 0m;
-                var turnaroundTime = int.TryParse(form["TurnaroundTimeMinutes"], out var parsedTime) ? parsedTime : 0;
-                var consumableIds = new List<int>();
-                if (!string.IsNullOrWhiteSpace(form["ConsumableIds"]))
-                {
-                    foreach (var val in form["ConsumableIds"].ToString().Split(','))
-                    {
-                        if (int.TryParse(val, out var parsedCons)) consumableIds.Add(parsedCons);
-                    }
-                }
-                var technicianIds = new List<int>();
-                if (!string.IsNullOrWhiteSpace(form["TechnicianIds"]))
-                {
-                    foreach (var val in form["TechnicianIds"].ToString().Split(','))
-                    {
-                        if (int.TryParse(val, out var parsedTech)) technicianIds.Add(parsedTech);
-                    }
-                }
+                var minRange = ReadDecimal(form, "NormalRangeMin", "Normal range minimum");
+                var maxRange = ReadDecimal(form, "NormalRangeMax", "Normal range maximum");
+                var turnaroundTime = ReadInt(form, "TurnaroundTimeMinutes", "Turnaround time");
+                var consumableQuantities = ReadConsumableQuantities(form);
+                var technicianIds = ReadIds(form, "TechnicianIds");
+                var equipmentIds = ReadIds(form, "EquipmentIds");
+                var viability = ReadOptionalInt(form, "SpecimenViabilityMinutes", "Specimen viability override");
+                var refrigerated = ReadOptionalInt(form, "RefrigeratedStabilityMinutes", "Refrigerated stability override");
 
-                // Pass to your Service
                 _labManagerService.CreateTestType(
                     testName, categoryId, sampleTypeId, unitOfMeasurement,
-                    minRange, maxRange, turnaroundTime, consumableIds, technicianIds
+                    minRange, maxRange, turnaroundTime, consumableQuantities, technicianIds,
+                    equipmentIds, viability, refrigerated
                 );
 
                 TempData["StatusMessage"] = "Test type successfully created.";
@@ -338,10 +339,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 Id = c.Id,
                 Name = c.ConsumableName,
-                IsSelected = testType.ConsumableIds.Contains(c.Id)
+                IsSelected = testType.ConsumableQuantities.ContainsKey(c.Id) || testType.ConsumableIds.Contains(c.Id),
+                Quantity = testType.ConsumableQuantities.TryGetValue(c.Id, out var qty) ? qty : 1
             }).ToList();
 
-            var allTechnicians = _labManagerService.GetLabTechnicians();
+            var allTechnicians = _labManagerService.GetLabTechnicians()
+                .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(t => t.Surname, StringComparer.OrdinalIgnoreCase);
             var technicianCheckboxes = allTechnicians.Select(t => new NMB_HlabSystem_Backend_.ViewModels.CheckboxItemViewModel
             {
                 Id = t.Id,
@@ -362,7 +366,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 AvailableCategories = _labManagerService.GetCategories().ToList(),
                 AvailableSampleTypes = _labManagerService.GetSampleTypes().ToList(),
                 AvailableConsumables = consumableCheckboxes,
-                AvailableTechnicians = technicianCheckboxes
+                AvailableTechnicians = technicianCheckboxes,
+                AvailableEquipment = _labManagerService.GetBenchEquipment().Select(e => new NMB_HlabSystem_Backend_.ViewModels.CheckboxItemViewModel
+                {
+                    Id = e.Id,
+                    Name = e.Name,
+                    IsSelected = testType.BenchEquipmentIds.Contains(e.Id)
+                }).ToList(),
+                SpecimenViabilityMinutes = testType.SpecimenViabilityMinutes,
+                RefrigeratedStabilityMinutes = testType.RefrigeratedStabilityMinutes
             };
 
             return View("TestTypes/Edit", viewModel);
@@ -375,35 +387,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
             try
             {
                 // Safe parsing: defaults to 0 instead of crashing if the form data is missing
-                var id = int.TryParse(form["TestTypeID"], out var parsedId) ? parsedId : 0;
+                var id = ReadInt(form, "TestTypeID", "Test type");
                 var testName = form["TestName"].ToString();
-                var categoryId = int.TryParse(form["CategoryId"], out var parsedCat) ? parsedCat : 0;
-                var sampleTypeId = int.TryParse(form["SampleTypeId"], out var parsedSample) ? parsedSample : 0;
+                var categoryId = ReadInt(form, "CategoryId", "Category");
+                var sampleTypeId = ReadInt(form, "SampleTypeId", "Sample type");
                 var unitOfMeasurement = form["UnitOfMeasurement"].ToString();
-                var minRange = decimal.TryParse(form["NormalRangeMin"], out var parsedMin) ? parsedMin : 0m;
-                var maxRange = decimal.TryParse(form["NormalRangeMax"], out var parsedMax) ? parsedMax : 0m;
-                var turnaroundTime = int.TryParse(form["TurnaroundTimeMinutes"], out var parsedTime) ? parsedTime : 0;
-                var consumableIds = new List<int>();
-                if (!string.IsNullOrWhiteSpace(form["ConsumableIds"]))
-                {
-                    foreach (var val in form["ConsumableIds"].ToString().Split(','))
-                    {
-                        if (int.TryParse(val, out var parsedCons)) consumableIds.Add(parsedCons);
-                    }
-                }
+                var minRange = ReadDecimal(form, "NormalRangeMin", "Normal range minimum");
+                var maxRange = ReadDecimal(form, "NormalRangeMax", "Normal range maximum");
+                var turnaroundTime = ReadInt(form, "TurnaroundTimeMinutes", "Turnaround time");
+                var consumableQuantities = ReadConsumableQuantities(form);
 
-                var technicianIds = new List<int>();
-                if (!string.IsNullOrWhiteSpace(form["TechnicianIds"]))
-                {
-                    foreach (var val in form["TechnicianIds"].ToString().Split(','))
-                    {
-                        if (int.TryParse(val, out var parsedTech)) technicianIds.Add(parsedTech);
-                    }
-                }
+                var technicianIds = ReadIds(form, "TechnicianIds");
+                var equipmentIds = ReadIds(form, "EquipmentIds");
+                var viability = ReadOptionalInt(form, "SpecimenViabilityMinutes", "Specimen viability override");
+                var refrigerated = ReadOptionalInt(form, "RefrigeratedStabilityMinutes", "Refrigerated stability override");
 
                 _labManagerService.UpdateTestType(
                     id, testName, categoryId, sampleTypeId, unitOfMeasurement,
-                    minRange, maxRange, turnaroundTime, consumableIds, technicianIds
+                    minRange, maxRange, turnaroundTime, consumableQuantities, technicianIds,
+                    equipmentIds, viability, refrigerated
                 );
 
                 return RedirectToAction(nameof(TestTypes));
@@ -467,7 +469,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         public IActionResult TestCategories()
         {
-            return View("TestCategories/Index", _labManagerService.GetCategories().ToList());
+            return View("TestCategories/Index", _labManagerService.GetCategories(includeArchived: true).ToList());
         }
 
         public IActionResult TestCategoryDetails(int id)
@@ -550,7 +552,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var category = _labManagerService.GetCategory(id);
             if (category == null) return NotFound();
-            ViewBag.CanDelete = _labManagerService.GetTestTypes().All(x => x.CategoryId != id);
             return View("TestCategories/Delete", category);
         }
 
@@ -560,8 +561,18 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var deleteId = testCategoryId ?? id;
             TempData["StatusMessage"] = _labManagerService.DeleteCategory(deleteId)
-                ? "Test category deactivated."
-                : "Unable to deactivate this category. It may not exist, or active test types still use it.";
+                ? "Category archived. Its test types were deactivated with it."
+                : "Unable to archive this category.";
+            return RedirectToAction(nameof(TestCategories));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreTestCategory(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreCategory(id)
+                ? "Category restored, and the test types archived with it are active again."
+                : "Unable to restore this category.";
             return RedirectToAction(nameof(TestCategories));
         }
 
@@ -681,7 +692,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     form["ContactNumber"].ToString()
                 );
 
-                TempData["StatusMessage"] = "Doctor registered. Temporary password emailed — they must change it on first login.";
+                TempData["StatusMessage"] = "Doctor registered. Temporary password emailed - they must change it on first login.";
                 return RedirectToAction(nameof(Doctors));
             }
             catch (Exception ex)
@@ -776,6 +787,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult CreateLabTechnician()
         {
             ViewBag.TestTypes = _labManagerService.GetTestTypes().ToList();
+            ViewBag.Categories = _labManagerService.GetCategories().ToList();
+            ViewBag.SelectedTestTypeIds = Array.Empty<int>();
             return View("LabTechnicians/Create");
         }
 
@@ -793,7 +806,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var contactNumber = GetValue(form, "ContactNumber");
                 var assignedTestTypeIds = GetIntList(form, "AssignedTestTypeIds", "TestTypes");
                 _labManagerService.CreateLabTechnician(name, surname, southAfricanIdNumber, employeeNumber, emailAddress, contactNumber, assignedTestTypeIds);
-                TempData["StatusMessage"] = "Technician registered. Temporary password emailed — they must change it on first login.";
+                TempData["StatusMessage"] = "Technician registered. Temporary password emailed - they must change it on first login.";
                 return RedirectToAction(nameof(LabTechnicians));
             }
             catch (Exception ex)
@@ -809,6 +822,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var model = _labManagerService.GetLabTechnician(id);
             if (model == null) return NotFound();
             ViewBag.TestTypes = _labManagerService.GetTestTypes().ToList();
+            ViewBag.Categories = _labManagerService.GetCategories().ToList();
+            ViewBag.SelectedTestTypeIds = model.AssignedTestTypeIds;
             return View("LabTechnicians/Edit", model);
         }
 
@@ -881,7 +896,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var name = GetValue(form, "Name", "SampleTypeName");
                 var description = GetValue(form, "Description");
                 var tubeColour = GetValue(form, "TubeColour");
-                _labManagerService.CreateSampleType(name, description, tubeColour);
+                var viability = ReadInt(form, "SpecimenViabilityMinutes", "Specimen viability");
+                var refrigerated = ReadInt(form, "RefrigeratedStabilityMinutes", "Refrigerated stability");
+                _labManagerService.CreateSampleType(name, description, tubeColour, viability, refrigerated);
                 return RedirectToAction(nameof(SampleTypes));
             }
             catch (Exception ex)
@@ -908,7 +925,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 var name = GetValue(form, "Name", "SampleTypeName");
                 var description = GetValue(form, "Description");
                 var tubeColour = GetValue(form, "TubeColour");
-                _labManagerService.UpdateSampleType(id, name, description, tubeColour);
+                var viability = ReadInt(form, "SpecimenViabilityMinutes", "Specimen viability");
+                var refrigerated = ReadInt(form, "RefrigeratedStabilityMinutes", "Refrigerated stability");
+                _labManagerService.UpdateSampleType(id, name, description, tubeColour, viability, refrigerated);
                 return RedirectToAction(nameof(SampleTypes));
             }
             catch (Exception ex)
@@ -967,7 +986,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult OrderDetails(int id)
         {
             // Fetch the order
-            var order = _labManagerService.GetOrders().FirstOrDefault(o => o.Id == id);
+            var order = _labManagerService.GetOrder(id);
             if (order == null) return NotFound();
 
             // Fetch the supplier name
@@ -1014,10 +1033,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                             // Look up the specific quantity field for THIS consumable ID
                             string quantityFieldName = $"Quantity_{consumableId}";
 
-                            if (int.TryParse(form[quantityFieldName], out int quantity) && quantity > 0)
-                            {
-                                orderedItems.Add((consumableId, quantity));
-                            }
+                            if (!int.TryParse(form[quantityFieldName], out int quantity) || quantity < 1)
+                                throw new InvalidOperationException("Enter a whole number of 1 or more for each selected consumable.");
+                            orderedItems.Add((consumableId, quantity));
                         }
                     }
                 }
@@ -1106,7 +1124,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 }
                 else
                 {
-                    TempData["StatusMessage"] = "Could not cancel order. It may have already been processed.";
+                    TempData["StatusMessage"] = "This order can no longer be cancelled as a whole. Cancel the items that have not been received.";
                 }
 
                 return RedirectToAction(nameof(Orders)); // Send them back to the dashboard
@@ -1115,6 +1133,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 TempData["StatusMessage"] = Friendly(ex, "Failed to cancel order.");
                 return RedirectToAction(nameof(OrderDetails), new { id = id });
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult CancelOrderItem(int id, int itemId, string cancellationReason)
+        {
+            try
+            {
+                if (_labManagerService.CancelOrderItem(id, itemId, cancellationReason))
+                    TempData["StatusMessage"] = "That item was cancelled.";
+                else
+                    TempData["StatusMessage"] = "That item can no longer be cancelled.";
+                return RedirectToAction(nameof(OrderDetails), new { id });
+            }
+            catch (Exception ex)
+            {
+                TempData["StatusMessage"] = Friendly(ex, "Failed to cancel the item.");
+                return RedirectToAction(nameof(OrderDetails), new { id });
             }
         }
 
@@ -1171,6 +1208,58 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         /// <summary>Validation messages from the service are user-facing; anything else is not.</summary>
+        private static List<int> ReadIds(IFormCollection form, string key)
+        {
+            var ids = new List<int>();
+            if (string.IsNullOrWhiteSpace(form[key])) return ids;
+            foreach (var val in form[key].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (int.TryParse(val, out var parsed)) ids.Add(parsed);
+            }
+            return ids;
+        }
+
+        private static int? ReadOptionalInt(IFormCollection form, string key, string label)
+        {
+            var raw = form[key].ToString().Trim();
+            if (string.IsNullOrEmpty(raw)) return null;
+            if (!int.TryParse(raw, out var value))
+                throw new InvalidOperationException($"{label} must be a whole number.");
+            return value;
+        }
+
+        private static int ReadInt(IFormCollection form, string key, string label)
+        {
+            var raw = form[key].ToString().Trim();
+            if (!int.TryParse(raw, out var value))
+                throw new InvalidOperationException($"{label} must be a whole number.");
+            return value;
+        }
+
+        private static decimal ReadDecimal(IFormCollection form, string key, string label)
+        {
+            var raw = form[key].ToString().Trim();
+            if (!decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value)
+                && !decimal.TryParse(raw, out value))
+                throw new InvalidOperationException($"{label} must be a number.");
+            return value;
+        }
+
+        private static Dictionary<int, int> ReadConsumableQuantities(IFormCollection form)
+        {
+            var result = new Dictionary<int, int>();
+            if (string.IsNullOrWhiteSpace(form["ConsumableIds"])) return result;
+            foreach (var val in form["ConsumableIds"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!int.TryParse(val, out var id)) continue;
+                var raw = form[$"UseQuantity_{id}"].ToString().Trim();
+                if (!int.TryParse(raw, out var qty) || qty < 1)
+                    throw new InvalidOperationException("Enter a quantity of at least 1 for each selected consumable.");
+                result[id] = qty;
+            }
+            return result;
+        }
+
         private static string Friendly(Exception ex, string fallback) =>
             ex is InvalidOperationException or FormatException
                 ? (ex is FormatException ? "Please enter whole numbers in the numeric fields." : ex.Message)

@@ -30,6 +30,9 @@ namespace NMB_HlabSystem_Backend_.Models.LabWorkflow
 
         public int RequestStatusId { get; set; }
 
+        /// <summary>False once cancelled; an inactive request is read-only for every user.</summary>
+        public bool IsActive { get; set; } = true;
+
         [MaxLength(500)]
         public string? CancellationReason { get; set; }
 
@@ -39,6 +42,9 @@ namespace NMB_HlabSystem_Backend_.Models.LabWorkflow
         public string? CancelledBy { get; set; }
 
         public DateTime? ReleasedAt { get; set; }
+
+        /// <summary>When the doctor booked the patient in. Set only for an appointment release.</summary>
+        public DateTime? AppointmentAt { get; set; }
 
         [MaxLength(500)]
         public string? ReleaseNote { get; set; }

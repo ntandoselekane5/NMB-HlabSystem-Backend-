@@ -225,13 +225,6 @@
 
 }
 
-<div style="margin-bottom:20px;">
-    <h2 style="margin:0;">My Profile</h2>
-    <p style="color:var(--text-light);font-size:13px;margin-top:4px;">
-        View and update your personal details, contact information, and password.
-    </p>
-</div>
-
 @if (ViewBag.MustChangePassword == true)
 {
     <div class="success-alert" style="background:#fff8e1;border-color:#ffe0a3;color:#8a6a20;">
@@ -286,7 +279,7 @@
                 <label for="saIdNumber">SA ID Number</label>
                 <input id="saIdNumber" name="idNumber" class="form-control" value="@idNumber" maxlength="13" inputmode="numeric" pattern="\d{13}" placeholder="13-digit SA ID number" required />
                 @* <div class="pw-hint" id="idHint">Your date of birth is worked out automatically from the first 6 digits.</div> *@
-                <div class="pw-hint" id="idErrorHint" style="display:none;color:#a52a2a;">That doesn't look like a valid SA ID number — check the first 6 digits (YYMMDD).</div>
+                <div class="pw-hint" id="idErrorHint" style="display:none;color:#a52a2a;">That doesn't look like a valid SA ID number - check the first 6 digits (YYMMDD).</div>
             </div>
             <div class="form-group">
                 <label for="profileCurrentPassword">Current Password</label>
@@ -341,7 +334,7 @@
 
 </div>
 
-<section class="card" style="max-width:760px;margin-top:20px;">
+<section class="card">
     <h3>Patient Details</h3>
     <p class="card-desc">Edit these fields, then use Save Changes above to save everything together.</p>
     <div class="form-row cols-2">
@@ -367,15 +360,16 @@
 <!-- PROFILE CONFIRM MODAL -->
 <div id="profileModal" class="custom-modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
 
-    <div class="custom-modal-content">
+    <div class="nmb-confirm is-wide" data-tone="primary">
 
-        <div class="modal-icon">
+        <div class="nmb-confirm__icon" aria-hidden="true">
             <i class="bi bi-person-check"></i>
         </div>
 
-        <h3 id="profileModalTitle" style="text-align:center;">Confirm Profile Update</h3>
-        <p style="text-align:center;color:var(--text-light);font-size:13px;">Review your details before saving</p>
+        <h2 class="nmb-confirm__title" id="profileModalTitle">Confirm profile update</h2>
+        <p class="nmb-confirm__text">Review your details before saving.</p>
 
+        <div class="nmb-confirm__extra">
         <div class="summary-grid">
 
             <div class="summary-box">
@@ -404,15 +398,16 @@
             </div>
 
         </div>
+        </div>
 
-        <div class="modal-actions">
+        <div class="nmb-confirm__actions">
 
-            <button class="btn-cancel" type="button" onclick="closeProfileModal()">
+            <button class="nmb-confirm__btn is-ghost" type="button" onclick="closeProfileModal()">
                 Cancel
             </button>
 
-            <button class="btn-save" type="button" id="confirmSaveBtn" onclick="submitProfileForm()">
-                Confirm &amp; Save
+            <button class="nmb-confirm__btn is-primary" type="button" id="confirmSaveBtn" onclick="submitProfileForm()">
+                Confirm &amp; save
             </button>
 
         </div>

@@ -64,7 +64,15 @@ else
                             <div style="min-width:170px">
                                 <span class="tech-meta-label">Due</span>
                                 <span class="tech-meta-value @(group.IsOverdue ? "text-danger fw-bold" : "")">
-                                    @(group.EarliestDue?.ToString("dd MMM HH:mm") ?? "—") · @group.TimeRemainingDisplay
+                                    @if (group.EarliestDue.HasValue)
+                                    {
+                                        @group.EarliestDue.Value.ToString("dd MMM HH:mm")
+                                        <text> · @group.TimeRemainingDisplay</text>
+                                    }
+                                    else
+                                    {
+                                        <text>Starts at receipt</text>
+                                    }
                                 </span>
                             </div>
                             <div style="min-width:120px">
@@ -150,8 +158,16 @@ else
                                             <td class="text-center" data-label="Bench time"><span>@test.TurnaroundDisplay</span></td>
                                             <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")" data-label="Due">
                                                 <div>
-                                                    <div>@(test.DueDate?.ToString("dd MMM HH:mm") ?? "—")</div>
-                                                    <div class="small">@test.TimeRemainingDisplay</div>
+                                                    @if (test.DueDate.HasValue)
+                                                    {
+                                                        <div>@test.DueDate.Value.ToString("dd MMM HH:mm")</div>
+                                                        <div class="small">@test.TimeRemainingDisplay</div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div>Starts at receipt</div>
+                                                        <div class="small text-muted">@test.StabilityDisplay</div>
+                                                    }
                                                 </div>
                                             </td>
                                             <td data-label="Status">

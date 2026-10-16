@@ -4,39 +4,26 @@
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
 }
 <div class="row justify-content-center">
-    <div class="col-md-6">
-
-        <div class="card shadow-sm border-danger">
-            <div class="card-header bg-danger text-white">
-                <h5 class="mb-0">Confirm Deactivate</h5>
+    <div class="col-md-7 col-lg-5">
+        <div class="nmb-confirm" data-tone="danger">
+            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+            <h2 class="nmb-confirm__title">Deactivate this sample type?</h2>
+            <p class="nmb-confirm__text">@Model.Name will be removed from active lists.</p>
+            <dl class="nmb-confirm__facts">
+                <dt>Description</dt>
+                <dd>@Model.Description</dd>
+            </dl>
+            <div class="nmb-confirm__note">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>The sample type is archived. It will no longer appear in lists.</span>
             </div>
-            <div class="card-body">
-                <p>Are you sure you want to deactivate the following sample type?</p>
-
-                <dl class="row">
-                    <dt class="col-sm-4">Sample Type</dt>
-                    <dd class="col-sm-8">@Model.Name</dd>
-
-                    <dt class="col-sm-4">Description</dt>
-                    <dd class="col-sm-8">@Model.Description</dd>
-                </dl>
-
-                <div class="alert alert-warning">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    This will archive the sample type. It will no longer appear in lists.
+            <form asp-action="DeleteSampleTypeConfirmed" asp-route-id="@Model.Id" method="post">
+                @Html.AntiForgeryToken()
+                <div class="nmb-confirm__actions">
+                    <a asp-controller="LabManager" asp-action="SampleTypes" class="nmb-confirm__btn is-ghost">Cancel</a>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Yes, deactivate</button>
                 </div>
-
-                <form asp-action="DeleteSampleTypeConfirmed" asp-route-id="@Model.Id" method="post">
-                    @Html.AntiForgeryToken()
-
-                    <div class="d-flex justify-content-between">
-                        <a asp-controller="LabManager" asp-action="SampleTypes" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-danger">Yes, Deactivate</button>
-                    </div>
-                </form>
-
-            </div>
+            </form>
         </div>
-
     </div>
 </div>

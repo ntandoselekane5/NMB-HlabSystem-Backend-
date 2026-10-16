@@ -20,7 +20,6 @@
     @@media(max-width:600px){.allergy-row{grid-template-columns:1fr}}
 </style>
 }
-<div class="allergy-header"><h2>Edit Allergy</h2><p>Update allergy information.</p></div>
 <div class="allergy-card">
     <form asp-controller="Admin" asp-action="EditAllergy" asp-route-id="@Model.Id" method="post">
         @Html.AntiForgeryToken()

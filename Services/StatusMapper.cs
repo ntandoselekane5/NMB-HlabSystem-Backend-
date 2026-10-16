@@ -18,6 +18,7 @@ public static class StatusMapper
     public const int ProgressCompleted = 3;
     public const int ProgressVerified = 4;
     public const int ProgressToBeReviewed = 5;
+    public const int ProgressCancelled = 6;
 
     public const int ResultCaptured = 1;
     public const int ResultVerified = 2;
@@ -57,6 +58,7 @@ public static class StatusMapper
         StatusNames.ProgressCompleted => ProgressCompleted,
         StatusNames.ProgressVerified => ProgressVerified,
         StatusNames.ProgressToBeReviewed => ProgressToBeReviewed,
+        StatusNames.ProgressCancelled => ProgressCancelled,
         _ => 0
     };
 
@@ -67,6 +69,7 @@ public static class StatusMapper
         ProgressCompleted => StatusNames.ProgressCompleted,
         ProgressVerified => StatusNames.ProgressVerified,
         ProgressToBeReviewed => StatusNames.ProgressToBeReviewed,
+        ProgressCancelled => StatusNames.ProgressCancelled,
         _ => null
     };
 
@@ -92,7 +95,10 @@ public static class StatusMapper
     public static bool IsCapturedProgress(int progressStatusId) =>
         progressStatusId is ProgressCompleted or ProgressVerified;
 
+    public static bool IsCancelledProgress(int progressStatusId) =>
+        progressStatusId == ProgressCancelled;
+
     public static bool IsStartedProgress(int progressStatusId) =>
-        progressStatusId != ProgressSubmitted;
+        progressStatusId is ProgressInProgress or ProgressCompleted or ProgressVerified or ProgressToBeReviewed;
 }
 

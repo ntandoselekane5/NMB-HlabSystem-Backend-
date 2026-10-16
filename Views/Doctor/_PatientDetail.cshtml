@@ -2,6 +2,40 @@
 @{
     var requests = ViewBag.Requests as List<DocRequest> ?? new List<DocRequest>();
     var sharedResults = ViewBag.SharedResults as List<DocSharedResult> ?? new List<DocSharedResult>();
+    var restrictedResults = ViewBag.RestrictedResults as List<DocRestrictedResult> ?? new List<DocRestrictedResult>();
+
+    string PriorValue(DocRequest current, int testTypeId) =>
+        requests
+            .Where(p => p.RequestId != current.RequestId &&
+                        (p.RequestDate < current.RequestDate ||
+                         (p.RequestDate == current.RequestDate && p.RequestId < current.RequestId)))
+            .OrderByDescending(p => p.RequestDate)
+            .ThenByDescending(p => p.RequestId)
+            .SelectMany(p => p.Items)
+            .FirstOrDefault(i => i.TestTypeId == testTypeId && i.HasResult)
+            ?.ResultValue ?? "";
+
+    var hubCategories = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var request in requests)
+    {
+        foreach (var item in request.Items)
+        {
+            var name = DoctorData.CategoryOfTest(item.TestTypeId);
+            if (!string.IsNullOrWhiteSpace(name)) hubCategories.Add(name);
+        }
+    }
+    foreach (var shared in sharedResults)
+    {
+        if (!string.IsNullOrWhiteSpace(shared.Category)) hubCategories.Add(shared.Category);
+    }
+    foreach (var locked in restrictedResults)
+    {
+        if (!string.IsNullOrWhiteSpace(locked.Category)) hubCategories.Add(locked.Category);
+    }
+
+    int hubCount = requests.Sum(r => r.Items.Count) + restrictedResults.Count + sharedResults.Count(s =>
+        !requests.Any(r => r.RequestNumber == s.RequestNumber && r.Items.Any(i =>
+            (DoctorData.TestTypeOf(i.TestTypeId)?.TestName ?? "") == s.TestName)));
 }
 
 <span data-dc-set-title="@Model.FullName" hidden></span>
@@ -98,9 +132,13 @@
 <section class="drawer-section">
     <h3>Consent to past results</h3>
     <p class="field-help" style="margin:0 0 10px">
-        @if (Model.ConsentStatus == AccessStatus.Active)
+        @if (Model.ConsentStatus == AccessStatus.Active && restrictedResults.Count > 0)
         {
-            <text>Access is active — you may view this patient's existing medical history and past test results below.</text>
+            <text>You can open the results on the left. The tests on the right stay hidden because this patient has not shared them with you.</text>
+        }
+        else if (Model.ConsentStatus == AccessStatus.Active)
+        {
+            <text>Access is active. You can view the results this patient has shared, and the tests you ordered.</text>
         }
         else
         {
@@ -137,106 +175,255 @@
     </div>
 </section>
 
-<section class="drawer-section">
-    <h3>Results shared with you</h3>
-    @if (sharedResults.Any())
+<section class="drawer-section" id="lab-hub" data-lab-hub>
+    <div class="lab-hub__head">
+        <h3>Lab results</h3>
+        <span class="field-help" style="margin:0">Showing <strong data-hub-count>@hubCount</strong></span>
+    </div>
+    <div class="lab-filters">
+        <label class="dc-search">
+            <span class="dc-visually-hidden">Search tests</span>
+            <input type="search" data-hub-q placeholder="Search test, request or category" autocomplete="off" />
+        </label>
+        <label class="lab-filters__field">
+            <span>Category</span>
+            <select data-hub-category>
+                <option value="">All</option>
+                @foreach (var cat in hubCategories)
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </select>
+        </label>
+        <label class="lab-filters__field">
+            <span>Status</span>
+            <select data-hub-status>
+                <option value="">All</option>
+                <option value="pending">Pending</option>
+                <option value="reviewed">Reviewed</option>
+                <option value="out-of-range">Out of range</option>
+                <option value="critical">Flagged critical</option>
+                <option value="flagged">Any flagged</option>
+                <option value="restricted">Authorization required</option>
+            </select>
+        </label>
+        <label class="lab-filters__field">
+            <span>From</span>
+            <input type="date" data-hub-from />
+        </label>
+        <label class="lab-filters__field">
+            <span>To</span>
+            <input type="date" data-hub-to />
+        </label>
+        <button type="button" class="btn btn-sm btn-ghost" data-hub-reset>Clear</button>
+    </div>
+    @if (hubCount == 0)
     {
-        <div class="table-wrap">
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Test</th>
-                            <th scope="col">Result</th>
-                            <th scope="col">Reference</th>
-                            <th scope="col">Date</th>
-                            <th scope="col">Request</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var s in sharedResults)
-                        {
-                            <tr>
-                                <td>
-                                    <span class="primary">@s.TestName</span>
-                                    <span class="td-sm" style="display:block">@s.Category</span>
-                                </td>
-                                <td>
-                                    @if (string.IsNullOrWhiteSpace(s.Value))
-                                    {
-                                        <span class="td-sm">Not available</span>
-                                    }
-                                    else
-                                    {
-                                        <strong>@s.Value</strong> <span class="td-sm">@s.Unit</span>
-                                        @if (s.IsAbnormal)
-                                        {
-                                            <span class="flag-pill">ABN</span>
-                                        }
-                                    }
-                                </td>
-                                <td class="td-sm">@s.RefRange @s.Unit</td>
-                                <td class="td-sm">@s.ResultDate.ToString("dd MMM yyyy")</td>
-                                <td class="td-sm">
-                                    @s.RequestNumber
-                                    @if (!string.IsNullOrWhiteSpace(s.OrderedBy))
-                                    {
-                                        <span style="display:block">@s.OrderedBy</span>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        <p class="field-help" style="margin:0">No laboratory results are on this record yet.</p>
     }
     else
     {
-        <p class="field-help" style="margin:0">The patient has not shared any published results with you.</p>
-    }
-</section>
+        <div class="lab-split">
+            <section class="lab-pane lab-pane--open" data-hub-pane aria-label="Results you can view">
+                <div class="lab-pane__head">
+                    <div>
+                        <h4>Authorized</h4>
+                        <p>Tests you ordered, and results this patient has shared with you.</p>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Test</th>
+                                    <th scope="col">Current</th>
+                                    <th scope="col">Previous</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Request</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in requests.OrderByDescending(x => x.RequestDate))
+                                {
+                                    foreach (var item in r.Items)
+                                    {
+                                        var tt = DoctorData.TestTypeOf(item.TestTypeId);
+                                        var category = DoctorData.CategoryOfTest(item.TestTypeId);
+                                        var prior = PriorValue(r, item.TestTypeId);
+                                        string status;
+                                        string label;
+                                        if (!item.HasResult) { status = "pending"; label = "Pending"; }
+                                        else if (item.Flag == "Critical") { status = "critical"; label = "Flagged critical"; }
+                                        else if (item.IsAbnormal) { status = "out-of-range"; label = "Out of range"; }
+                                        else { status = "reviewed"; label = "Reviewed"; }
+                                        var tone = status == "critical" || status == "out-of-range" ? "danger" : status == "pending" ? "pending" : "ok";
+                                        <tr data-hub-row
+                                            data-hub-category="@category"
+                                            data-hub-status="@status"
+                                            data-hub-date="@r.RequestDate.ToString("yyyy-MM-dd")"
+                                            data-hub-text="@($"{tt?.TestName} {category} {r.RequestNumber}")"
+                                            data-dc-row-drawer="@Url.Action("RequestDetail", "Doctor", new { id = r.RequestId })"
+                                            data-dc-title="@r.RequestNumber"
+                                            data-dc-eyebrow="Lab result">
+                                            <td>
+                                                <span class="primary">@(tt?.TestName ?? "Test")</span>
+                                                <span class="td-sm" style="display:block">@category</span>
+                                            </td>
+                                            <td>
+                                                @if (item.HasResult)
+                                                {
+                                                    <strong class="@(item.IsAbnormal ? "is-abnormal" : "")">@item.ResultValue</strong>
+                                                    <span class="td-sm">@tt?.Unit</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="td-sm">Awaiting</span>
+                                                }
+                                            </td>
+                                            <td class="td-sm">@(string.IsNullOrWhiteSpace(prior) ? "-" : prior)</td>
+                                            <td><span class="chip chip--@tone no-dot">@label</span></td>
+                                            <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                                            <td class="td-sm">@r.RequestNumber</td>
+                                        </tr>
+                                    }
+                                }
+                                @foreach (var s in sharedResults)
+                                {
+                                    var alreadyListed = requests.Any(r => r.RequestNumber == s.RequestNumber && r.Items.Any(i =>
+                                        string.Equals(DoctorData.TestTypeOf(i.TestTypeId)?.TestName, s.TestName, StringComparison.OrdinalIgnoreCase)));
+                                    if (alreadyListed) { continue; }
+                                    var status = string.IsNullOrWhiteSpace(s.Value) ? "pending" : s.IsAbnormal ? "out-of-range" : "reviewed";
+                                    var label = status == "pending" ? "Pending" : status == "out-of-range" ? "Out of range" : "Reviewed";
+                                    var tone = status == "out-of-range" ? "danger" : status == "pending" ? "pending" : "ok";
+                                    <tr data-hub-row
+                                        data-hub-category="@s.Category"
+                                        data-hub-status="@status"
+                                        data-hub-date="@s.ResultDate.ToString("yyyy-MM-dd")"
+                                        data-hub-text="@($"{s.TestName} {s.Category} {s.RequestNumber} shared")">
+                                        <td>
+                                            <span class="primary">@s.TestName</span>
+                                            <span class="td-sm" style="display:block">@s.Category</span>
+                                        </td>
+                                        <td>
+                                            @if (string.IsNullOrWhiteSpace(s.Value))
+                                            {
+                                                <span class="td-sm">Not available</span>
+                                            }
+                                            else
+                                            {
+                                                <strong>@s.Value</strong> <span class="td-sm">@s.Unit</span>
+                                            }
+                                        </td>
+                                        <td class="td-sm">-</td>
+                                        <td><span class="chip chip--@tone no-dot">@label</span></td>
+                                        <td class="td-sm">@s.ResultDate.ToString("dd MMM yyyy")</td>
+                                        <td class="td-sm">@s.RequestNumber</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <p class="field-help lab-pane__empty" data-hub-pane-empty hidden>No authorized results match those filters.</p>
 
-<section class="drawer-section">
-    <h3>Test request history</h3>
-    @if (requests.Any())
-    {
-        <div class="table-wrap">
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Request</th>
-                            <th scope="col">Date</th>
-                            <th scope="col">Tests</th>
-                            <th scope="col">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var r in requests)
-                        {
-                            <tr data-dc-row-drawer="@Url.Action("RequestDetail", "Doctor", new { id = r.RequestId })"
-                                data-dc-title="@r.RequestNumber"
-                                data-dc-eyebrow="Test request">
-                                <td>
-                                    <span class="req-number">@r.RequestNumber</span>
-                                    @if (r.HasAbnormal && r.Status != RequestStatus.Cancelled)
+                <div class="lab-pane__requests" id="request-history">
+                    <h4>Your test requests</h4>
+                    @if (requests.Any())
+                    {
+                        <div class="table-wrap">
+                            <div class="table-scroll">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Request</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col">Tests</th>
+                                            <th scope="col">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var r in requests)
+                                        {
+                                            <tr data-dc-row-drawer="@Url.Action("RequestDetail", "Doctor", new { id = r.RequestId })"
+                                                data-dc-title="@r.RequestNumber"
+                                                data-dc-eyebrow="Test request">
+                                                <td>
+                                                    <span class="req-number">@r.RequestNumber</span>
+                                                    @if (r.HasAbnormal && r.Status != RequestStatus.Cancelled)
+                                                    {
+                                                        <span class="flag-pill">@r.AbnormalCount ABN</span>
+                                                    }
+                                                </td>
+                                                <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
+                                                <td class="td-sm">@r.Items.Count</td>
+                                                <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="field-help" style="margin:0">You have not ordered any tests for this patient yet.</p>
+                    }
+                </div>
+            </section>
+
+            <section class="lab-pane lab-pane--locked" data-hub-pane aria-label="Results that require authorization">
+                <div class="lab-pane__head">
+                    <div>
+                        <h4>Authorization required</h4>
+                        <p>Published results this patient has not shared. The values stay hidden.</p>
+                    </div>
+                </div>
+                @if (restrictedResults.Count == 0)
+                {
+                    <p class="field-help lab-pane__note">No published results are withheld from you.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <div class="table-scroll">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Test</th>
+                                        <th scope="col">Result</th>
+                                        <th scope="col">Date</th>
+                                        <th scope="col">Request</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var locked in restrictedResults)
                                     {
-                                        <span class="flag-pill">@r.AbnormalCount ABN</span>
+                                        <tr data-hub-row
+                                            data-hub-category="@locked.Category"
+                                            data-hub-status="restricted"
+                                            data-hub-date="@locked.ResultDate.ToString("yyyy-MM-dd")"
+                                            data-hub-text="@($"{locked.TestName} {locked.Category} {locked.RequestNumber} authorization required")">
+                                            <td>
+                                                <span class="primary">@locked.TestName</span>
+                                                <span class="td-sm" style="display:block">@locked.Category</span>
+                                            </td>
+                                            <td>
+                                                <span class="lab-mask" aria-label="Result hidden">Hidden</span>
+                                                <span class="chip chip--warn no-dot">Authorization required</span>
+                                            </td>
+                                            <td class="td-sm">@locked.ResultDate.ToString("dd MMM yyyy")</td>
+                                            <td class="td-sm">@(string.IsNullOrWhiteSpace(locked.RequestNumber) ? "-" : locked.RequestNumber)</td>
+                                        </tr>
                                     }
-                                </td>
-                                <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
-                                <td class="td-sm">@r.Items.Count</td>
-                                <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <p class="field-help lab-pane__empty" data-hub-pane-empty hidden>No restricted results match those filters.</p>
+                }
+            </section>
         </div>
-    }
-    else
-    {
-        <p class="field-help" style="margin:0">You have not ordered any tests for this patient yet.</p>
     }
 </section>

@@ -4,46 +4,31 @@
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
 }
 <div class="row justify-content-center">
-    <div class="col-md-6">
-
-        <div class="card shadow-sm border-danger">
-            <div class="card-header bg-danger text-white">
-                <h5 class="mb-0">Confirm Deactivate</h5>
+    <div class="col-md-7 col-lg-5">
+        <div class="nmb-confirm" data-tone="danger">
+            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+            <h2 class="nmb-confirm__title">Deactivate this test type?</h2>
+            <p class="nmb-confirm__text">@Model.TestName will be removed from active lists.</p>
+            <dl class="nmb-confirm__facts">
+                <dt>Category</dt>
+                <dd>@Model.CategoryName</dd>
+                <dt>Sample type</dt>
+                <dd>@Model.SampleTypeName</dd>
+                <dt>Turnaround</dt>
+                <dd>@Model.TurnaroundTimeMinutes minutes</dd>
+            </dl>
+            <div class="nmb-confirm__note">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>The test type is archived. It will no longer appear in lists.</span>
             </div>
-            <div class="card-body">
-                <p>Are you sure you want to deactivate the following test type?</p>
-
-                <dl class="row">
-                    <dt class="col-sm-4">Test Type</dt>
-                    <dd class="col-sm-8">@Model.TestName</dd>
-
-                    <dt class="col-sm-4">Category</dt>
-                    <dd class="col-sm-8">@Model.CategoryName</dd>
-
-                    <dt class="col-sm-4">Sample Type</dt>
-                    <dd class="col-sm-8">@Model.SampleTypeName</dd>
-
-                    <dt class="col-sm-4">Turnaround Time</dt>
-                    <dd class="col-sm-8">@Model.TurnaroundTimeMinutes minutes</dd>
-                </dl>
-
-                <div class="alert alert-warning">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    This will archive the test type. It will no longer appear in lists.
+            <form asp-action="DeleteTestType" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="SupplierID" value="@Model.Id" />
+                <div class="nmb-confirm__actions">
+                    <a asp-controller="LabManager" asp-action="TestTypes" class="nmb-confirm__btn is-ghost">Cancel</a>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Yes, deactivate</button>
                 </div>
-
-                <form asp-action="DeleteTestType" method="post">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="SupplierID" value="@Model.Id" />
-
-                    <div class="d-flex justify-content-between">
-                        <a asp-controller="LabManager" asp-action="TestTypes" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-danger">Yes, Deactivate</button>
-                    </div>
-                </form>
-
-            </div>
+            </form>
         </div>
-
     </div>
 </div>

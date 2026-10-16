@@ -65,37 +65,21 @@
 </style>
 
 <div class="mgr-delete-card">
-    <h5 class="mgr-delete-title">Deactivate Test Category</h5>
+    <h5 class="mgr-delete-title">Archive Test Category</h5>
 
-    @if (ViewBag.CanDelete == false)
-    {
-        <p class="mgr-delete-warning fw-bold">Cannot deactivate this category. It has @Model.TestTypes.Count(t => t.IsActive) linked active test type(s). Deactivate or reassign them first.</p>
+    <p class="mgr-delete-warning">Archiving @Model.CategoryName also deactivates its @Model.TestTypes.Count(t => t.IsActive) active test type(s). Restoring the category turns those test types back on.</p>
 
-        <ul class="mgr-delete-list">
-            <li class="mgr-delete-item"><span>Category Name</span><strong>@Model.CategoryName</strong></li>
-            <li class="mgr-delete-item"><span>Description</span><strong>@Model.Description</strong></li>
-        </ul>
+    <ul class="mgr-delete-list">
+        <li class="mgr-delete-item"><span>Category Name</span><strong>@Model.CategoryName</strong></li>
+        <li class="mgr-delete-item"><span>Description</span><strong>@Model.Description</strong></li>
+    </ul>
 
+    <form asp-action="DeleteTestCategory" method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@Model.Id" />
         <div class="mgr-actions">
-            <a asp-action="TestCategories" class="btn btn-outline-secondary">Back to List</a>
+            <a asp-action="TestCategories" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn mgr-btn-danger">Archive category</button>
         </div>
-    }
-    else
-    {
-        <p class="mgr-delete-warning">This will archive the category. It will no longer appear in lists.</p>
-
-        <ul class="mgr-delete-list">
-            <li class="mgr-delete-item"><span>Category Name</span><strong>@Model.CategoryName</strong></li>
-            <li class="mgr-delete-item"><span>Description</span><strong>@Model.Description</strong></li>
-        </ul>
-
-        <form asp-action="DeleteTestCategory" method="post">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="id" value="@Model.Id" />
-            <div class="mgr-actions">
-                <a asp-action="TestCategories" class="btn btn-outline-secondary">Cancel</a>
-                <button type="submit" class="btn mgr-btn-danger">Deactivate</button>
-            </div>
-        </form>
-    }
+    </form>
 </div>

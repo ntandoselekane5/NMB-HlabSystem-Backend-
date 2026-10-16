@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @{
     ViewData["Title"] = "Create Doctor";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -51,8 +51,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add New Doctor</h5>
-        <p class="mgr-form-subtitle">Register a new referring doctor in the system.</p>
 
         <!-- Display error messages if creation fails -->
         @if (TempData["StatusMessage"] != null)

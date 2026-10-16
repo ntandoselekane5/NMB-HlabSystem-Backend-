@@ -19,11 +19,12 @@ namespace NMB_HlabSystem_Backend_.Services
             _email = email;
         }
 
-        public IEnumerable<TestCategory> GetCategories() =>
+        public IEnumerable<TestCategory> GetCategories(bool includeArchived = false) =>
             _db.TestCategories
                 .Include(c => c.TestTypes)
-                .Where(c => c.IsActive)
-                .OrderBy(c => c.CategoryName)
+                .Where(c => includeArchived || c.IsActive)
+                .OrderByDescending(c => c.IsActive)
+                .ThenBy(c => c.CategoryName)
                 .ToList();
 
         public TestCategory? GetCategory(int id) =>
@@ -31,7 +32,7 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public TestCategory CreateCategory(string categoryName, string description)
         {
-            categoryName = Required(categoryName, "Category name");
+            categoryName = Words(categoryName, "Category name");
             description = description?.Trim() ?? string.Empty;
             if (_db.TestCategories.Any(x => x.IsActive && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
@@ -46,7 +47,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var category = _db.TestCategories.FirstOrDefault(c => c.Id == id);
             if (category == null) return null;
-            categoryName = Required(categoryName, "Category name");
+            categoryName = Words(categoryName, "Category name");
             description = description?.Trim() ?? string.Empty;
 
             if (_db.TestCategories.Any(x => x.IsActive && x.Id != id && x.CategoryName == categoryName))
@@ -60,11 +61,32 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public bool DeleteCategory(int id)
         {
-            var category = _db.TestCategories.FirstOrDefault(c => c.Id == id);
-            if (category == null) return false;
-            if (_db.TestTypes.Any(t => t.IsActive && t.CategoryId == id)) return false;
+            var category = _db.TestCategories.Include(c => c.TestTypes).FirstOrDefault(c => c.Id == id);
+            if (category == null || !category.IsActive) return false;
+
+            foreach (var test in category.TestTypes.Where(t => t.IsActive))
+            {
+                test.IsActive = false;
+                test.ArchivedWithCategory = true;
+            }
 
             category.IsActive = false;
+            _db.SaveChanges();
+            return true;
+        }
+
+        public bool RestoreCategory(int id)
+        {
+            var category = _db.TestCategories.Include(c => c.TestTypes).FirstOrDefault(c => c.Id == id);
+            if (category == null || category.IsActive) return false;
+
+            category.IsActive = true;
+            foreach (var test in category.TestTypes.Where(t => t.ArchivedWithCategory))
+            {
+                test.IsActive = true;
+                test.ArchivedWithCategory = false;
+            }
+
             _db.SaveChanges();
             return true;
         }
@@ -73,10 +95,11 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public SampleType? GetSampleType(int id) => _db.SampleTypes.FirstOrDefault(s => s.Id == id);
 
-        public SampleType CreateSampleType(string name, string description, string? tubeColour = null)
+        public SampleType CreateSampleType(string name, string description, string? tubeColour, int specimenViabilityMinutes, int refrigeratedStabilityMinutes)
         {
             name = Required(name, "Sample type name");
             description = description?.Trim() ?? string.Empty;
+            StabilityWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
             if (_db.SampleTypes.Any(x => x.IsActive && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
 
@@ -85,6 +108,8 @@ namespace NMB_HlabSystem_Backend_.Services
                 Name = name,
                 Description = description,
                 TubeColour = string.IsNullOrWhiteSpace(tubeColour) ? null : tubeColour.Trim(),
+                SpecimenViabilityMinutes = specimenViabilityMinutes,
+                RefrigeratedStabilityMinutes = refrigeratedStabilityMinutes,
                 IsActive = true
             };
             _db.SampleTypes.Add(sampleType);
@@ -92,12 +117,13 @@ namespace NMB_HlabSystem_Backend_.Services
             return sampleType;
         }
 
-        public SampleType? UpdateSampleType(int id, string name, string description, string? tubeColour = null)
+        public SampleType? UpdateSampleType(int id, string name, string description, string? tubeColour, int specimenViabilityMinutes, int refrigeratedStabilityMinutes)
         {
             var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
             if (sampleType == null) return null;
             name = Required(name, "Sample type name");
             description = description?.Trim() ?? string.Empty;
+            StabilityWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
 
             if (_db.SampleTypes.Any(x => x.IsActive && x.Id != id && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
@@ -105,8 +131,19 @@ namespace NMB_HlabSystem_Backend_.Services
             sampleType.Name = name;
             sampleType.Description = description;
             sampleType.TubeColour = string.IsNullOrWhiteSpace(tubeColour) ? null : tubeColour.Trim();
+            sampleType.SpecimenViabilityMinutes = specimenViabilityMinutes;
+            sampleType.RefrigeratedStabilityMinutes = refrigeratedStabilityMinutes;
             _db.SaveChanges();
             return sampleType;
+        }
+
+        public IEnumerable<BenchEquipment> GetBenchEquipment() =>
+            _db.BenchEquipments.Where(e => e.IsActive).OrderBy(e => e.Name).ToList();
+
+        private static void StabilityWindow(int viability, int refrigerated)
+        {
+            if (viability < 1 || refrigerated < 1)
+                throw new InvalidOperationException("Specimen viability and refrigerated stability must be whole numbers of minutes, at least 1.");
         }
 
         public bool DeleteSampleType(int id)
@@ -121,7 +158,7 @@ namespace NMB_HlabSystem_Backend_.Services
         }
         public IEnumerable<TestType> GetTestTypes()
         {
-            return _db.TestTypes
+            var list = _db.TestTypes
                 .AsNoTracking()
                 .AsSplitQuery()
                 .Where(t => t.IsActive)
@@ -146,6 +183,9 @@ namespace NMB_HlabSystem_Backend_.Services
                 })
                 .OrderBy(t => t.TestName)
                 .ToList();
+
+            AttachConsumableQuantities(list);
+            return list;
         }
 
         public TestType? GetTestType(int id)
@@ -161,6 +201,7 @@ namespace NMB_HlabSystem_Backend_.Services
 
             t.SampleTypeName = t.SampleType?.Name ?? string.Empty;
             t.ConsumableIds = t.Consumables.Select(c => c.Id).ToList();
+            AttachConsumableQuantities(new[] { t });
             var fromAssignments = _db.LabTechnicianTestAssignments
                 .Where(a => a.TestTypeId == t.Id)
                 .Select(a => a.LabTechnicianUserId)
@@ -168,15 +209,21 @@ namespace NMB_HlabSystem_Backend_.Services
             t.TechnicianIds = fromAssignments.Count > 0
                 ? fromAssignments.Distinct().ToList()
                 : t.Technicians.Select(tech => tech.UserId).ToList();
+            t.BenchEquipmentIds = _db.TestTypeEquipments
+                .Where(x => x.TestTypesId == t.Id)
+                .Select(x => x.BenchEquipmentsId)
+                .ToList();
 
             return t;
         }
 
         public TestType CreateTestType(string testName, int categoryId, int sampleTypeId, string unitOfMeasurement,
             decimal minRange, decimal maxRange, int turnaroundTimeMinutes,
-            IEnumerable<int> consumableIds, IEnumerable<int> technicianIds)
+            IReadOnlyDictionary<int, int> consumableQuantities, IEnumerable<int> technicianIds,
+            IEnumerable<int> equipmentIds, int? specimenViabilityMinutes, int? refrigeratedStabilityMinutes)
         {
             testName = ValidateTestType(testName, categoryId, sampleTypeId, minRange, maxRange, turnaroundTimeMinutes);
+            OptionalWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
             if (_db.TestTypes.Any(x => x.IsActive && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
 
@@ -189,11 +236,10 @@ namespace NMB_HlabSystem_Backend_.Services
                 NormalRangeMin = minRange,
                 NormalRangeMax = maxRange,
                 TurnaroundTimeMinutes = turnaroundTimeMinutes,
+                SpecimenViabilityMinutes = specimenViabilityMinutes,
+                RefrigeratedStabilityMinutes = refrigeratedStabilityMinutes,
                 IsActive = true
             };
-
-            var consumables = _db.Consumables.Where(c => c.IsActive && consumableIds.Contains(c.Id)).ToList();
-            foreach (var c in consumables) testType.Consumables.Add(c);
 
             var techs = _db.LabTechnicianProfiles.Where(t => technicianIds.Contains(t.UserId)).ToList();
             foreach (var t in techs) testType.Technicians.Add(t);
@@ -201,6 +247,8 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.TestTypes.Add(testType);
             _db.SaveChanges();
 
+            ReplaceConsumableUses(testType.Id, consumableQuantities);
+            ReplaceEquipment(testType.Id, equipmentIds);
             SyncTestTypeAssignments(testType.Id, techs.Select(t => t.UserId));
 
             return testType;
@@ -208,15 +256,16 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public TestType? UpdateTestType(int id, string testName, int categoryId, int sampleTypeId, string unitOfMeasurement,
             decimal minRange, decimal maxRange, int turnaroundTimeMinutes,
-            IEnumerable<int> consumableIds, IEnumerable<int> technicianIds)
+            IReadOnlyDictionary<int, int> consumableQuantities, IEnumerable<int> technicianIds,
+            IEnumerable<int> equipmentIds, int? specimenViabilityMinutes, int? refrigeratedStabilityMinutes)
         {
             var testType = _db.TestTypes
-                .Include(t => t.Consumables)
                 .Include(t => t.Technicians)
                 .FirstOrDefault(t => t.Id == id);
 
             if (testType == null) return null;
             testName = ValidateTestType(testName, categoryId, sampleTypeId, minRange, maxRange, turnaroundTimeMinutes);
+            OptionalWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
             if (_db.TestTypes.Any(x => x.IsActive && x.Id != id && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
 
@@ -227,25 +276,95 @@ namespace NMB_HlabSystem_Backend_.Services
             testType.NormalRangeMin = minRange;
             testType.NormalRangeMax = maxRange;
             testType.TurnaroundTimeMinutes = turnaroundTimeMinutes;
-
-            // Clear and reload Many-To-Many relationships
-            testType.Consumables.Clear();
-            var consumables = _db.Consumables.Where(c => c.IsActive && consumableIds.Contains(c.Id)).ToList();
-            foreach (var c in consumables) testType.Consumables.Add(c);
+            testType.SpecimenViabilityMinutes = specimenViabilityMinutes;
+            testType.RefrigeratedStabilityMinutes = refrigeratedStabilityMinutes;
 
             testType.Technicians.Clear();
             var techs = _db.LabTechnicianProfiles.Where(t => technicianIds.Contains(t.UserId)).ToList();
             foreach (var t in techs) testType.Technicians.Add(t);
 
             _db.SaveChanges();
+            ReplaceConsumableUses(testType.Id, consumableQuantities);
+            ReplaceEquipment(testType.Id, equipmentIds);
             SyncTestTypeAssignments(testType.Id, techs.Select(t => t.UserId));
             return testType;
+        }
+
+        private void ReplaceEquipment(int testTypeId, IEnumerable<int> equipmentIds)
+        {
+            var wanted = equipmentIds.Distinct().ToList();
+            var active = _db.BenchEquipments.Where(e => e.IsActive && wanted.Contains(e.Id)).Select(e => e.Id).ToList();
+            if (active.Count != wanted.Count)
+                throw new InvalidOperationException("One of the selected equipment items is no longer available.");
+
+            var existing = _db.TestTypeEquipments.Where(x => x.TestTypesId == testTypeId).ToList();
+            _db.TestTypeEquipments.RemoveRange(existing);
+            foreach (var id in active)
+            {
+                _db.TestTypeEquipments.Add(new TestTypeEquipment
+                {
+                    TestTypesId = testTypeId,
+                    BenchEquipmentsId = id
+                });
+            }
+            _db.SaveChanges();
+        }
+
+        private static void OptionalWindow(int? viability, int? refrigerated)
+        {
+            if (viability is < 1 || refrigerated is < 1)
+                throw new InvalidOperationException("A stability override must be a whole number of minutes, at least 1. Leave it blank to use the sample type.");
+        }
+
+        private void AttachConsumableQuantities(IEnumerable<TestType> tests)
+        {
+            var ids = tests.Select(t => t.Id).ToList();
+            if (ids.Count == 0) return;
+            var uses = _db.TestTypeConsumables.AsNoTracking()
+                .Where(u => ids.Contains(u.TestTypesId))
+                .ToList();
+            foreach (var test in tests)
+            {
+                test.ConsumableQuantities = uses
+                    .Where(u => u.TestTypesId == test.Id)
+                    .ToDictionary(u => u.ConsumablesId, u => u.Quantity < 1 ? 1 : u.Quantity);
+                if (test.ConsumableQuantities.Count > 0)
+                    test.ConsumableIds = test.ConsumableQuantities.Keys.ToList();
+            }
+        }
+
+        private void ReplaceConsumableUses(int testTypeId, IReadOnlyDictionary<int, int> quantities)
+        {
+            var wanted = new Dictionary<int, int>();
+            foreach (var pair in quantities)
+            {
+                if (pair.Value < 1)
+                    throw new InvalidOperationException("Each selected consumable needs a quantity of at least 1.");
+                wanted[pair.Key] = pair.Value;
+            }
+
+            var activeIds = _db.Consumables.Where(c => c.IsActive && wanted.Keys.Contains(c.Id)).Select(c => c.Id).ToList();
+            if (activeIds.Count != wanted.Count)
+                throw new InvalidOperationException("One of the selected consumables is no longer available.");
+
+            var existing = _db.TestTypeConsumables.Where(u => u.TestTypesId == testTypeId).ToList();
+            _db.TestTypeConsumables.RemoveRange(existing);
+            foreach (var pair in wanted)
+            {
+                _db.TestTypeConsumables.Add(new TestTypeConsumable
+                {
+                    TestTypesId = testTypeId,
+                    ConsumablesId = pair.Key,
+                    Quantity = pair.Value
+                });
+            }
+            _db.SaveChanges();
         }
 
         private string ValidateTestType(string testName, int categoryId, int sampleTypeId,
             decimal minRange, decimal maxRange, int turnaroundTimeMinutes)
         {
-            testName = Required(testName, "Test name");
+            testName = Words(testName, "Test name");
             if (!_db.TestCategories.Any(c => c.Id == categoryId && c.IsActive))
                 throw new InvalidOperationException("Please select a valid test category.");
             if (!_db.SampleTypes.Any(s => s.Id == sampleTypeId && s.IsActive))
@@ -373,7 +492,7 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == id);
             if (consumable == null) return false;
-            if (_db.TestTypes.Any(t => t.IsActive && t.Consumables.Any(c => c.Id == id))) return false;
+            if (_db.TestTypeConsumables.Any(u => u.ConsumablesId == id && u.TestType.IsActive)) return false;
 
             consumable.IsActive = false;
             _db.SaveChanges();
@@ -522,7 +641,7 @@ namespace NMB_HlabSystem_Backend_.Services
             var lines = string.Join("", order.Items.Select(i =>
             {
                 var name = _db.Consumables.Where(c => c.Id == i.ConsumableId).Select(c => c.ConsumableName).FirstOrDefault() ?? $"#{i.ConsumableId}";
-                return $"<li>{name} &mdash; qty {i.QuantityOrdered}</li>";
+                return $"<li>{name} - qty {i.QuantityOrdered}</li>";
             }));
 
             _ = _email.SendAsync(
@@ -642,7 +761,8 @@ namespace NMB_HlabSystem_Backend_.Services
                 .Include(o => o.Supplier)
                 .FirstOrDefault(o => o.Id == orderId);
             if (order == null) return false;
-            if (order.Status is not ("Ordered" or "Partially complete")) return false;
+            if (order.Status != "Ordered") return false;
+            if (order.Items.Any(i => i.Status == "Received")) return false;
 
             order.Status = "Cancelled";
             order.CancellationReason = reason;
@@ -665,6 +785,46 @@ namespace NMB_HlabSystem_Backend_.Services
                     $"<p>Dear {order.Supplier.ContactPerson},</p>" +
                     $"<p>Order <b>{order.OrderNumber}</b> has been cancelled.</p>" +
                     $"<p>Reason: {System.Net.WebUtility.HtmlEncode(reason)}</p>");
+            }
+
+            return true;
+        }
+
+        public bool CancelOrderItem(int orderId, int orderItemId, string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3)
+                throw new InvalidOperationException("Enter a short reason for cancelling this item.");
+
+            var order = _db.Orders
+                .Include(o => o.Items)
+                .Include(o => o.Supplier)
+                .FirstOrDefault(o => o.Id == orderId);
+            if (order == null || order.Status == "Cancelled") return false;
+
+            var item = order.Items.FirstOrDefault(i => i.Id == orderItemId);
+            if (item == null || item.Status != "Ordered") return false;
+
+            item.Status = "Cancelled";
+            item.CancellationReason = reason.Trim();
+            item.DateCancelled = DateTime.Today;
+            RecalcOrderStatus(order);
+            if (order.Status == "Cancelled")
+            {
+                order.CancellationReason = reason.Trim();
+                order.IsActive = false;
+            }
+
+            _db.SaveChanges();
+
+            var name = _db.Consumables.Where(c => c.Id == item.ConsumableId).Select(c => c.ConsumableName).FirstOrDefault() ?? "Item";
+            if (order.Supplier != null)
+            {
+                _ = _email.SendAsync(
+                    order.Supplier.EmailAddress,
+                    $"Item cancelled on order {order.OrderNumber}",
+                    $"<p>Dear {order.Supplier.ContactPerson},</p>" +
+                    $"<p><b>{System.Net.WebUtility.HtmlEncode(name)}</b> has been cancelled on order <b>{order.OrderNumber}</b>.</p>" +
+                    $"<p>Reason: {System.Net.WebUtility.HtmlEncode(reason.Trim())}</p>");
             }
 
             return true;
@@ -706,11 +866,11 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public DoctorUser? CreateDoctor(string name, string surname, string hpcsaNumber, string specialization, string emailAddress, string contactNumber)
         {
-            name = Required(name, "First name");
-            surname = Required(surname, "Surname");
+            name = Words(name, "First name");
+            surname = Words(surname, "Surname");
             hpcsaNumber = Required(hpcsaNumber, "HPCSA number");
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Required(contactNumber, "Contact number");
+            contactNumber = Digits(contactNumber, "Contact number");
 
             if (_db.DoctorProfiles.Any(p => p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
@@ -776,11 +936,11 @@ namespace NMB_HlabSystem_Backend_.Services
             var user = _db.Users.Include(u => u.DoctorProfile).FirstOrDefault(u => u.Id == id && u.Role == UserRole.Doctor);
             if (user == null || user.DoctorProfile == null) return null;
 
-            name = Required(name, "First name");
-            surname = Required(surname, "Surname");
+            name = Words(name, "First name");
+            surname = Words(surname, "Surname");
             hpcsaNumber = Required(hpcsaNumber, "HPCSA number");
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Required(contactNumber, "Contact number");
+            contactNumber = Digits(contactNumber, "Contact number");
             if (_db.DoctorProfiles.Any(p => p.UserId != id && p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
             if (_db.Users.Any(u => u.Id != id && (u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower())))
@@ -831,7 +991,9 @@ namespace NMB_HlabSystem_Backend_.Services
                 LabDepartment = u.LabTechnicianProfile.LabDepartment,
                 Shift = u.LabTechnicianProfile.Shift.ToString(),
                 AssignedTestTypeIds = AssignedIdsFor(u.LabTechnicianProfile!)
-            }).ToList();
+            }).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+              .ThenBy(t => t.Surname, StringComparer.OrdinalIgnoreCase)
+              .ToList();
         }
 
         public LabTechnicianUser? GetLabTechnician(int id)
@@ -871,11 +1033,11 @@ namespace NMB_HlabSystem_Backend_.Services
             if (typeIds.Count == 0)
                 throw new InvalidOperationException("At least one test type must be assigned to each technician.");
 
-            name = Required(name, "First name");
-            surname = Required(surname, "Surname");
+            name = Words(name, "First name");
+            surname = Words(surname, "Surname");
             employeeNumber = Required(employeeNumber, "Employee number");
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Required(contactNumber, "Contact number");
+            contactNumber = Digits(contactNumber, "Contact number");
             southAfricanIdNumber = Required(southAfricanIdNumber, "South African ID number");
             var dob = DobFromSaId(southAfricanIdNumber);
 
@@ -970,11 +1132,11 @@ namespace NMB_HlabSystem_Backend_.Services
             if (validTypeIds.Count == 0)
                 throw new InvalidOperationException("None of the selected test types are valid.");
 
-            name = Required(name, "First name");
-            surname = Required(surname, "Surname");
+            name = Words(name, "First name");
+            surname = Words(surname, "Surname");
             employeeNumber = Required(employeeNumber, "Employee number");
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Required(contactNumber, "Contact number");
+            contactNumber = Digits(contactNumber, "Contact number");
             southAfricanIdNumber = Required(southAfricanIdNumber, "South African ID number");
             var dob = DobFromSaId(southAfricanIdNumber);
             if (_db.LabTechnicianProfiles.Any(p => p.UserId != id && p.EmployeeNumber == employeeNumber))
@@ -1053,6 +1215,22 @@ namespace NMB_HlabSystem_Backend_.Services
             if (string.IsNullOrWhiteSpace(value))
                 throw new InvalidOperationException($"{label} is required.");
             return value.Trim();
+        }
+
+        private static string Words(string? value, string label)
+        {
+            var text = Required(value, label);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^[\p{L}][\p{L}\s'./()-]*$"))
+                throw new InvalidOperationException($"{label} can only contain letters.");
+            return text;
+        }
+
+        private static string Digits(string? value, string label)
+        {
+            var text = Required(value, label);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^\d+$"))
+                throw new InvalidOperationException($"{label} can only contain numbers.");
+            return text;
         }
 
         private static string RequiredEmail(string? value, string label = "Email address")

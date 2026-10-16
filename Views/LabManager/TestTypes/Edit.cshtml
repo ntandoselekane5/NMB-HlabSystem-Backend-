@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.ViewModels.EditTestTypeViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.EditTestTypeViewModel
 @{
     ViewData["Title"] = "Edit Test Type";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -6,7 +6,7 @@
 
 <style>
     .mgr-form-wrap {
-        max-width: 760px;
+        max-width: 900px;
         margin: 0 auto;
     }
 
@@ -52,8 +52,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Edit Test Type</h5>
-        <p class="mgr-form-subtitle">Update test requirements, ranges, consumables, and assigned technicians.</p>
 
         <form asp-action="EditTestType" method="post">
             @Html.AntiForgeryToken()
@@ -62,7 +60,7 @@
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Test Name</label>
-                    <input name="TestName" class="form-control" value="@Model.TestName" />
+                    <input name="TestName" class="form-control" data-kind="words" value="@Model.TestName" />
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Test Category</label>
@@ -110,29 +108,78 @@
             <div class="row">
                 <div class="col-md-4 mb-3">
                     <label class="form-label fw-semibold">Normal Range (Min)</label>
-                    <input name="NormalRangeMin" class="form-control" value="@Model.NormalRangeMin" />
+                    <input name="NormalRangeMin" class="form-control" data-kind="decimal" inputmode="decimal" value="@Model.NormalRangeMin" />
                 </div>
                 <div class="col-md-4 mb-3">
                     <label class="form-label fw-semibold">Normal Range (Max)</label>
-                    <input name="NormalRangeMax" class="form-control" value="@Model.NormalRangeMax" />
+                    <input name="NormalRangeMax" class="form-control" data-kind="decimal" inputmode="decimal" value="@Model.NormalRangeMax" />
                 </div>
                 <div class="col-md-4 mb-3">
                     <label class="form-label fw-semibold">Turnaround (minutes)</label>
-                    <input name="TurnaroundTimeMinutes" class="form-control" type="number" min="0" value="@Model.TurnaroundTimeMinutes" />
+                    <input name="TurnaroundTimeMinutes" class="form-control" data-kind="int" inputmode="numeric" value="@Model.TurnaroundTimeMinutes" />
                 </div>
             </div>
 
             <div class="mb-3">
                 <label class="form-label fw-semibold text-dark">Consumables Used</label>
+                <div class="border rounded overflow-hidden">
+                    <table class="table table-hover mb-0">
+                        <thead class="bg-light">
+                            <tr>
+                                <th style="width:48px;"></th>
+                                <th>Consumable</th>
+                                <th style="width:160px;">Quantity used</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var consumable in Model.AvailableConsumables.OrderBy(c => c.Name))
+                            {
+                                <tr>
+                                    <td class="text-center align-middle">
+                                        <input class="form-check-input" type="checkbox"
+                                               name="ConsumableIds" value="@consumable.Id"
+                                               id="consumable_@consumable.Id"
+                                               onchange="toggleUseQuantity(@consumable.Id)"
+                                               @(consumable.IsSelected ? "checked" : null) />
+                                    </td>
+                                    <td class="align-middle">
+                                        <label class="mb-0 w-100" for="consumable_@consumable.Id">@consumable.Name</label>
+                                    </td>
+                                    <td>
+                                        <input class="form-control form-control-sm" data-kind="int" inputmode="numeric"
+                                               name="UseQuantity_@consumable.Id" id="useqty_@consumable.Id"
+                                               value="@(consumable.IsSelected ? consumable.Quantity : null)"
+                                               placeholder="Qty" @(consumable.IsSelected ? null : "disabled") />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Shorter specimen viability (minutes)</label>
+                    <input name="SpecimenViabilityMinutes" class="form-control" data-kind="int" inputmode="numeric"
+                           value="@Model.SpecimenViabilityMinutes" placeholder="Blank uses the sample type" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Shorter refrigerated stability (minutes)</label>
+                    <input name="RefrigeratedStabilityMinutes" class="form-control" data-kind="int" inputmode="numeric"
+                           value="@Model.RefrigeratedStabilityMinutes" placeholder="Blank uses the sample type" />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Equipment</label>
+                <div class="form-text mb-2">Only the lab manager sets the equipment a technician lays out for this test.</div>
                 <div class="d-flex flex-wrap gap-2">
-                    @foreach (var consumable in Model.AvailableConsumables)
+                    @foreach (var item in Model.AvailableEquipment)
                     {
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox"
-                                   name="ConsumableIds" value="@consumable.Id"
-                                   id="consumable_@consumable.Id"
-                            @(consumable.IsSelected ? "checked" : "") />
-                            <label class="form-check-label" for="consumable_@consumable.Id">@consumable.Name</label>
+                            <input class="form-check-input" type="checkbox" name="EquipmentIds" value="@item.Id" id="equipment_@item.Id" @(item.IsSelected ? "checked" : "") />
+                            <label class="form-check-label" for="equipment_@item.Id">@item.Name</label>
                         </div>
                     }
                 </div>
@@ -161,3 +208,18 @@
         </form>
     </div>
 </div>
+<script>
+    function toggleUseQuantity(id) {
+        var box = document.getElementById('consumable_' + id);
+        var qty = document.getElementById('useqty_' + id);
+        if (!box || !qty) return;
+        qty.disabled = !box.checked;
+        qty.required = box.checked;
+        if (box.checked) {
+            if (!qty.value) qty.value = '1';
+            qty.focus();
+        } else {
+            qty.value = '';
+        }
+    }
+</script>

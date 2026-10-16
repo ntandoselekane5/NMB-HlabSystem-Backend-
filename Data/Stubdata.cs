@@ -18,6 +18,12 @@ namespace NMB_HlabSystem_Backend_.Data
 
         public string SampleTypeName { get; set; } = "";
         public string StorageLocation { get; set; } = "";
+
+        /// <summary>Resolved specimen viability for this test, in minutes.</summary>
+        public int SpecimenViabilityMinutes { get; set; }
+
+        /// <summary>Resolved refrigerated stability for this test, in minutes.</summary>
+        public int RefrigeratedStabilityMinutes { get; set; }
     }
 
     public class StubTestCategory
@@ -219,6 +225,7 @@ namespace NMB_HlabSystem_Backend_.Data
         public const string ProgressCompleted = "Completed";
         public const string ProgressVerified = "Verified";
         public const string ProgressToBeReviewed = "To Be Reviewed";
+        public const string ProgressCancelled = "Cancelled";
 
         public const string ResultCaptured = "Captured";
         public const string ResultVerified = "Verified";

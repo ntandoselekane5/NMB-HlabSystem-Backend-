@@ -22,21 +22,6 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("ConsumableTestType", b =>
-                {
-                    b.Property<int>("ConsumablesId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("TestTypesId")
-                        .HasColumnType("int");
-
-                    b.HasKey("ConsumablesId", "TestTypesId");
-
-                    b.HasIndex("TestTypesId");
-
-                    b.ToTable("ConsumableTestType");
-                });
-
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.AdminProfile", b =>
                 {
                     b.Property<int>("UserId")
@@ -166,6 +151,34 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.HasIndex("OccurredAtUtc");
 
                     b.ToTable("AuditEntries");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.BenchEquipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ImageFileName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BenchEquipments");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.ConditionCategory", b =>
@@ -704,6 +717,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TestRequestId"));
 
+                    b.Property<DateTime?>("AppointmentAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -721,6 +737,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<int>("DoctorUserId")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<int>("PatientUserId")
                         .HasColumnType("int");
@@ -1278,6 +1297,12 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<int>("RefrigeratedStabilityMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpecimenViabilityMinutes")
+                        .HasColumnType("int");
+
                     b.Property<string>("TubeColour")
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
@@ -1359,6 +1384,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("ArchivedWithCategory")
+                        .HasColumnType("bit");
+
                     b.Property<int>("CategoryId")
                         .HasColumnType("int");
 
@@ -1373,7 +1401,13 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("RefrigeratedStabilityMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int>("SampleTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SpecimenViabilityMinutes")
                         .HasColumnType("int");
 
                     b.Property<string>("TestName")
@@ -1398,6 +1432,41 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasFilter("[IsActive] = 1");
 
                     b.ToTable("TestTypes");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestTypeConsumable", b =>
+                {
+                    b.Property<int>("ConsumablesId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TestTypesId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("ConsumablesId", "TestTypesId");
+
+                    b.HasIndex("TestTypesId");
+
+                    b.ToTable("ConsumableTestType", (string)null);
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestTypeEquipment", b =>
+                {
+                    b.Property<int>("BenchEquipmentsId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TestTypesId")
+                        .HasColumnType("int");
+
+                    b.HasKey("BenchEquipmentsId", "TestTypesId");
+
+                    b.HasIndex("TestTypesId");
+
+                    b.ToTable("TestTypeBenchEquipment", (string)null);
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.User", b =>
@@ -1483,21 +1552,6 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
-                });
-
-            modelBuilder.Entity("ConsumableTestType", b =>
-                {
-                    b.HasOne("NMB_HlabSystem_Backend_.Models.Consumable", null)
-                        .WithMany()
-                        .HasForeignKey("ConsumablesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", null)
-                        .WithMany()
-                        .HasForeignKey("TestTypesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.AdminProfile", b =>
@@ -1958,6 +2012,44 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("SampleType");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestTypeConsumable", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.Consumable", "Consumable")
+                        .WithMany()
+                        .HasForeignKey("ConsumablesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
+                        .WithMany()
+                        .HasForeignKey("TestTypesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Consumable");
+
+                    b.Navigation("TestType");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestTypeEquipment", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.BenchEquipment", "BenchEquipment")
+                        .WithMany()
+                        .HasForeignKey("BenchEquipmentsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.TestType", "TestType")
+                        .WithMany()
+                        .HasForeignKey("TestTypesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BenchEquipment");
+
+                    b.Navigation("TestType");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabTechnicianProfile", b =>

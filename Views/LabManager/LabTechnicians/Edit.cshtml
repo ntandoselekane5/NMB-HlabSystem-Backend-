@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model LabTechnicianUser
 @{
     ViewData["Title"] = "Edit Lab Technician";
@@ -53,8 +53,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Edit Lab Technician</h5>
-        <p class="mgr-form-subtitle">Update technician details and reassign testing responsibilities.</p>
 
         <form asp-controller="LabManager" asp-action="EditLabTechnician" method="post">
             @Html.AntiForgeryToken()
@@ -95,16 +93,7 @@
 
             <div class="mb-3">
                 <label class="form-label fw-semibold">Assigned Test Types</label>
-                <!-- Kept the exact structure you requested, just added a subtle bg-light for contrast -->
-                <div class="border rounded p-3 bg-light">
-                    @foreach (var testType in ViewBag.TestTypes as List<TestType>)
-                    {
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="AssignedTestTypeIds" value="@testType.Id" id="testType_@testType.Id" checked="@(Model.AssignedTestTypeIds.Contains(testType.Id))" />
-                            <label class="form-check-label" for="testType_@testType.Id">@testType.TestName</label>
-                        </div>
-                    }
-                </div>
+                <partial name="~/Views/LabManager/LabTechnicians/_TestTypePicker.cshtml" />
             </div>
 
             <div class="mgr-form-actions mt-4">

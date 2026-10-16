@@ -13,7 +13,7 @@
     </div>
     <dl class="kv-grid kv" style="margin-bottom:18px">
         <div><dt>Patient</dt><dd>@patient.FullName</dd></div>
-        <div><dt>Current status</dt><dd><span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Label(Model.Status)</span></dd></div>
+        <div><dt>Current status</dt><dd><span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Outcome(Model.Status, Model.ReleaseMode)</span></dd></div>
         <div><dt>Submitted</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
     </dl>
     <div class="dc-panel__foot">
@@ -73,11 +73,11 @@ else
                                     <span class="td-sm">Awaiting result</span>
                                 }
                             </td>
-                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "—")</td>
+                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "-")</td>
                             <td class="td-sm">
                                 @(item.HasResult
-                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "—" : item.TechnicianNotes)
-                                    : "—")
+                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "-" : item.TechnicianNotes)
+                                    : "-")
                             </td>
                         </tr>
                     }
@@ -86,23 +86,46 @@ else
         </div>
     </div>
 
-    <p class="form-section-title">How should @patient.Name be contacted?</p>
+    @if (abnormal.Any())
+    {
+        <input type="hidden" name="releaseMode" value="appointment" />
+        <div class="info-strip info-strip--warn" style="margin-bottom:18px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+            <span>@abnormal.Count of these results are out of range. Book a time with @patient.Name. The result numbers are not sent.</span>
+        </div>
+    }
+    else
+    {
+        <p class="form-section-title">How should @patient.Name be contacted?</p>
+        <div class="radio-row" style="margin-bottom:18px">
+            <label class="radio-card">
+                <input type="radio" name="releaseMode" value="results" checked />
+                <span class="radio-card__label">
+                    E-mail the results
+                    <span class="radio-card__hint">Full PDF report to @patient.Email</span>
+                </span>
+            </label>
+            <label class="radio-card">
+                <input type="radio" name="releaseMode" value="appointment" />
+                <span class="radio-card__label">
+                    Ask for an appointment
+                    <span class="radio-card__hint">Invite them in to discuss instead</span>
+                </span>
+            </label>
+        </div>
+    }
 
-    <div class="radio-row" style="margin-bottom:18px">
-        <label class="radio-card">
-            <input type="radio" name="releaseMode" value="results" @(abnormal.Any() ? null : "checked") />
-            <span class="radio-card__label">
-                E-mail the results
-                <span class="radio-card__hint">Full PDF report to @patient.Email</span>
-            </span>
+    @{
+        var slot = DateTime.Today.AddDays(1).AddHours(9);
+    }
+    <div class="form-group" data-appt-when="@(abnormal.Any() ? "always" : "choice")" hidden="@(!abnormal.Any())">
+        <label for="appointmentAt">
+            Appointment date and time <span class="req-star">*</span>
         </label>
-        <label class="radio-card">
-            <input type="radio" name="releaseMode" value="appointment" @(abnormal.Any() ? "checked" : null) />
-            <span class="radio-card__label">
-                Ask for an appointment
-                <span class="radio-card__hint">Invite them in to discuss instead</span>
-            </span>
-        </label>
+        <input id="appointmentAt" name="appointmentAt" type="datetime-local"
+               value="@slot.ToString("yyyy-MM-ddTHH:mm")"
+               data-appt-default="@slot.ToString("yyyy-MM-ddTHH:mm")"
+               @(abnormal.Any() ? "required" : null) />
     </div>
 
     <div class="form-group">
@@ -111,10 +134,11 @@ else
             <span class="label-hint">appears in the e-mail</span>
         </label>
         <textarea id="releaseNote" name="note" rows="3" required minlength="5"
-                  placeholder="e.g. Your iron levels are low. Please book a follow-up so we can start treatment.">@(abnormal.Any() ? "" : "All your results are within the normal range. No further action is needed at this stage.")</textarea>
+                  placeholder="@(abnormal.Any() ? "e.g. Please book a follow-up this week so we can discuss these results." : "e.g. All your results are within the normal range.")">@(abnormal.Any() ? "Please book an appointment so we can discuss your results." : "All your results are within the normal range. No further action is needed at this stage.")</textarea>
         <span class="field-help">
-            Notify sends the chosen message to the patient. Asking for an appointment does not e-mail the result numbers.
-            A note is required.
+            @(abnormal.Any()
+                ? "This e-mail asks for an appointment and does not include the result numbers."
+                : "E-mailing the results sends the report. Asking for an appointment does not include the result numbers.")
         </span>
     </div>
 
@@ -122,7 +146,7 @@ else
         <button type="button" class="btn btn-ghost" data-dc-close>Not yet</button>
         <button type="submit" class="btn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-            Notify
+            @(abnormal.Any() ? "Book appointment" : "Notify")
         </button>
     </div>
 </form>

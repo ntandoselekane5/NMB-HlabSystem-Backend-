@@ -1,5 +1,5 @@
 /* ============================================================
-   doctor-ui.js — NMB-HLabSys Doctor Portal
+   doctor-ui.js - NMB-HLabSys Doctor Portal
    ------------------------------------------------------------
    A small declarative layer so that *actions never move you*.
    Views stay plain Razor; behaviour is attached with data-dc-*
@@ -7,6 +7,7 @@
 
      data-dc-modal="/url"        open a server partial in a modal
      data-dc-drawer="/url"       open a server partial in the side drawer
+     data-dc-download="/url"     save that file and show it (data-dc-filename)
      data-dc-load="/url"         replace a region with a server partial
        data-dc-target="#sel"       ...into this element
      data-dc-title="Text"        heading for modal/drawer
@@ -104,7 +105,7 @@
     DC.closeTop = closeTop;
     DC.closeAll = function () { while (stack.length) closeTop(); };
 
-    // Escape always closes the topmost layer — the fastest way out of anywhere.
+    // Escape always closes the topmost layer - the fastest way out of anywhere.
     on(document, "keydown", function (e) {
         if (e.key !== "Escape" || !stack.length) return;
         var top = stack[stack.length - 1].node;
@@ -215,6 +216,69 @@
         close: closeTop
     };
 
+    function saveBlob(blob, filename) {
+        var objectUrl = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = objectUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 4000);
+    }
+
+    // Saves a same-origin PDF. The picker is opened during the click so the
+    // browser still treats it as the user's action after the file arrives.
+    DC.file = function (url, filename) {
+        filename = filename || "download.pdf";
+        var picker = null;
+        if (window.showSaveFilePicker) {
+            try {
+                picker = window.showSaveFilePicker({
+                    suggestedName: filename,
+                    types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }]
+                });
+            } catch (err) {
+                picker = Promise.reject(err);
+            }
+        }
+
+        return fetch(url, { credentials: "same-origin" })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error(res.status === 404
+                        ? "That PDF is not ready yet."
+                        : "Could not download that PDF.");
+                }
+                return res.blob();
+            })
+            .then(function (blob) {
+                var typed = blob.type === "application/pdf"
+                    ? blob
+                    : new Blob([blob], { type: "application/pdf" });
+                if (!picker) {
+                    saveBlob(typed, filename);
+                    DC.toast("Downloaded " + filename, "ok");
+                    return;
+                }
+                return picker.then(function (handle) {
+                    return handle.createWritable().then(function (writable) {
+                        return writable.write(typed).then(function () { return writable.close(); });
+                    });
+                }).then(function () {
+                    DC.toast("Downloaded " + filename, "ok");
+                }).catch(function (err) {
+                    if (err && err.name === "AbortError") return;
+                    saveBlob(typed, filename);
+                    DC.toast("Downloaded " + filename, "ok");
+                });
+            })
+            .catch(function (err) {
+                if (err && err.name === "AbortError") return;
+                DC.toast((err && err.message) || "Could not download that PDF.", "error");
+            });
+    };
+
     function buildShell(kind, opts) {
         var id = "dcOverlay" + (++modalSeq);
         var overlay = el("div", "dc-overlay dc-overlay--" + kind + " is-loading");
@@ -280,22 +344,21 @@
             overlay.innerHTML =
                 '<div class="dc-overlay__scrim"></div>' +
                 '<div class="dc-panel dc-panel--confirm" role="document">' +
-                '<div class="dc-confirm">' +
-                '<div class="dc-confirm__icon' + (opts.danger ? ' is-danger' : '') + '" aria-hidden="true">' +
-                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
-                '<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>' +
+                '<div class="nmb-confirm" data-tone="' + (opts.danger ? 'danger' : 'warning') + '">' +
+                '<div class="nmb-confirm__icon" aria-hidden="true">' +
+                '<i class="bi ' + (opts.danger ? 'bi-exclamation-triangle' : 'bi-question-lg') + '"></i>' +
                 '</div>' +
-                '<h2 class="dc-confirm__title"></h2>' +
-                '<p class="dc-confirm__msg"></p>' +
-                '<div class="dc-confirm__actions">' +
-                '<button type="button" class="btn btn-outline" data-role="cancel"></button>' +
-                '<button type="button" class="btn' + (opts.danger ? ' btn-danger' : '') + '" data-role="ok"></button>' +
+                '<h2 class="nmb-confirm__title"></h2>' +
+                '<p class="nmb-confirm__text"></p>' +
+                '<div class="nmb-confirm__actions">' +
+                '<button type="button" class="nmb-confirm__btn is-ghost" data-role="cancel"></button>' +
+                '<button type="button" class="nmb-confirm__btn ' + (opts.danger ? 'is-danger' : 'is-primary') + '" data-role="ok"></button>' +
                 '</div>' +
                 '</div>' +
                 '</div>';
 
-            $(".dc-confirm__title", overlay).textContent = opts.title || "Are you sure?";
-            $(".dc-confirm__msg", overlay).textContent = opts.message || "";
+            $(".nmb-confirm__title", overlay).textContent = opts.title || "Are you sure?";
+            $(".nmb-confirm__text", overlay).textContent = opts.message || "";
             $('[data-role="cancel"]', overlay).textContent = opts.cancelText || "Go back";
             $('[data-role="ok"]', overlay).textContent = opts.confirmText || "Continue";
 
@@ -339,7 +402,10 @@
         if (data.message) DC.toast(data.message, data.tone || (data.ok ? "ok" : "error"));
 
         if (data.redirect) { window.location.href = data.redirect; return; }
-        if (data.reload) { window.location.reload(); return; }
+        if (data.reload) {
+            setTimeout(function () { window.location.reload(); }, data.message ? 900 : 0);
+            return;
+        }
 
         if (data.close) closeTop();
         if (data.closeAll) DC.closeAll();
@@ -523,7 +589,7 @@
         if (kind === "letters") {
             if (!val) return { ok: false, text: required || "This field is required." };
             if (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(val))
-                return { ok: false, text: "Use letters only — no numbers or symbols." };
+                return { ok: false, text: "Use letters only - no numbers or symbols." };
             return { ok: true };
         }
         if (kind === "sa-id") {
@@ -621,7 +687,7 @@
 
         $$("[data-dc-check-group]", form).forEach(function (group) {
             if (!validateCheckGroup(group) && !first) {
-                first = group.querySelector('input[type="checkbox"]');
+                first = group.querySelector("[data-picker-select]") || group.querySelector('input[type="checkbox"]');
                 ok = false;
             }
         });
@@ -647,9 +713,9 @@
         var slot = $("[data-dc-group-msg]", group) || $(".val-msg", group);
         var name = group.getAttribute("data-dc-check-group") || "selection";
         var messages = {
-            conditions: "Tick at least one condition, or None.",
-            allergies: "Tick at least one allergy, or None.",
-            medications: "Tick at least one medication, or None."
+            conditions: "Add at least one condition, or None.",
+            allergies: "Add at least one allergy, or None.",
+            medications: "Add at least one medication, or None."
         };
         group.classList.remove("has-error");
         if (!checked.length) {
@@ -682,6 +748,77 @@
         });
     }
 
+    /** Hierarchical clinical picker: the dropdown adds a chip; the hidden checkbox is what the form posts. */
+    function bindClinicalPicker(group) {
+        if (!group || !group.hasAttribute("data-clinical-picker") || group.dataset.pickerBound === "1") return;
+        group.dataset.pickerBound = "1";
+        var select = group.querySelector("[data-picker-select]");
+        var canvas = group.querySelector("[data-picker-canvas]");
+        var empty = group.querySelector("[data-picker-empty]");
+        if (!select || !canvas) return;
+
+        function boxes() { return $$('input[type="checkbox"]', group); }
+
+        function chip(name, category, box) {
+            var el = document.createElement("span");
+            el.className = "clinical-chip" + (box.hasAttribute("data-dc-none") ? " is-none" : "");
+            var label = document.createElement("span");
+            label.className = "clinical-chip__name";
+            label.textContent = name;
+            el.appendChild(label);
+            if (category) {
+                var cat = document.createElement("span");
+                cat.className = "clinical-chip__cat";
+                cat.textContent = category;
+                el.appendChild(cat);
+            }
+            var remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "clinical-chip__remove";
+            remove.setAttribute("aria-label", "Remove " + name);
+            remove.textContent = "\u2715";
+            on(remove, "click", function () {
+                box.checked = false;
+                box.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+            el.appendChild(remove);
+            return el;
+        }
+
+        function sync() {
+            canvas.textContent = "";
+            var none = boxes().filter(function (b) { return b.hasAttribute("data-dc-none"); })[0];
+            if (none && none.checked) canvas.appendChild(chip("None", "", none));
+            boxes().forEach(function (box) {
+                if (!box.checked || box.hasAttribute("data-dc-none")) return;
+                var opt = null;
+                Array.prototype.forEach.call(select.options, function (candidate) {
+                    if (candidate.value === box.value) opt = candidate;
+                });
+                canvas.appendChild(chip(box.value, opt ? (opt.getAttribute("data-category") || "") : "", box));
+            });
+            Array.prototype.forEach.call(select.options, function (opt) {
+                if (!opt.value || opt.value === "None") { opt.disabled = false; return; }
+                var box = boxes().filter(function (b) { return b.value === opt.value; })[0];
+                opt.disabled = !!(box && box.checked);
+            });
+            if (empty) empty.hidden = canvas.childElementCount > 0;
+            select.value = "";
+        }
+
+        on(select, "change", function () {
+            var value = select.value;
+            if (!value) return;
+            var box = boxes().filter(function (b) { return b.value === value; })[0];
+            if (!box || box.checked) { select.value = ""; return; }
+            box.checked = true;
+            box.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        boxes().forEach(function (box) { on(box, "change", sync); });
+        sync();
+    }
+
     function decorateLiveVal(form) {
         if (form.dataset.dcLivevalReady === "1") return;
         var action = (form.getAttribute("action") || "").toLowerCase();
@@ -702,9 +839,12 @@
             markField(form.querySelector('[name="dateOfBirth"]'), "date-past", "Date of birth is required.");
             markField(form.querySelector('[name="cellphone"]'), "phone", "A cellphone number is required.");
             markField(form.querySelector('[name="email"]'), "email",
-                "A valid e-mail address is required — it becomes the patient's username.");
+                "A valid e-mail address is required - it becomes the patient's username.");
 
-            $$("[data-dc-check-group]", form).forEach(bindCheckGroup);
+            $$("[data-dc-check-group]", form).forEach(function (group) {
+                bindCheckGroup(group);
+                bindClinicalPicker(group);
+            });
 
             var idField = form.querySelector('[name="saIdNumber"]');
             var dobField = form.querySelector('[name="dateOfBirth"]');
@@ -853,6 +993,10 @@
         $$("form[data-dc-ajax]", root).forEach(decorateLiveVal);
 
         initPagedScope(root);
+        initLabHub(root);
+        bindResultsFilters(root);
+        prefillResultsSearch(root);
+        bindAppointmentWhen(root);
 
         // Auto-run any inline init scripts shipped with a partial.
         $$("[data-dc-autofocus]", root).forEach(function (n) { n.focus({ preventScroll: true }); });
@@ -897,7 +1041,7 @@
 
         rows.forEach(function (row) {
             var hay = (row.getAttribute("data-dc-filter-text") || row.textContent).toLowerCase();
-            var match = !q || hay.indexOf(q) !== -1;
+            var match = (!q || hay.indexOf(q) !== -1) && rowMatchesLabFilters(row);
             row.setAttribute("data-dc-hit", match ? "1" : "0");
             row.hidden = !match;
             if (!match) {
@@ -921,6 +1065,110 @@
             }
             applyPager(scope);
         }
+    }
+
+    function rowMatchesLabFilters(row) {
+        var bar = document.querySelector("[data-lab-filters]");
+        if (!bar || !row.hasAttribute("data-lab-date")) return true;
+        var cat = (bar.querySelector("[data-lab-category]") || {}).value || "";
+        var status = (bar.querySelector("[data-lab-status]") || {}).value || "";
+        var from = (bar.querySelector("[data-lab-from]") || {}).value || "";
+        var to = (bar.querySelector("[data-lab-to]") || {}).value || "";
+        if (cat) {
+            var cats = (row.getAttribute("data-lab-category") || "").split("|");
+            if (cats.indexOf(cat) === -1) return false;
+        }
+        if (status === "pending" && row.getAttribute("data-lab-pending") !== "1") return false;
+        if (status === "reviewed" && row.getAttribute("data-lab-reviewed") !== "1") return false;
+        if (status === "flagged" && row.getAttribute("data-lab-flagged") !== "1") return false;
+        if (status === "critical" && row.getAttribute("data-lab-critical") !== "1") return false;
+        var date = row.getAttribute("data-lab-date") || "";
+        if (from && date < from) return false;
+        if (to && date > to) return false;
+        return true;
+    }
+
+    function bindResultsFilters(root) {
+        var bar = (root.querySelector ? root : document).querySelector("[data-lab-filters]");
+        if (!bar || bar.dataset.labFiltersBound === "1") return;
+        if (root !== document && root.contains && !root.contains(bar)) return;
+        bar.dataset.labFiltersBound = "1";
+        var search = document.getElementById("resultsSearch");
+        function rerun() {
+            if (!search) return;
+            var scope = $(search.getAttribute("data-dc-filter"));
+            if (scope) scope.dataset.dcPage = "1";
+            runFilter(search);
+        }
+        $$("select, input", bar).forEach(function (el) {
+            on(el, "change", rerun);
+            on(el, "input", rerun);
+        });
+    }
+
+    function initLabHub(root) {
+        $$("[data-lab-hub]", root).forEach(function (hub) {
+            if (hub.dataset.labHubBound === "1") return;
+            hub.dataset.labHubBound = "1";
+            var rows = $$("[data-hub-row]", hub);
+            var empty = hub.querySelector("[data-hub-empty]");
+            var count = hub.querySelector("[data-hub-count]");
+            function valueOf(sel) { return (hub.querySelector(sel) || {}).value || ""; }
+            function apply() {
+                var q = valueOf("[data-hub-q]").trim().toLowerCase();
+                var cat = valueOf("[data-hub-category]");
+                var status = valueOf("[data-hub-status]");
+                var from = valueOf("[data-hub-from]");
+                var to = valueOf("[data-hub-to]");
+                var shown = 0;
+                rows.forEach(function (row) {
+                    var text = (row.getAttribute("data-hub-text") || "").toLowerCase();
+                    var rowStatus = row.getAttribute("data-hub-status") || "";
+                    var flagged = rowStatus === "out-of-range" || rowStatus === "critical";
+                    var ok = (!q || text.indexOf(q) !== -1) &&
+                        (!cat || row.getAttribute("data-hub-category") === cat) &&
+                        (!status || rowStatus === status || (status === "flagged" && flagged)) &&
+                        (!from || (row.getAttribute("data-hub-date") || "") >= from) &&
+                        (!to || (row.getAttribute("data-hub-date") || "") <= to);
+                    row.hidden = !ok;
+                    if (ok) shown++;
+                });
+                if (count) count.textContent = String(shown);
+                if (empty) empty.hidden = shown !== 0;
+                $$("[data-hub-pane]", hub).forEach(function (pane) {
+                    var paneRows = $$("[data-hub-row]", pane);
+                    var visible = paneRows.some(function (row) { return !row.hidden; });
+                    var paneEmpty = pane.querySelector("[data-hub-pane-empty]");
+                    if (paneEmpty) paneEmpty.hidden = paneRows.length === 0 || visible;
+                });
+            }
+            $$("input, select", hub).forEach(function (el) {
+                if (el.closest("[data-hub-row]")) return;
+                on(el, "input", apply);
+                on(el, "change", apply);
+            });
+            var reset = hub.querySelector("[data-hub-reset]");
+            if (reset) on(reset, "click", function () {
+                $$("input, select", hub).forEach(function (el) {
+                    if (el.closest("[data-hub-row]")) return;
+                    if (el.tagName === "SELECT") el.selectedIndex = 0;
+                    else el.value = "";
+                });
+                apply();
+            });
+            apply();
+        });
+    }
+
+    function prefillResultsSearch(root) {
+        if (root !== document) return;
+        var input = document.getElementById("resultsSearch");
+        if (!input || input.dataset.prefilled === "1") return;
+        var q = new URLSearchParams(window.location.search).get("q");
+        if (!q) return;
+        input.dataset.prefilled = "1";
+        input.value = q;
+        runFilter(input);
     }
 
     function syncExpandPanel(row) {
@@ -1058,10 +1306,52 @@
     }
     DC.debounce = debounce;
 
+    function bindAppointmentWhen(root) {
+        $$("[data-appt-when]", root).forEach(function (box) {
+            var form = box.closest("form");
+            if (!form || form.dataset.apptReady === "1") return;
+            form.dataset.apptReady = "1";
+            var sync = function () {
+                var slot = form.querySelector("[data-appt-when]");
+                if (!slot) return;
+                var input = slot.querySelector("[name='appointmentAt']");
+                var always = slot.getAttribute("data-appt-when") === "always";
+                var picked = form.querySelector("input[name='releaseMode']:checked");
+                var on = always || (picked && picked.value === "appointment");
+                slot.hidden = !on;
+                if (!input) return;
+                input.required = on;
+                if (!on) input.value = input.getAttribute("data-appt-default") || "";
+            };
+            on(form, "change", function (ev) {
+                if (ev.target && ev.target.name === "releaseMode") sync();
+            });
+            sync();
+        });
+    }
+
     /* ── global delegated events ────────────────────────── */
     on(document, "click", function (e) {
         var closer = e.target.closest("[data-dc-close]");
         if (closer) { e.preventDefault(); closeTop(); return; }
+
+        var calDay = e.target.closest("[data-cal-day]");
+        if (calDay) {
+            var cal = calDay.closest("[data-dash-cal]");
+            if (!cal) return;
+            var n = calDay.getAttribute("data-cal-day");
+            $$("[data-cal-day]", cal).forEach(function (b) {
+                var onDay = b === calDay;
+                b.classList.toggle("is-picked", onDay);
+                b.setAttribute("aria-pressed", onDay ? "true" : "false");
+            });
+            $$("[data-cal-item]", cal).forEach(function (item) {
+                item.hidden = item.getAttribute("data-cal-item") !== n;
+            });
+            var caption = cal.querySelector("[data-cal-caption]");
+            if (caption) caption.textContent = calDay.getAttribute("data-cal-label") || "";
+            return;
+        }
 
         // Results table: expand / collapse a request row.
         var expandRow = e.target.closest("[data-dc-expand-toggle]");
@@ -1072,7 +1362,7 @@
             var open = expandRow.getAttribute("aria-expanded") === "true";
             var table = expandRow.closest("[data-dc-expand-table]");
 
-            // Accordion behaviour — only one request open at a time.
+            // Accordion behaviour - only one request open at a time.
             if (table) {
                 $$("[data-dc-expand-toggle]", table).forEach(function (row) {
                     if (row === expandRow) return;
@@ -1127,6 +1417,13 @@
             var target = loader.getAttribute("data-dc-target") ||
                 (group && group.getAttribute("data-dc-target"));
             if (target) DC.load(loader.getAttribute("data-dc-load"), target);
+            return;
+        }
+
+        var fileBtn = e.target.closest("[data-dc-download]");
+        if (fileBtn) {
+            e.preventDefault();
+            DC.file(fileBtn.getAttribute("data-dc-download"), fileBtn.getAttribute("data-dc-filename"));
             return;
         }
 
@@ -1235,7 +1532,7 @@
         return isNaN(n) ? null : n;
     }
 
-    // Expandable results rows — Enter / Space toggles like a click.
+    // Expandable results rows - Enter / Space toggles like a click.
     on(document, "keydown", function (e) {
         var row = e.target.closest("[data-dc-expand-toggle]");
         if (!row || (e.key !== "Enter" && e.key !== " ")) return;

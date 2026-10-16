@@ -229,6 +229,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 SampleReceived = request.SampleReceivedAt.HasValue,
                 MyCurrentWorkload = myWork.Count,
                 MyCurrentWorkloadMinutes = myWork.Sum(r => r.TurnaroundMinutes),
+                ViabilityMinutes = request.TestType?.SpecimenViabilityMinutes ?? 0,
+                RefrigeratedMinutes = request.TestType?.RefrigeratedStabilityMinutes ?? 0,
+                Equipment = MapEquipment(request.TestTypeId),
                 OtherTestsOnRequest = _lab.LinesForRequest(request.RequestNumber)
                     .Where(l => l.TestRequestId != request.TestRequestId)
                     .Select(l => l.TestType?.TestName ?? "Test")
@@ -380,6 +383,51 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return RedirectToAction(nameof(ReceiveSamples));
         }
 
+        /// <summary>Cancels one test, or the tests on one tube. The last open test closes the request.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CancelTests(string requestNumber, int[]? testRequestIds, string cancellationReason)
+        {
+            if (_lab.LinesForRequest(requestNumber).Count == 0) return NotFound();
+
+            var ids = testRequestIds ?? Array.Empty<int>();
+            var outcome = _lab.CancelTests(ids, cancellationReason, UserId);
+            ApplyMutationResult(outcome);
+            if (!outcome.Success)
+                return RedirectToAction(nameof(ReceiveSampleDetails), new { requestNumber });
+
+            var doctor = await Db.LabTestRequests
+                .Where(r => r.RequestNumber == requestNumber)
+                .Select(r => new { r.DoctorUser.Email, r.DoctorUser.Surname })
+                .FirstOrDefaultAsync();
+            if (doctor != null && !string.IsNullOrWhiteSpace(doctor.Email))
+            {
+                try
+                {
+                    var closed = outcome.ConfirmationId == "request";
+                    var body = closed
+                        ? $"<p>Dear Dr {System.Net.WebUtility.HtmlEncode(doctor.Surname)},</p>" +
+                          $"<p>Test request <strong>{System.Net.WebUtility.HtmlEncode(requestNumber)}</strong> was cancelled by the laboratory ({System.Net.WebUtility.HtmlEncode(UserName)}) because the last open test was cancelled.</p>" +
+                          $"<p>Reason: {System.Net.WebUtility.HtmlEncode(cancellationReason)}</p>"
+                        : $"<p>Dear Dr {System.Net.WebUtility.HtmlEncode(doctor.Surname)},</p>" +
+                          $"<p>{System.Net.WebUtility.HtmlEncode(outcome.Message)}</p>" +
+                          $"<p>Reason: {System.Net.WebUtility.HtmlEncode(cancellationReason)}</p>";
+                    var subject = closed
+                        ? $"Request {requestNumber} cancelled by the laboratory"
+                        : $"A test on {requestNumber} was cancelled by the laboratory";
+                    await _email.SendAsync(doctor.Email, subject, body);
+                }
+                catch
+                {
+                    TempData["Warning"] = "The cancellation was saved, but the doctor notification email could not be sent.";
+                }
+            }
+
+            return outcome.ConfirmationId == "request"
+                ? RedirectToAction(nameof(ReceiveSamples))
+                : RedirectToAction(nameof(ReceiveSampleDetails), new { requestNumber });
+        }
+
         /// <summary>Corrects a barcode without changing the workflow status.</summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -468,6 +516,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Category = tt?.TestCategory?.CategoryName ?? "",
                 TurnaroundMinutes = request.TurnaroundMinutes,
                 DueDate = request.DueDate,
+                Equipment = MapEquipment(request.TestTypeId),
             };
 
             var consumableReqs = _lab.ConsumablesForTestType(request.TestTypeId);
@@ -492,7 +541,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult CaptureResult(ResultCaptureViewModel model)
         {
-            if (!ModelState.IsValid) return View("CaptureResultForm", model);
+            if (!ModelState.IsValid)
+            {
+                var line = _lab.GetWorkLine(model.TestRequestId);
+                if (line != null) model.Equipment = MapEquipment(line.TestTypeId);
+                return View("CaptureResultForm", model);
+            }
 
             var outcome = _lab.CaptureResult(new CaptureResultDto
             {
@@ -932,6 +986,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             DueDate = r.DueDate,
             IsOverdue = r.IsOverdue,
             TurnaroundMinutes = r.TurnaroundMinutes,
+            ViabilityMinutes = r.TestType?.SpecimenViabilityMinutes ?? 0,
+            RefrigeratedMinutes = r.TestType?.RefrigeratedStabilityMinutes ?? 0,
             SampleType = r.EffectiveSampleType,
             SampleBarcode = r.SampleBarcode,
             StorageLocation = r.EffectiveStorageLocation,
@@ -941,6 +997,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
             IsAssignedToMe = r.AssignedTechnicianUserId == UserId,
             Consumables = BuildConsumables(r.TestTypeId),
         };
+
+        private List<EquipmentImageViewModel> MapEquipment(int testTypeId) =>
+            _lab.EquipmentForTestType(testTypeId).ConvertAll(e => new EquipmentImageViewModel
+            {
+                FileName = e.ImageFileName,
+                Name = e.Name,
+                Purpose = e.Purpose
+            });
 
         private List<ConsumableRequirementViewModel> BuildConsumables(int testTypeId) =>
             _lab.ConsumablesForTestType(testTypeId).ConvertAll(r => new ConsumableRequirementViewModel
@@ -1394,6 +1458,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Urgency = request.Urgency,
                 DueDate = request.DueDate,
                 TurnaroundMinutes = request.TurnaroundMinutes,
+                Equipment = MapEquipment(request.TestTypeId),
             };
 
             ViewData["ActivePage"] = "ReviewTests";

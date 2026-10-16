@@ -485,15 +485,7 @@
     </style>
 }
 
-<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px;flex-wrap:wrap;">
-    <div>
-        <h2 style="margin:0;">Consent Management</h2>
-        <p style="color:var(--text-light);font-size:13px;margin-top:4px;">
-            Choose exactly which results each doctor can see — for example, share your diabetes
-            results with one doctor while keeping other results private.
-        </p>
-    </div>
-
+<div class="app-page-actions">
     <button type="button" class="grant-btn" onclick="openDrawer()">
         <i class="bi bi-shield-plus"></i> Grant Access
     </button>
@@ -595,18 +587,22 @@ DRAWER: pick a doctor, then tick which results they can see
 REVOKE-ALL CONFIRM MODAL
 ========================= -->
 <div id="revokeModal" class="custom-modal">
-    <div class="custom-modal-content">
+    <div class="nmb-confirm" data-tone="danger">
 
-        <div class="modal-icon">
-            <i class="bi bi-exclamation-triangle-fill"></i>
+        <div class="nmb-confirm__icon" aria-hidden="true">
+            <i class="bi bi-exclamation-triangle"></i>
         </div>
 
-        <h3>Revoke All Access?</h3>
-        <p id="revokeModalText">This doctor will immediately lose access to all shared results.</p>
+        <h2 class="nmb-confirm__title">Revoke all access?</h2>
+        <p class="nmb-confirm__text" id="revokeModalText">This doctor will immediately lose access to all shared results.</p>
+        <div class="nmb-confirm__note">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span>Shared results are withdrawn at once. You can grant access again later.</span>
+        </div>
 
-        <div class="modal-actions">
-            <button class="btn-cancel" onclick="closeRevokeModal()">Cancel</button>
-            <button class="btn-revoke" onclick="revokeConfirmed()">Revoke All</button>
+        <div class="nmb-confirm__actions">
+            <button type="button" class="nmb-confirm__btn is-ghost" onclick="closeRevokeModal()">Cancel</button>
+            <button type="button" class="nmb-confirm__btn is-danger" onclick="revokeConfirmed()">Revoke all</button>
         </div>
 
     </div>
@@ -704,7 +700,7 @@ REVOKE-ALL CONFIRM MODAL
     // ---------------- Drawer: doctor select + categorized checklist ----------------
     // Docked to the right at full height so it's always fully visible.
     // Switching the doctor dropdown re-renders the checklist for that
-    // doctor's current grants — so a patient can jump between doctors and
+    // doctor's current grants - so a patient can jump between doctors and
     // adjust each one's access without closing the drawer.
 
     function populateDoctorSelect() {

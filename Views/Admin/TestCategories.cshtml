@@ -9,13 +9,6 @@
     <partial name="_OverviewStyles" />
 }
 
-<div class="page-header">
-    <div>
-        <h2>Test Catalogue</h2>
-        <p>Test categories and test types offered by the laboratory. The catalogue is maintained by the Lab Manager; this page is read-only.</p>
-    </div>
-</div>
-
 <div class="ov-stats">
     <div class="ov-stat"><div class="value">@Model.Count(c => c.IsActive)</div><div class="label">Active categories</div></div>
     <div class="ov-stat"><div class="value">@Model.SelectMany(c => c.Tests).Count(t => t.IsActive)</div><div class="label">Active test types</div></div>

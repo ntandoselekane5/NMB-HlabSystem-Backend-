@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.ViewModels.TestTypeDetailsViewModel
+@model NMB_HlabSystem_Backend_.ViewModels.TestTypeDetailsViewModel
 @{
     ViewData["Title"] = "Test Type Details";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -88,7 +88,6 @@
 
 <div class="mgr-detail-card">
     <h5 class="mgr-detail-title">@Model.TestName</h5>
-    <p class="mgr-detail-subtitle">Review test configuration, ranges, consumables, and assigned technicians.</p>
 
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Category</span><strong>@Model.CategoryName</strong></li>
@@ -111,6 +110,23 @@
             else
             {
                 <span class="text-muted">No consumables assigned.</span>
+            }
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <div class="mgr-section-title">Equipment</div>
+        <div class="mgr-chip-list">
+            @if (Model.EquipmentNames.Any())
+            {
+                foreach (var name in Model.EquipmentNames)
+                {
+                    <span class="mgr-chip">@name</span>
+                }
+            }
+            else
+            {
+                <span class="text-muted">No equipment assigned.</span>
             }
         </div>
     </div>

@@ -10,12 +10,6 @@
 }
 
 <div class="tech-page-header">
-    <div>
-        <h2 class="tech-page-title">My Workload</h2>
-        <p class="tech-page-subtitle">
-            Tests you have taken on and are responsible for completing. Grouped by the request they belong to.
-        </p>
-    </div>
     <a href="~/LabTechnician/WaitingSelection" class="btn tech-btn-primary">
         <i class="bi bi-plus-circle me-1"></i>Take on more work
     </a>
@@ -75,7 +69,7 @@ else
                             </div>
                             <div style="min-width:190px">
                                 <span class="tech-meta-label">Patient</span>
-                                <span class="tech-meta-value">@first.PatientName · @first.PatientAge yrs · @first.PatientGender</span>
+                                <span class="tech-meta-value">@first.PatientName ï¿½ @first.PatientAge yrs ï¿½ @first.PatientGender</span>
                             </div>
                             <div style="min-width:110px">
                                 <span class="tech-meta-label">Tests</span>
@@ -99,7 +93,7 @@ else
                             <div style="min-width:190px">
                                 <span class="tech-meta-label">Due</span>
                                 <span class="tech-meta-value @(isOverdue ? "text-danger fw-bold" : "")">
-                                    @(earliestDue?.ToString("ddd dd MMM HH:mm") ?? "—")
+                                    @(earliestDue?.ToString("ddd dd MMM HH:mm") ?? "ï¿½")
                                     @if (isOverdue)
                                     {
                                         <span class="badge bg-danger ms-1">Overdue</span>
@@ -175,7 +169,7 @@ else
                                                 }
                                             </td>
                                             <td class="@(t.IsOverdue ? "text-danger fw-bold" : "")">
-                                                @(t.DueDate?.ToString("ddd dd MMM HH:mm") ?? "—")
+                                                @(t.DueDate?.ToString("ddd dd MMM HH:mm") ?? "ï¿½")
                                                 @if (t.IsOverdue)
                                                 {
                                                     <div><span class="badge bg-danger">Overdue</span></div>
@@ -232,7 +226,7 @@ else
                 }
 
                 progress.textContent = ready
-                    ? 'All items confirmed — you can start the test.'
+                    ? 'All items confirmed ï¿½ you can start the test.'
                     : `${done} of ${boxes.length} items confirmed`;
             }
 

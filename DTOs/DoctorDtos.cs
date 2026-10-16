@@ -25,6 +25,7 @@ public class ReleaseResultsDto
     public int RequestId { get; set; }
     public string? ReleaseMode { get; set; }
     public string? Note { get; set; }
+    public DateTime? AppointmentAt { get; set; }
 }
 
 /// <summary>Dashboard headline counts for the doctor overview.</summary>

@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @{
     ViewData["Title"] = "Add Test Type";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -6,11 +6,12 @@
     var sampleTypes = ViewBag.SampleTypes as List<SampleType> ?? new List<SampleType>();
     var consumables = ViewBag.Consumables as List<Consumable> ?? new List<Consumable>();
     var technicians = ViewBag.Technicians as List<LabTechnicianUser> ?? new List<LabTechnicianUser>();
+    var equipment = ViewBag.Equipment as List<BenchEquipment> ?? new List<BenchEquipment>();
 }
 
 <style>
     .mgr-form-wrap {
-        max-width: 760px;
+        max-width: 900px;
         margin: 0 auto;
     }
 
@@ -56,8 +57,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add Test Type</h5>
-        <p class="mgr-form-subtitle">Define test requirements, ranges, consumables, and assigned technicians.</p>
 
         <form asp-action="CreateTestType" method="post">
             @Html.AntiForgeryToken()
@@ -65,7 +64,7 @@
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Test Name</label>
-                    <input name="TestName" class="form-control" placeholder="e.g. Full Blood Count" required />
+                    <input name="TestName" class="form-control" data-kind="words" placeholder="e.g. Full Blood Count" required />
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Test Category</label>
@@ -102,30 +101,76 @@
                 <div class="col-md-4 mb-3">
                     <label class="form-label fw-semibold">Normal Range (Min)</label>
                     <!-- FIX: Name changed to NormalRangeMin -->
-                    <input name="NormalRangeMin" class="form-control" placeholder="e.g. 4.0" required />
+                    <input name="NormalRangeMin" class="form-control" data-kind="decimal" inputmode="decimal" placeholder="e.g. 4.0" required />
                 </div>
                 <div class="col-md-4 mb-3">
                     <label class="form-label fw-semibold">Normal Range (Max)</label>
                     <!-- FIX: Name changed to NormalRangeMax -->
-                    <input name="NormalRangeMax" class="form-control" placeholder="e.g. 11.0" required />
+                    <input name="NormalRangeMax" class="form-control" data-kind="decimal" inputmode="decimal" placeholder="e.g. 11.0" required />
                 </div>
                 <div class="col-md-4 mb-3">
                     <label class="form-label fw-semibold">Turnaround (minutes)</label>
                     <!-- FIX: Name changed to TurnaroundTimeMinutes -->
-                    <input name="TurnaroundTimeMinutes" class="form-control" type="number" min="0" placeholder="e.g. 90" required />
+                    <input name="TurnaroundTimeMinutes" class="form-control" data-kind="int" inputmode="numeric" placeholder="e.g. 90" required />
                 </div>
             </div>
 
             <div class="mb-3">
                 <label class="form-label fw-semibold text-dark">Consumables Used</label>
+                <div class="border rounded overflow-hidden">
+                    <table class="table table-hover mb-0">
+                        <thead class="bg-light">
+                            <tr>
+                                <th style="width:48px;"></th>
+                                <th>Consumable</th>
+                                <th style="width:160px;">Quantity used</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var consumable in consumables.OrderBy(c => c.ConsumableName))
+                            {
+                                <tr>
+                                    <td class="text-center align-middle">
+                                        <input class="form-check-input" type="checkbox"
+                                               name="ConsumableIds" value="@consumable.Id"
+                                               id="consumable_@consumable.Id"
+                                               onchange="toggleUseQuantity(@consumable.Id)" />
+                                    </td>
+                                    <td class="align-middle">
+                                        <label class="mb-0 w-100" for="consumable_@consumable.Id">@consumable.ConsumableName</label>
+                                    </td>
+                                    <td>
+                                        <input class="form-control form-control-sm" data-kind="int" inputmode="numeric"
+                                               name="UseQuantity_@consumable.Id" id="useqty_@consumable.Id"
+                                               placeholder="Qty" disabled />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Shorter specimen viability (minutes)</label>
+                    <input name="SpecimenViabilityMinutes" class="form-control" data-kind="int" inputmode="numeric" placeholder="Blank uses the sample type" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Shorter refrigerated stability (minutes)</label>
+                    <input name="RefrigeratedStabilityMinutes" class="form-control" data-kind="int" inputmode="numeric" placeholder="Blank uses the sample type" />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Equipment</label>
+                <div class="form-text mb-2">Only the lab manager sets the equipment a technician lays out for this test.</div>
                 <div class="d-flex flex-wrap gap-2">
-                    @foreach (var consumable in consumables)
+                    @foreach (var item in equipment)
                     {
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox"
-                                   name="ConsumableIds" value="@consumable.Id"
-                                   id="consumable_@consumable.Id" />
-                            <label class="form-check-label" for="consumable_@consumable.Id">@consumable.ConsumableName</label>
+                            <input class="form-check-input" type="checkbox" name="EquipmentIds" value="@item.Id" id="equipment_@item.Id" />
+                            <label class="form-check-label" for="equipment_@item.Id">@item.Name</label>
                         </div>
                     }
                 </div>
@@ -153,3 +198,18 @@
         </form>
     </div>
 </div>
+<script>
+    function toggleUseQuantity(id) {
+        var box = document.getElementById('consumable_' + id);
+        var qty = document.getElementById('useqty_' + id);
+        if (!box || !qty) return;
+        qty.disabled = !box.checked;
+        qty.required = box.checked;
+        if (box.checked) {
+            if (!qty.value) qty.value = '1';
+            qty.focus();
+        } else {
+            qty.value = '';
+        }
+    }
+</script>

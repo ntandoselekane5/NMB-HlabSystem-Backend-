@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @{
     ViewData["Title"] = "Add Consumable";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -52,8 +52,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add Consumable</h5>
-        <p class="mgr-form-subtitle">Create a consumable stock item and assign a supplier.</p>
 
         <form asp-action="CreateConsumable" method="post">
             @Html.AntiForgeryToken()

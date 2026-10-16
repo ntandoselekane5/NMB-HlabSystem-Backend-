@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.Models.SampleType
+@model NMB_HlabSystem_Backend_.Models.SampleType
 @{
     ViewData["Title"] = "Edit Sample Type";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -51,8 +51,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Edit Sample Type</h5>
-        <p class="mgr-form-subtitle">Update the sample name and description.</p>
 
         <form asp-action="EditSampleType" method="post">
             @Html.AntiForgeryToken()
@@ -74,7 +72,7 @@
                 <label class="form-label fw-semibold">Tube colour</label>
                 <select name="TubeColour" class="form-select">
                     @{
-                        var colours = new[] { ("", "— Not set —"), ("Purple", "Purple (EDTA)"), ("Blue", "Light Blue (Citrate)"), ("Gold", "Gold / Yellow (SST)"), ("Red", "Red (Serum)"), ("Green", "Green (Heparin)"), ("Grey", "Grey (Fluoride)") };
+                        var colours = new[] { ("", "- Not set -"), ("Purple", "Purple (EDTA)"), ("Blue", "Light Blue (Citrate)"), ("Gold", "Gold / Yellow (SST)"), ("Red", "Red (Serum)"), ("Green", "Green (Heparin)"), ("Grey", "Grey (Fluoride)") };
                     }
                     @foreach (var (value, label) in colours)
                     {
@@ -89,6 +87,17 @@
                         }
                     }
                 </select>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Specimen viability (minutes)</label>
+                    <input name="SpecimenViabilityMinutes" class="form-control" data-kind="int" inputmode="numeric" required value="@Model.SpecimenViabilityMinutes" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-semibold">Refrigerated stability (minutes)</label>
+                    <input name="RefrigeratedStabilityMinutes" class="form-control" data-kind="int" inputmode="numeric" required value="@Model.RefrigeratedStabilityMinutes" />
+                </div>
             </div>
 
             <div class="mgr-form-actions">

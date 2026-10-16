@@ -30,7 +30,17 @@ namespace NMB_HlabSystem_Backend_.Models
         public decimal NormalRangeMin { get; set; }
         public decimal NormalRangeMax { get; set; }
         public int TurnaroundTimeMinutes { get; set; }
+
+        /// <summary>Shorter window than the sample type, when this assay expires sooner. Blank uses the sample type.</summary>
+        public int? SpecimenViabilityMinutes { get; set; }
+
+        /// <summary>Shorter refrigerated window than the sample type, when this assay expires sooner.</summary>
+        public int? RefrigeratedStabilityMinutes { get; set; }
+
         public bool IsActive { get; set; } = true;
+
+        /// <summary>Set when the parent category was archived, so restore can bring these tests back.</summary>
+        public bool ArchivedWithCategory { get; set; }
 
         // Filled for edit forms / details views (not stored)
         [NotMapped]
@@ -38,10 +48,15 @@ namespace NMB_HlabSystem_Backend_.Models
         [NotMapped]
         public List<int> ConsumableIds { get; set; } = new();
         [NotMapped]
+        public Dictionary<int, int> ConsumableQuantities { get; set; } = new();
+        [NotMapped]
         public List<int> TechnicianIds { get; set; } = new();
+        [NotMapped]
+        public List<int> BenchEquipmentIds { get; set; } = new();
 
         public ICollection<Consumable> Consumables { get; set; } = new List<Consumable>();
         public ICollection<LabTechnicianProfile> Technicians { get; set; } = new List<LabTechnicianProfile>();
+        public ICollection<BenchEquipment> BenchEquipment { get; set; } = new List<BenchEquipment>();
     }
 
     public class SampleType
@@ -54,7 +69,46 @@ namespace NMB_HlabSystem_Backend_.Models
         [MaxLength(40)]
         public string? TubeColour { get; set; }
 
+        /// <summary>How long the specimen stays suitable after it is booked in.</summary>
+        public int SpecimenViabilityMinutes { get; set; }
+
+        /// <summary>How long the specimen stays suitable while refrigerated.</summary>
+        public int RefrigeratedStabilityMinutes { get; set; }
+
         public ICollection<TestType> TestTypes { get; set; } = new List<TestType>();
+    }
+
+    /// <summary>Bench equipment the lab manager assigns to a test. Technicians only see the list.</summary>
+    public class BenchEquipment
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Purpose { get; set; } = string.Empty;
+        public string ImageFileName { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+
+        public ICollection<TestType> TestTypes { get; set; } = new List<TestType>();
+    }
+
+    public class TestTypeEquipment
+    {
+        public int TestTypesId { get; set; }
+        public TestType TestType { get; set; } = null!;
+
+        public int BenchEquipmentsId { get; set; }
+        public BenchEquipment BenchEquipment { get; set; } = null!;
+    }
+
+    /// <summary>How many of a consumable one test type uses. Stored in the existing ConsumableTestType link.</summary>
+    public class TestTypeConsumable
+    {
+        public int TestTypesId { get; set; }
+        public TestType TestType { get; set; } = null!;
+
+        public int ConsumablesId { get; set; }
+        public Consumable Consumable { get; set; } = null!;
+
+        public int Quantity { get; set; } = 1;
     }
 
     public class Consumable

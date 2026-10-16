@@ -41,11 +41,6 @@
     .audit-pager span.disabled { opacity:.45; }
 </style>
 }
-<div class="audit-header">
-    <h2>Audit Log</h2>
-    <p>Recorded system activity: sign-ins and sign-outs, and every create, update, archive and deactivation of users and medical master data. Times are shown in local time (@TimeZoneInfo.Local.StandardName).</p>
-</div>
-
 <form method="get" asp-action="AuditLog" class="audit-toolbar" id="auditFilters">
     <input type="search" name="search" value="@Model.Search" placeholder="Search user or description…" aria-label="Search audit entries" maxlength="100" />
     <select name="activity" aria-label="Filter by action">
@@ -89,7 +84,7 @@
                             <td>@RoleLabel(e.Role)</td>
                             <td><span class="audit-badge" data-action="@e.Action">@e.Action</span></td>
                             <td>@e.Description</td>
-                            <td>@(string.IsNullOrEmpty(e.IpAddress) ? "—" : e.IpAddress)</td>
+                            <td>@(string.IsNullOrEmpty(e.IpAddress) ? "-" : e.IpAddress)</td>
                         </tr>
                     }
                 </tbody>

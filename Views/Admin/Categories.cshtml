@@ -256,7 +256,7 @@
             }
 
         /* =========================
-                           MODAL — shared shell
+                           MODAL - shared shell
                         ========================= */
         .cat-modal-overlay {
             display: none;
@@ -449,14 +449,6 @@ HEADER
 ========================= -->
 <div class="page-header">
 
-    <div>
-        <h2>Manage Categories</h2>
-        <p>
-            Categories used to group medical conditions, allergies, and medications
-            throughout the system.
-        </p>
-    </div>
-
     <a id="addCategoryLink" href="@Url.Action("CreateCategory", "Admin")" class="btn-primary-sm" style="text-decoration:none;display:inline-flex;align-items:center;gap:7px;">
         <i class="bi bi-plus-circle"></i> Add Category
     </a>
@@ -549,27 +541,27 @@ ARCHIVE / RESTORE MODAL
 ========================= -->
 <div class="cat-modal-overlay" id="archiveCategoryModal">
 
-    <div class="cat-modal-box-sm">
+    <div class="nmb-confirm" id="archiveCatCard" data-tone="warning">
         <form id="archiveCategoryForm" method="post" action="@Url.Action("ArchiveCategory", "Admin")">
             @Html.AntiForgeryToken()
             <input type="hidden" id="archiveCatId" name="id" />
             <input type="hidden" id="archiveCatType" name="type" />
 
-            <div class="cat-icon" id="archiveCatIcon">
+            <div class="nmb-confirm__icon" id="archiveCatIcon" aria-hidden="true">
                 <i class="bi bi-archive"></i>
             </div>
 
-            <h4 id="archiveCatTitle">Archive Category</h4>
+            <h2 class="nmb-confirm__title" id="archiveCatTitle">Archive category</h2>
 
-            <p id="archiveCatText">
+            <p class="nmb-confirm__text" id="archiveCatText">
                 Archived categories are hidden from selection lists but existing
                 records that use them are unaffected. You can restore this
                 category at any time.
             </p>
 
-            <div class="cat-modal-actions-center">
-                <button class="cat-modal-btn cat-modal-cancel" type="button" onclick="closeArchiveCategoryModal()">Cancel</button>
-                <button class="cat-modal-btn" type="button" id="archiveCatConfirmBtn" onclick="confirmArchiveCategory()">Archive</button>
+            <div class="nmb-confirm__actions">
+                <button class="nmb-confirm__btn is-ghost" type="button" onclick="closeArchiveCategoryModal()">Cancel</button>
+                <button class="nmb-confirm__btn is-warning" type="button" id="archiveCatConfirmBtn" onclick="confirmArchiveCategory()">Archive</button>
             </div>
         </form>
     </div>
@@ -706,20 +698,23 @@ SCRIPT
             var text = document.getElementById('archiveCatText');
             var confirmBtn = document.getElementById('archiveCatConfirmBtn');
 
+            var card = document.getElementById('archiveCatCard');
             if (archiveCategoryTargetAction === 'Archive') {
-                icon.className = 'cat-icon cat-icon-archive';
+                card.dataset.tone = 'warning';
+                icon.className = 'nmb-confirm__icon';
                 icon.innerHTML = '<i class="bi bi-archive"></i>';
                 title.textContent = 'Archive "' + name + '"?';
                 text.textContent = 'Archived categories are hidden from selection lists but existing records that use them are unaffected. You can restore this category at any time.';
                 confirmBtn.textContent = 'Archive';
-                confirmBtn.className = 'cat-modal-btn cat-modal-archive';
+                confirmBtn.className = 'nmb-confirm__btn is-warning';
             } else {
-                icon.className = 'cat-icon cat-icon-restore';
+                card.dataset.tone = 'success';
+                icon.className = 'nmb-confirm__icon';
                 icon.innerHTML = '<i class="bi bi-arrow-counterclockwise"></i>';
                 title.textContent = 'Restore "' + name + '"?';
                 text.textContent = 'This category will become available again in selection lists across the system.';
                 confirmBtn.textContent = 'Restore';
-                confirmBtn.className = 'cat-modal-btn cat-modal-restore';
+                confirmBtn.className = 'nmb-confirm__btn is-success';
             }
 
             document.getElementById('archiveCategoryModal').classList.add('open');

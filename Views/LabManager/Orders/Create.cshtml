@@ -54,10 +54,8 @@
 }
 
 
-<div class="mgr-form-wrap" style="max-width: 800px;">
+<div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Create New Order</h5>
-        <p class="mgr-form-subtitle">Generate a purchase order for laboratory consumables.</p>
 
 
         <form asp-action="CreateOrder" method="post">
@@ -99,7 +97,8 @@
                             @foreach (var consumable in ViewBag.Consumables as List<Consumable>)
                             {
                                 // We attach the SupplierId to the row so JavaScript can filter it
-                                <tr class="consumable-row" data-supplier="@consumable.SupplierId" style="display: none;">
+                                var lowStock = consumable.QuantityOnHand <= consumable.ReorderLevel;
+                                <tr class="consumable-row @(lowStock ? "table-warning" : "")" data-supplier="@consumable.SupplierId" style="display: none;">
                                     <td class="text-center align-middle">
                                         <input class="form-check-input consumable-checkbox" type="checkbox"
                                                name="ConsumableIds" value="@consumable.Id"
@@ -109,13 +108,17 @@
                                         <label class="form-check-label w-100 mb-0" for="chk_@consumable.Id">
                                             @consumable.ConsumableName
                                             <span class="badge bg-light text-dark ms-2 border">Stock: @consumable.QuantityOnHand</span>
+                                            @if (lowStock)
+                                            {
+                                                <span class="badge text-bg-warning ms-1">Low stock</span>
+                                                <span class="small ms-1">Reorder level: @consumable.ReorderLevel</span>
+                                            }
                                         </label>
                                     </td>
                                     <td>
-                                        <!-- The name dynamically includes the ID (e.g. Quantity_5) -->
-                                        <input type="number" class="form-control form-control-sm qty-input"
+                                        <input class="form-control form-control-sm qty-input" data-kind="int" inputmode="numeric"
                                                name="Quantity_@consumable.Id" id="qty_@consumable.Id"
-                                               min="1" placeholder="Qty" disabled />
+                                               placeholder="Qty" disabled />
                                     </td>
                                 </tr>
                             }

@@ -294,7 +294,6 @@
     </style>
 }
 <div class="page-header">
-    <div><h2>Medications</h2><p>Reference list of medications with dosage form, strength, and category.</p></div>
     <a class="btn-primary-sm" asp-action="CreateMedication" asp-controller="Admin"><i class="bi bi-plus-circle"></i> Add Medication</a>
 </div>
 @if (TempData["MedicationUpdated"] is string message)
@@ -331,8 +330,8 @@
                         <td><strong>@m.Name</strong><small>@m.GenericName</small></td>
                         <td>@m.Category.Name</td>
                         <td>@m.DosageForm</td>
-                        <td>@(m.Strength ?? "—")</td>
-                        <td title="@m.Notes"><span class="med-notes">@(m.Notes ?? "—")</span></td>
+                        <td>@(m.Strength ?? "-")</td>
+                        <td title="@m.Notes"><span class="med-notes">@(m.Notes ?? "-")</span></td>
                         <td><span class="med-status">@(m.IsArchived ? "Archived" : "Active")</span></td>
                         <td>
                             <div class="med-actions">

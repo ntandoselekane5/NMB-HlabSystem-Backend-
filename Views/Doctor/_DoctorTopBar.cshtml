@@ -2,6 +2,8 @@
     var crumb = ViewData["Crumb"]?.ToString();
     var crumbLeaf = ViewData["CrumbLeaf"]?.ToString();
     var crumbHref = ViewData["CrumbHref"]?.ToString();
+    var crumbMid = ViewData["CrumbMid"]?.ToString();
+    var crumbMidHref = ViewData["CrumbMidHref"]?.ToString();
     var notifications = ViewData["Notifications"] as List<DocAlert> ?? new List<DocAlert>();
     var labCancels = ViewData["LabCancellations"] as List<DocRequest> ?? new List<DocRequest>();
     var bellCount = notifications.Count + labCancels.Count;
@@ -21,6 +23,18 @@
             @if (!string.IsNullOrEmpty(crumbLeaf) && !string.IsNullOrEmpty(crumbHref))
             {
                 <a href="@crumbHref">@crumb</a>
+                @if (!string.IsNullOrEmpty(crumbMid))
+                {
+                    <span class="sep" aria-hidden="true">/</span>
+                    @if (!string.IsNullOrEmpty(crumbMidHref))
+                    {
+                        <a href="@crumbMidHref">@crumbMid</a>
+                    }
+                    else
+                    {
+                        <span>@crumbMid</span>
+                    }
+                }
                 <span class="sep" aria-hidden="true">/</span>
                 <span class="current" aria-current="page">@crumbLeaf</span>
             }
@@ -79,7 +93,7 @@
                                     data-dc-eyebrow="Test request">
                                 <span class="dc-notif__dot" aria-hidden="true"></span>
                                 <span class="dc-notif__body">
-                                    <span class="dc-notif__title">@n.TestName @(n.IsCritical ? "— critical" : "— abnormal")</span>
+                                    <span class="dc-notif__title">@n.TestName @(n.IsCritical ? "- critical" : "- abnormal")</span>
                                     <span class="dc-notif__meta">
                                         @n.PatientName · @n.Value @n.Unit (ref @n.RefRange) · @n.At.ToString("dd MMM, HH:mm")
                                     </span>

@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @{
     ViewData["Title"] = "Create Lab Technician";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -51,8 +51,6 @@
 </style>
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add New Lab Technician</h5>
-        <p class="mgr-form-subtitle">Register a new technician and assign their testing responsibilities.</p>
 
         @if (TempData["StatusMessage"] != null)
         {
@@ -99,15 +97,7 @@
 
             <div class="mb-3">
                 <label class="form-label fw-semibold">Assigned Test Types</label>
-                <div class="border rounded p-3 bg-light">
-                    @foreach (var testType in ViewBag.TestTypes as List<TestType>)
-                    {
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="AssignedTestTypeIds" value="@testType.Id" id="testType_@testType.Id" />
-                            <label class="form-check-label" for="testType_@testType.Id">@testType.TestName</label>
-                        </div>
-                    }
-                </div>
+                <partial name="~/Views/LabManager/LabTechnicians/_TestTypePicker.cshtml" />
             </div>
 
             <div class="mgr-form-actions mt-4">

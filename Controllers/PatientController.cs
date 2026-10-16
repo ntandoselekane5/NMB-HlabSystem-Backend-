@@ -35,7 +35,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Include(i => i.TestRequest)
                 .Include(i => i.TestType)
                 .Include(i => i.TestResults)
-                .Where(i => i.TestRequest.PatientUserId == CurrentUserId)
+                .Where(i => i.TestRequest.PatientUserId == CurrentUserId && i.TestRequest.IsActive)
                 .OrderByDescending(i => i.TestRequest.RequestDate)
                 .Take(20)
                 .ToListAsync();
@@ -303,7 +303,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Include(i => i.TestRequest)
                 .Include(i => i.TestType).ThenInclude(t => t.Category)
                 .Include(i => i.TestResults)
-                .Where(i => i.TestRequest.PatientUserId == CurrentUserId)
+                .Where(i => i.TestRequest.PatientUserId == CurrentUserId && i.TestRequest.IsActive)
                 .OrderByDescending(i => i.TestRequest.RequestDate)
                 .ToListAsync();
 

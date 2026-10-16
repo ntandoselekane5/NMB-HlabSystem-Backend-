@@ -76,12 +76,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return Json(payload);
         }
 
+        private static string ReadOnlyMessage(DocRequest request) =>
+            $"{request.RequestNumber} was cancelled and is kept as a read-only record. It can no longer be changed, notified or e-mailed.";
+
         // ════════════════════════════════════════════════════
         //  DASHBOARD
         // ════════════════════════════════════════════════════
         public IActionResult Index() => RedirectToAction(nameof(Dashboard));
 
-        public IActionResult Dashboard()
+        public IActionResult Dashboard(int? year = null, int? month = null)
         {
             var mine = _doctor.ForDoctor().ToList();
             var today = DateTime.Today;
@@ -89,8 +92,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.SubmittedToday =
                 mine.Count(r => r.RequestDate.Date == today);
 
-            ViewBag.AwaitingRelease =
-                mine.Count(r => r.Status == RequestStatus.Completed);
+            ViewBag.MyPatientCount =
+                _doctor.AssignedPatients().Count();
 
             ViewBag.InLab =
                 mine.Count(r =>
@@ -113,6 +116,43 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .ThenByDescending(r => r.UpdatedAt)
                 .ToList();
 
+            var monthStart = new DateTime(today.Year, today.Month, 1);
+            ViewBag.Trend = Enumerable.Range(0, 6).Select(i =>
+            {
+                var month = monthStart.AddMonths(i - 5);
+                var rows = mine.Where(r => r.RequestDate.Year == month.Year && r.RequestDate.Month == month.Month).ToList();
+                return new DashMonth
+                {
+                    Label = month.ToString("MMM"),
+                    Submitted = rows.Count,
+                    Flagged = rows.Count(r => r.HasAbnormal)
+                };
+            }).ToList();
+
+            var calYear = year is >= 2000 and <= 2100 ? year.Value : today.Year;
+            var calMonthNum = month is >= 1 and <= 12 ? month.Value : today.Month;
+            ViewBag.CalendarMonth = new DateTime(calYear, calMonthNum, 1);
+
+            ViewBag.Appointments = mine
+                .Select(r => new
+                {
+                    Request = r,
+                    When = r.AppointmentAt ?? (
+                        string.Equals(r.ReleaseMode, "appointment", StringComparison.OrdinalIgnoreCase)
+                            ? r.ReleasedAt
+                            : null)
+                })
+                .Where(x => x.When.HasValue)
+                .Select(x => new DashAppointment
+                {
+                    RequestId = x.Request.RequestId,
+                    RequestNumber = x.Request.RequestNumber,
+                    PatientName = _doctor.PatientNameOf(x.Request),
+                    When = x.When!.Value
+                })
+                .OrderBy(a => a.When)
+                .ToList();
+
             var recent = mine
                 .OrderByDescending(r => r.UpdatedAt)
                 .Take(6)
@@ -130,7 +170,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return View(FilterPatients(q));
         }
 
-        /// <summary>Table body only — re-rendered after a save, or as you type.</summary>
+        /// <summary>Table body only - re-rendered after a save, or as you type.</summary>
         public IActionResult PatientRows(string? q = null)
             => PartialView("_PatientRows", FilterPatients(q));
 
@@ -168,7 +208,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         /// <summary>Read-only clinical summary + this patient's request history.</summary>
-        public IActionResult PatientDetail(int id)
+        public IActionResult PatientDetail(int id, string? from = null)
         {
             var patient = _doctor.PatientOf(id);
             if (patient.PatientId <= 0)
@@ -184,12 +224,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.Requests =
                 _doctor.RequestsForPatient(id).ToList();
             ViewBag.SharedResults = _doctor.SharedResults(id);
+            ViewBag.RestrictedResults = _doctor.RestrictedResults(id);
 
             ViewData["Title"] = patient.FullName;
             ViewData["ActiveNav"] = "patients";
-            ViewData["Crumb"] = "Patients";
-            ViewData["CrumbHref"] = Url.Action(nameof(Patients));
             ViewData["CrumbLeaf"] = patient.FullName;
+            if (string.Equals(from, "request", StringComparison.OrdinalIgnoreCase))
+            {
+                var requestUrl = Url.Action(nameof(CreateRequest), new { patientId = id });
+                ViewData["Crumb"] = "Test Requests";
+                ViewData["CrumbHref"] = Url.Action(nameof(Requests));
+                ViewData["CrumbMid"] = "New request";
+                ViewData["CrumbMidHref"] = requestUrl;
+                ViewData["ReturnToRequest"] = requestUrl;
+            }
+            else
+            {
+                ViewData["Crumb"] = "Patients";
+                ViewData["CrumbHref"] = Url.Action(nameof(Patients));
+            }
 
             if (IsAjax)
                 return PartialView("_PatientDetail", patient);
@@ -231,12 +284,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (string.IsNullOrWhiteSpace(name))
                 errors["name"] = "First name is required.";
             else if (!IsLettersName(name))
-                errors["name"] = "First name may contain letters only — no numbers or symbols.";
+                errors["name"] = "First name may contain letters only - no numbers or symbols.";
 
             if (string.IsNullOrWhiteSpace(surname))
                 errors["surname"] = "Surname is required.";
             else if (!IsLettersName(surname))
-                errors["surname"] = "Surname may contain letters only — no numbers or symbols.";
+                errors["surname"] = "Surname may contain letters only - no numbers or symbols.";
 
             if (dateOfBirth == null || dateOfBirth.Value.Year < 1900)
                 errors["dateOfBirth"] = "Date of birth is required.";
@@ -280,7 +333,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (string.IsNullOrEmpty(email))
             {
                 errors["email"] =
-                    "A valid e-mail address is required — it becomes the patient's username.";
+                    "A valid e-mail address is required - it becomes the patient's username.";
             }
             else if (!IsValidEmail(email))
             {
@@ -454,7 +507,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 var fromId = new DateTime(century + yy, mm, dd);
                 if (fromId.Date == dob.Date) return true;
-                // Century ambiguity for YY — also accept the other century if the day/month match.
+                // Century ambiguity for YY - also accept the other century if the day/month match.
                 var alt = new DateTime((century == 2000 ? 1900 : 2000) + yy, mm, dd);
                 return alt.Date == dob.Date;
             }
@@ -541,7 +594,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         // ════════════════════════════════════════════════════
-        //  TEST REQUESTS — create
+        //  TEST REQUESTS - create
         // ════════════════════════════════════════════════════
 
         /// <summary>Full-page fallback for the request builder.</summary>
@@ -584,7 +637,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var ids = ParseIds(testTypeIds);
             return PartialView(
                 "_SampleChecklist",
-                _doctor.RequiredSamples(ids));
+                _doctor.SamplesPerTest(ids));
         }
 
         /// <summary>Lookup any patient by SA ID (practice panel + hospital registry).</summary>
@@ -724,25 +777,30 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var errors = new Dictionary<string, string>();
 
             var tests = ParseIds(testTypeIds);
+            var perTest = tests.Any()
+                ? _doctor.SamplesPerTest(tests)
+                : new List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)>();
 
-            var required = tests.Any()
-                ? _doctor.RequiredSamples(tests)
-                : new List<(string SampleType, string TubeColour, List<string> Tests)>();
-
-            var codes = required
-                .Select(sample =>
-                    (Request.Form[$"TubeBarcodes[{sample.TubeColour}]"].ToString() ?? "")
-                        .Trim()
-                        .ToUpperInvariant())
-                .Where(code => code.Length > 0)
-                .ToList();
-
-            if (!codes.Any())
+            var coded = new List<(int TestTypeId, string TestName, string SampleType, string TubeColour, string Code)>();
+            foreach (var sample in perTest)
             {
-                codes = SplitList(barcodes)
-                    .Select(b => b.ToUpperInvariant())
-                    .ToList();
+                var code = (Request.Form[$"TestBarcodes[{sample.TestTypeId}]"].ToString() ?? "")
+                    .Trim()
+                    .ToUpperInvariant();
+                coded.Add((sample.TestTypeId, sample.TestName, sample.SampleType, sample.TubeColour, code));
             }
+
+            if (coded.All(c => c.Code.Length == 0))
+            {
+                var fallback = SplitList(barcodes).Select(b => b.ToUpperInvariant()).ToList();
+                for (var i = 0; i < coded.Count && i < fallback.Count; i++)
+                {
+                    var row = coded[i];
+                    coded[i] = (row.TestTypeId, row.TestName, row.SampleType, row.TubeColour, fallback[i]);
+                }
+            }
+
+            var codes = coded.Where(c => c.Code.Length > 0).Select(c => c.Code).ToList();
 
             var patient = _doctor.PatientOf(patientId);
             if (patient.PatientId <= 0)
@@ -771,26 +829,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     errors["testTypeIds"] =
                         "One or more selected tests are not in the laboratory catalogue.";
                 }
-                else if (patient != null)
-                {
-                    var blocked = _doctor.RecentTestTypeIds(patientId);
-                    var repeats = tests.Where(blocked.Contains).ToList();
-                    if (repeats.Any())
-                    {
-                        var names = string.Join(", ",
-                            repeats.Select(id => _doctor.TestTypeOf(id)?.TestName ?? id.ToString()));
-                        errors["testTypeIds"] =
-                            $"These tests were on the last request and cannot be ordered again yet: {names}.";
-                    }
-                }
             }
 
             if (!codes.Any())
                 errors["barcodes"] =
                     "A request must contain at least one sample barcode.";
-            else if (required.Count > 0 && codes.Count < required.Count)
+            else if (perTest.Count > 0 && codes.Count < perTest.Count)
                 errors["barcodes"] =
-                    $"Record a barcode for each sample required ({required.Count} needed, {codes.Count} entered).";
+                    $"Record a barcode for each test ({perTest.Count} needed, {codes.Count} entered).";
             else if (codes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Count)
                 errors["barcodes"] =
                     "Each sample barcode on a request must be unique.";
@@ -828,30 +874,21 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     string.IsNullOrWhiteSpace(clinicalNotes)
                         ? null
                         : clinicalNotes.Trim(),
-                Items = tests
-                    .Select(id => new DocRequestItem
+                Items = coded
+                    .Select((row, i) => new DocRequestItem
                     {
-                        TestTypeId = id,
+                        TestTypeId = row.TestTypeId,
+                        SampleId = i + 1,
                         Status = ItemStatus.Submitted
                     })
                     .ToList(),
-                Samples = codes
-                    .Select((code, i) => new DocSample
+                Samples = coded
+                    .Select((row, i) => new DocSample
                     {
-                        Barcode = code,
-                        SampleType =
-                            i < required.Count
-                                ? required[i].SampleType
-                                : (
-                                    required
-                                        .FirstOrDefault()
-                                        .SampleType
-                                    ?? "EDTA whole blood"
-                                ),
-                        TubeColour =
-                            i < required.Count
-                                ? required[i].TubeColour
-                                : ""
+                        SampleId = i + 1,
+                        Barcode = row.Code,
+                        SampleType = string.IsNullOrWhiteSpace(row.SampleType) ? "EDTA whole blood" : row.SampleType,
+                        TubeColour = row.TubeColour
                     })
                     .ToList()
             };
@@ -884,7 +921,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         // ════════════════════════════════════════════════════
-        //  TEST REQUESTS — track
+        //  TEST REQUESTS - track
         // ════════════════════════════════════════════════════
 
         /// <summary>The single workspace for everything request-shaped.</summary>
@@ -921,7 +958,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var mine = _doctor.ForDoctor().ToList();
 
-            // Completed / released live under Results — keep Track Requests to in-flight work.
+            // Completed / released live under Results - keep Track Requests to in-flight work.
             bool InFlight(DocRequest r) =>
                 r.Status != RequestStatus.Completed &&
                 r.Status != RequestStatus.Released;
@@ -1014,7 +1051,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         /// <summary>
-        /// Everything about one request — timeline, tests, results, actions.
+        /// Everything about one request - timeline, tests, results, actions.
         /// </summary>
         public IActionResult RequestDetail(int id)
         {
@@ -1123,10 +1160,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (request == null)
                 return NotFound();
 
-            if (!RequestStatus.CanRelease(request.Status))
+            if (request.IsReadOnly)
+            {
+                ViewBag.BlockedMessage = ReadOnlyMessage(request);
+            }
+            else if (request.Status == RequestStatus.Released)
+            {
+                ViewBag.BlockedMessage = request.ReleaseMode == "appointment"
+                    ? $"{request.RequestNumber} already has an appointment with the patient on {(request.AppointmentAt ?? request.ReleasedAt):dd MMM yyyy, HH:mm}."
+                    : $"{request.RequestNumber} was already released to the patient on {request.ReleasedAt:dd MMM yyyy, HH:mm}.";
+            }
+            else if (!RequestStatus.CanRelease(request.Status))
             {
                 ViewBag.BlockedMessage =
-                    $"{request.RequestNumber} is {RequestStatus.Label(request.Status).ToLowerInvariant()} and cannot be notified yet. Only completed requests that are waiting for release can be sent to the patient.";
+                    $"{request.RequestNumber} is {RequestStatus.Label(request.Status).ToLowerInvariant()} and is not ready yet. Only a completed request can be sent to the patient or used to book an appointment.";
             }
 
             return PartialView(
@@ -1139,7 +1186,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult ReleaseResults(
             int requestId,
             string? releaseMode,
-            string? note)
+            string? note,
+            string? appointmentAt)
         {
             var request = OwnedRequest(requestId);
 
@@ -1147,6 +1195,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return Envelope(
                     false,
                     "That request no longer exists.");
+
+            if (request.IsReadOnly)
+                return Envelope(false, ReadOnlyMessage(request));
 
             if (!RequestStatus.CanRelease(request.Status))
             {
@@ -1175,11 +1226,35 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 });
             }
 
+            var booksAppointment = request.HasAbnormal
+                || string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase);
+            DateTime? bookedFor = null;
+            if (booksAppointment)
+            {
+                if (!DateTime.TryParse(appointmentAt, CultureInfo.CurrentCulture, DateTimeStyles.None, out var when)
+                    && !DateTime.TryParse(appointmentAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out when))
+                {
+                    return Json(new
+                    {
+                        ok = false,
+                        message = "Choose a date and time for the appointment.",
+                        tone = "error",
+                        errors = new Dictionary<string, string>
+                        {
+                            ["appointmentAt"] = "Choose a date and time for the appointment."
+                        }
+                    });
+                }
+
+                bookedFor = when;
+            }
+
             request = _doctor.ReleaseResults(new ReleaseResultsDto
             {
                 RequestId = requestId,
                 ReleaseMode = releaseMode,
-                Note = releaseNote
+                Note = releaseNote,
+                AppointmentAt = bookedFor
             });
 
             if (request == null)
@@ -1188,34 +1263,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (request.Status != RequestStatus.Released)
                 return Envelope(
                     false,
-                    $"{request.RequestNumber} cannot be released yet — every test must be verified by the lab first.");
+                    $"{request.RequestNumber} cannot be released yet - every test must be verified by the lab first.");
 
             var patient =
                 _doctor.PatientOf(request.PatientId);
 
             var message =
                 request.ReleaseMode == "appointment"
-                    ? $"{patient.FullName} has been e-mailed and asked to book a follow-up."
+                    ? $"{patient.FullName} is booked for {request.AppointmentAt:ddd d MMM yyyy, HH:mm}. The result numbers were not sent."
                     : $"Results for {request.RequestNumber} were e-mailed to {patient.Email}.";
 
             return Envelope(
                 true,
                 message,
-                new
-                {
-                    closeAll = true,
-
-                    refresh = new[]
-                    {
-                        new
-                        {
-                            url = Url.Action(
-                                nameof(RequestRows),
-                                new { status = "all" }),
-                            target = "#requestRows"
-                        }
-                    }
-                });
+                new { closeAll = true, reload = true });
         }
 
         // ════════════════════════════════════════════════════
@@ -1270,7 +1331,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         /// <summary>
-        /// Print-friendly report — the browser's own print dialog
+        /// Print-friendly report - the browser's own print dialog
         /// saves it as a PDF.
         /// </summary>
         public IActionResult ResultReport(int id)
@@ -1279,6 +1340,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             if (request == null)
                 return NotFound();
+
+            if (string.Equals(Request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+            {
+                ViewData["Embed"] = true;
+                return PartialView("ResultReport", request);
+            }
 
             return View(
                 "ResultReport",
@@ -1294,7 +1361,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var bytes = DoctorResultPdf.Build(
                 request, _doctor.PatientOf(request.PatientId), _doctor.DoctorName, _doctor.TestTypeOf);
-            return File(bytes, "application/pdf", DoctorResultPdf.FileName(request));
+            var name = DoctorResultPdf.FileName(request);
+            // Inline so the doctor portal can show the file. The Download button
+            // still saves it under this name.
+            Response.Headers.ContentDisposition =
+                "inline; filename=\"" + name + "\"; filename*=UTF-8''" + Uri.EscapeDataString(name);
+            return File(bytes, "application/pdf");
         }
 
         public IActionResult EmailForm(int id)
@@ -1304,7 +1376,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (request == null)
                 return NotFound();
 
-            if (!request.IsInterim)
+            if (request.IsReadOnly)
+            {
+                ViewBag.BlockedMessage = ReadOnlyMessage(request);
+            }
+            else if (!request.IsInterim)
             {
                 ViewBag.BlockedMessage = request.Items.All(i => i.HasResult)
                     ? $"{request.RequestNumber} is fully verified. Use Notify to send the report to the patient."
@@ -1322,6 +1398,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             if (request == null)
                 return Envelope(false, "That request no longer exists.");
+
+            if (request.IsReadOnly)
+                return Envelope(false, ReadOnlyMessage(request));
 
             if (!request.IsInterim)
             {
@@ -1355,7 +1434,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             try
             {
-                var subject = $"Interim lab results — {request.RequestNumber}";
+                var subject = $"Interim lab results - {request.RequestNumber}";
                 var body =
                     $"<p>Hello {patient.FullName},</p>" +
                     $"<p>{_doctor.DoctorName} shared an interim update for request <strong>{request.RequestNumber}</strong>.</p>" +
@@ -1660,5 +1739,22 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 "dd MMM yyyy",
                 CultureInfo.InvariantCulture);
         }
+    }
+
+    /// <summary>One month on the doctor dashboard trend chart.</summary>
+    public sealed class DashMonth
+    {
+        public string Label { get; init; } = "";
+        public int Submitted { get; init; }
+        public int Flagged { get; init; }
+    }
+
+    /// <summary>A patient appointment shown on the doctor dashboard calendar.</summary>
+    public sealed class DashAppointment
+    {
+        public int RequestId { get; init; }
+        public string RequestNumber { get; init; } = "";
+        public string PatientName { get; init; } = "";
+        public DateTime When { get; init; }
     }
 }

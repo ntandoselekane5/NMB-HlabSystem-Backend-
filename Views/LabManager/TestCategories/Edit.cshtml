@@ -1,4 +1,4 @@
-﻿@model TestCategory
+@model TestCategory
 @{
 
     ViewData["Title"] = "Edit Test Category";
@@ -53,8 +53,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Edit Test Category</h5>
-        <p class="mgr-form-subtitle">Update the category name and description.</p>
 
         <form asp-action="EditTestCategory" method="post">
             @Html.AntiForgeryToken()

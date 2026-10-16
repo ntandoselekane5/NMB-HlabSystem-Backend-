@@ -1,0 +1,55 @@
+@using NMB_HlabSystem_Backend_.Models
+@{
+    var tests = ViewBag.TestTypes as List<TestType> ?? new List<TestType>();
+    var categories = ViewBag.Categories as List<TestCategory> ?? new List<TestCategory>();
+    var selected = ViewBag.SelectedTestTypeIds as IEnumerable<int> ?? Enumerable.Empty<int>();
+    var selectedIds = selected.ToHashSet();
+    var groups = tests
+        .GroupBy(t => t.CategoryId)
+        .Select(g => new
+        {
+            Id = g.Key,
+            Name = categories.FirstOrDefault(c => c.Id == g.Key)?.CategoryName ?? "Other",
+            Tests = g.OrderBy(t => t.TestName).ToList()
+        })
+        .OrderBy(g => g.Name)
+        .ToList();
+}
+
+<label class="form-label fw-semibold" for="techCategoryFilter">Category</label>
+<select id="techCategoryFilter" class="form-select mb-2">
+    <option value="">All categories</option>
+    @foreach (var group in groups)
+    {
+        <option value="@group.Id">@group.Name</option>
+    }
+</select>
+
+<div class="border rounded p-3 bg-light" id="techTestGroups">
+    @if (!groups.Any())
+    {
+        <span class="text-muted">No active test types to assign.</span>
+    }
+    @foreach (var group in groups)
+    {
+        <div class="tech-cat-group mb-3" data-category="@group.Id">
+            <div class="fw-semibold small text-uppercase mb-1" style="letter-spacing:.04em;color:#7a3030;">@group.Name</div>
+            @foreach (var testType in group.Tests)
+            {
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="AssignedTestTypeIds" value="@testType.Id" id="testType_@testType.Id" @(selectedIds.Contains(testType.Id) ? "checked" : null) />
+                    <label class="form-check-label" for="testType_@testType.Id">@testType.TestName</label>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<script>
+    document.getElementById('techCategoryFilter')?.addEventListener('change', function () {
+        var id = this.value;
+        document.querySelectorAll('.tech-cat-group').forEach(function (group) {
+            group.style.display = !id || group.getAttribute('data-category') === id ? '' : 'none';
+        });
+    });
+</script>

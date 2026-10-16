@@ -20,13 +20,6 @@
 }
 
 <div class="page-header">
-    <div class="page-header__text">
-        <span class="page-tag"><span class="tag-dot"></span> Requests</span>
-        <h1 class="doctor-title">Track Requests</h1>
-        <p class="doctor-sub">
-           
-        </p>
-    </div>
     <div class="page-header__actions">
         <a class="btn" asp-action="CreateRequest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
@@ -36,7 +29,7 @@
 </div>
 
 <div class="dc-toolbar">
-    @* Tabs swap the table body only — no navigation, no scroll jump. *@
+    @* Tabs swap the table body only - no navigation, no scroll jump. *@
     <div class="dc-segmented" data-dc-tabs="requests" data-dc-target="#requestRows" role="tablist" aria-label="Filter requests by status">
         @foreach (var t in tabs)
         {
@@ -68,7 +61,7 @@
     <partial name="_RequestRows" model="Model" />
 </div>
 
-<p class="field-help" style="margin-top:14px">
+<p class="field-help">
     You can cancel a request while it is <strong>Submitted</strong> or <strong>Samples Received</strong>.
     Once the laboratory starts testing, cancellation has to be arranged with the lab directly.
     Completed and released reports are under <a asp-action="Results">Results</a>.

@@ -43,7 +43,8 @@ namespace NMB_HlabSystem_Backend_
 
             var builder = WebApplication.CreateBuilder(args);
 
-            builder.Services.AddControllersWithViews();
+            builder.Services.AddControllersWithViews(options =>
+                options.Filters.Add<InactiveRequestExceptionFilter>());
             builder.Services.AddHttpContextAccessor();
 
             builder.Services.AddDbContext<ApplicationDbContext>(options =>

@@ -38,7 +38,6 @@
 </style>
 }
 <div class="allergy-header">
-    <div><h2>Allergies</h2><p>Manage allergy categories, severity, and common reactions.</p></div>
     <a class="allergy-add" asp-action="CreateAllergy"><i class="bi bi-plus-circle"></i> Add Allergy</a>
 </div>
 @if (TempData["AllergyUpdated"] is string message) { <div class="allergy-notice" role="status">@message</div> }
@@ -62,7 +61,7 @@
         {
             <tr class="allergy-row @(a.IsArchived ? "archived" : "")" data-search="@a.Name.ToLowerInvariant()" data-category="@a.CategoryId" data-severity="@a.Severity" data-archived="@(a.IsArchived ? "true" : "false")">
                 <td>@a.Id</td><td><strong>@a.Name</strong></td><td>@a.Category.Name</td><td>@a.Severity</td>
-                <td title="@a.CommonReaction"><span class="allergy-reaction">@(a.CommonReaction ?? "—")</span></td>
+                <td title="@a.CommonReaction"><span class="allergy-reaction">@(a.CommonReaction ?? "-")</span></td>
                 <td>@(a.IsArchived ? "Archived" : "Active")</td>
                 <td><div class="allergy-actions">
                     <a class="allergy-action allergy-edit" asp-action="EditAllergy" asp-route-id="@a.Id">Edit</a>

@@ -14,12 +14,14 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public int TurnaroundTimeMinutes { get; set; }
         public List<string> ConsumableNames { get; set; } = new();
         public List<string> TechnicianNames { get; set; } = new();
+        public List<string> EquipmentNames { get; set; } = new();
     }
     public class CheckboxItemViewModel
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public bool IsSelected { get; set; }
+        public int Quantity { get; set; } = 1;
     }
     public class EditTestTypeViewModel
     {
@@ -35,6 +37,9 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public List<SampleType> AvailableSampleTypes { get; set; } = new();
         public List<CheckboxItemViewModel> AvailableConsumables { get; set; } = new();
         public List<CheckboxItemViewModel> AvailableTechnicians { get; set; } = new();
+        public List<CheckboxItemViewModel> AvailableEquipment { get; set; } = new();
+        public int? SpecimenViabilityMinutes { get; set; }
+        public int? RefrigeratedStabilityMinutes { get; set; }
     }
     public class DeleteTestTypeViewModel
     {

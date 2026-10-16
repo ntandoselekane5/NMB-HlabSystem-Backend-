@@ -38,7 +38,6 @@
 </style>
 }
 <div class="cond-header">
-    <div><h2>Chronic Conditions</h2><p>Manage condition categories, ICD-10 codes, and descriptions.</p></div>
     <a class="cond-add" asp-action="CreateCondition"><i class="bi bi-plus-circle"></i> Add Condition</a>
 </div>
 @if (TempData["ConditionUpdated"] is string message) { <div class="cond-notice" role="status">@message</div> }
@@ -58,8 +57,8 @@
         @foreach (var c in Model)
         {
             <tr class="cond-row @(c.IsArchived ? "archived" : "")" data-search="@($"{c.Name} {c.ICDCode}".ToLowerInvariant())" data-category="@c.CategoryId" data-archived="@(c.IsArchived ? "true" : "false")">
-                <td>@c.Id</td><td><strong>@c.Name</strong></td><td>@c.Category.Name</td><td>@(c.ICDCode ?? "—")</td>
-                <td>@(c.Severity ?? "—")</td><td title="@c.Description"><span class="cond-description">@(c.Description ?? "—")</span></td>
+                <td>@c.Id</td><td><strong>@c.Name</strong></td><td>@c.Category.Name</td><td>@(c.ICDCode ?? "-")</td>
+                <td>@(c.Severity ?? "-")</td><td title="@c.Description"><span class="cond-description">@(c.Description ?? "-")</span></td>
                 <td>@(c.IsArchived ? "Archived" : "Active")</td>
                 <td><div class="cond-actions">
                     <a class="cond-action cond-edit" asp-action="EditCondition" asp-route-id="@c.Id">Edit</a>

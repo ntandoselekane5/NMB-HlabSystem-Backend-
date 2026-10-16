@@ -3,22 +3,24 @@ namespace NMB_HlabSystem_Backend_.Models
 {
     public interface ILabManagerService
     {
-        IEnumerable<TestCategory> GetCategories();
+        IEnumerable<TestCategory> GetCategories(bool includeArchived = false);
         TestCategory? GetCategory(int id);
         TestCategory CreateCategory(string categoryName, string description);
         TestCategory? UpdateCategory(int id, string categoryName, string description);
         bool DeleteCategory(int id);
+        bool RestoreCategory(int id);
 
         IEnumerable<TestType> GetTestTypes();
         TestType? GetTestType(int id);
-        TestType CreateTestType(string testName, int categoryId, int sampleTypeId, string unitOfMeasurement, decimal minRange, decimal maxRange, int turnaroundTimeMinutes, IEnumerable<int> consumableIds, IEnumerable<int> technicianIds);
-        TestType? UpdateTestType(int id, string testName, int categoryId, int sampleTypeId, string unitOfMeasurement, decimal minRange, decimal maxRange, int turnaroundTimeMinutes, IEnumerable<int> consumableIds, IEnumerable<int> technicianIds);
+        TestType CreateTestType(string testName, int categoryId, int sampleTypeId, string unitOfMeasurement, decimal minRange, decimal maxRange, int turnaroundTimeMinutes, IReadOnlyDictionary<int, int> consumableQuantities, IEnumerable<int> technicianIds, IEnumerable<int> equipmentIds, int? specimenViabilityMinutes, int? refrigeratedStabilityMinutes);
+        TestType? UpdateTestType(int id, string testName, int categoryId, int sampleTypeId, string unitOfMeasurement, decimal minRange, decimal maxRange, int turnaroundTimeMinutes, IReadOnlyDictionary<int, int> consumableQuantities, IEnumerable<int> technicianIds, IEnumerable<int> equipmentIds, int? specimenViabilityMinutes, int? refrigeratedStabilityMinutes);
         bool DeleteTestType(int id);
 
         IEnumerable<SampleType> GetSampleTypes();
         SampleType? GetSampleType(int id);
-        SampleType CreateSampleType(string name, string description, string? tubeColour = null);
-        SampleType? UpdateSampleType(int id, string name, string description, string? tubeColour = null);
+        SampleType CreateSampleType(string name, string description, string? tubeColour, int specimenViabilityMinutes, int refrigeratedStabilityMinutes);
+        SampleType? UpdateSampleType(int id, string name, string description, string? tubeColour, int specimenViabilityMinutes, int refrigeratedStabilityMinutes);
+        IEnumerable<BenchEquipment> GetBenchEquipment();
         bool DeleteSampleType(int id);
 
         IEnumerable<Consumable> GetConsumables();
@@ -42,6 +44,7 @@ namespace NMB_HlabSystem_Backend_.Models
         bool ReceiveOrder(int orderId);
         bool ReceiveOrderItem(int orderId, int orderItemId);
         bool CancelOrder(int orderId, string reason);
+        bool CancelOrderItem(int orderId, int orderItemId, string reason);
 
         IEnumerable<DoctorUser> GetDoctors();
         DoctorUser? GetDoctor(int id);

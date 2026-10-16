@@ -255,11 +255,6 @@ HEADER
 ========================= -->
 <div class="page-header">
 
-    <div>
-        <h2>Edit User</h2>
-        <p>Modify account and role profile details</p>
-    </div>
-
     <a href="~/Admin/Users"
        style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);
         text-decoration:none;font-size:13px;color:var(--text-dark);">
@@ -325,7 +320,7 @@ FORM (STATIC PROTOTYPE)
                 <div class="field">
                     <label for="idNumber">SA ID Number <span class="req">*</span></label>
                     <input id="idNumber" name="SAIdNumber" type="text" maxlength="13" inputmode="numeric" pattern="\d{13}" value="@(Model.SAIdNumber)" required />
-                    <div class="hint error" id="idErrorHint">That doesn't look like a valid SA ID number — check the first 6 digits (YYMMDD).</div>
+                    <div class="hint error" id="idErrorHint">That doesn't look like a valid SA ID number - check the first 6 digits (YYMMDD).</div>
                 </div>
                 <div class="field">
                     <label for="dateOfBirth">Date of Birth</label>
@@ -500,30 +495,19 @@ CONFIRM MODAL
 ========================= -->
 <div id="confirmModal" class="modal-bg">
 
-    <div class="edit-user-dialog wide">
+    <div class="nmb-confirm is-wide" data-tone="primary">
+        <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-person-check"></i></div>
+        <h2 class="nmb-confirm__title">Confirm update</h2>
+        <p class="nmb-confirm__text">Review the changes below before saving.</p>
 
-        <h4 style="text-align:center;">Confirm Update</h4>
-
-        <p style="font-size:13px;color:var(--text-light);text-align:center;">
-            Review the changes below before saving.
-        </p>
-
-        <div class="summary-grid" id="summaryGrid">
-            <!-- populated by JS -->
+        <div class="nmb-confirm__extra">
+            <div class="summary-grid" id="summaryGrid"></div>
         </div>
 
-        <div class="modal-actions">
-
-            <button class="btn-cancel" type="button" onclick="closeModal()">
-                Cancel
-            </button>
-
-            <button class="btn-confirm" type="button" onclick="submitEdit()">
-                Confirm &amp; Save
-            </button>
-
+        <div class="nmb-confirm__actions">
+            <button class="nmb-confirm__btn is-ghost" type="button" onclick="closeModal()">Cancel</button>
+            <button class="nmb-confirm__btn is-primary" type="button" onclick="submitEdit()">Confirm &amp; save</button>
         </div>
-
     </div>
 
 </div>

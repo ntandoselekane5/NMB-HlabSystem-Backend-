@@ -1,5 +1,5 @@
 // ============================================================
-//  AdminCatalogues.cs — shared option helpers for doctor patient forms.
+//  AdminCatalogues.cs - shared option helpers for doctor patient forms.
 //  Catalogue *names* come from DB (MedicalConditions / Allergies / Medications)
 //  via IDoctorWorkflowService; this type only provides selection helpers.
 // ============================================================

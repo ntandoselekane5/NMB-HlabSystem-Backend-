@@ -33,6 +33,9 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     private List<string>? _conditionNames;
     private List<string>? _allergyNames;
     private List<string>? _medicationNames;
+    private List<ClinicalCatalogueGroup>? _conditionCatalogue;
+    private List<ClinicalCatalogueGroup>? _allergyCatalogue;
+    private List<ClinicalCatalogueGroup>? _medicationCatalogue;
     private int _eventSeq;
 
     public DoctorWorkflowService(
@@ -90,7 +93,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     public string DoctorHpcsa
     {
         get { EnsureDoctor(); return _doctorProfile!.HPCSANumber ?? ""; }
-        set { /* HPCSA is identity — keep read-only from portal */ }
+        set { /* HPCSA is identity - keep read-only from portal */ }
     }
 
     public string DoctorPractice
@@ -211,6 +214,43 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .Where(m => !m.IsArchived)
             .OrderBy(m => m.Name)
             .Select(m => m.Name)
+            .ToList();
+
+    public IReadOnlyList<ClinicalCatalogueGroup> ConditionCatalogue =>
+        _conditionCatalogue ??= GroupCatalogue(
+            _db.MedicalConditions.AsNoTracking()
+                .Where(c => !c.IsArchived && !c.Category.IsArchived)
+                .OrderBy(c => c.Category.Name).ThenBy(c => c.Name)
+                .Select(c => new { Category = c.Category.Name, c.Name })
+                .ToList()
+                .Select(c => (c.Category, c.Name)));
+
+    public IReadOnlyList<ClinicalCatalogueGroup> AllergyCatalogue =>
+        _allergyCatalogue ??= GroupCatalogue(
+            _db.Allergies.AsNoTracking()
+                .Where(a => !a.IsArchived && !a.Category.IsArchived)
+                .OrderBy(a => a.Category.Name).ThenBy(a => a.Name)
+                .Select(a => new { Category = a.Category.Name, a.Name })
+                .ToList()
+                .Select(a => (a.Category, a.Name)));
+
+    public IReadOnlyList<ClinicalCatalogueGroup> MedicationCatalogue =>
+        _medicationCatalogue ??= GroupCatalogue(
+            _db.Medications.AsNoTracking()
+                .Where(m => !m.IsArchived && !m.Category.IsArchived)
+                .OrderBy(m => m.Category.Name).ThenBy(m => m.Name)
+                .Select(m => new { Category = m.Category.Name, m.Name })
+                .ToList()
+                .Select(m => (m.Category, m.Name)));
+
+    private static List<ClinicalCatalogueGroup> GroupCatalogue(IEnumerable<(string Category, string Name)> rows) =>
+        rows.GroupBy(r => r.Category, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key)
+            .Select(g => new ClinicalCatalogueGroup
+            {
+                Category = g.Key,
+                Items = g.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            })
             .ToList();
 
     // ── Patients ────────────────────────────────────────────
@@ -410,7 +450,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             }
             catch
             {
-                // SMTP may be unavailable in local/dev — registration still succeeds.
+                // SMTP may be unavailable in local/dev - registration still succeeds.
             }
         }
 
@@ -548,6 +588,62 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         }).ToList();
     }
 
+    public List<DocRestrictedResult> RestrictedResults(int patientId)
+    {
+        EnsureDoctor();
+        var withheld = _db.PatientTestResults.AsNoTracking()
+            .Where(r => r.PatientUserId == patientId && r.IsPublished)
+            .Where(r => !_db.ResultConsents.Any(c =>
+                c.ResultId == r.Id &&
+                c.PatientUserId == patientId &&
+                c.DoctorUserId == CurrentDoctorId))
+            .OrderByDescending(r => r.ResultDateUtc)
+            .Select(r => new { r.Id, r.Name, r.Category, r.ResultDateUtc })
+            .ToList();
+        if (withheld.Count == 0) return new List<DocRestrictedResult>();
+
+        var names = withheld.Select(r => r.Name).Distinct().ToList();
+        var orders = _db.LabRequestItems.AsNoTracking()
+            .Where(i => i.TestRequest.PatientUserId == patientId
+                        && i.ProgressStatusId == StatusMapper.ProgressVerified
+                        && i.TestType != null
+                        && names.Contains(i.TestType.TestName))
+            .Select(i => new
+            {
+                Name = i.TestType!.TestName,
+                i.TestRequest.RequestNumber,
+                i.TestRequest.DoctorUserId,
+                At = i.VerifiedAt
+            })
+            .ToList();
+
+        var list = new List<DocRestrictedResult>();
+        foreach (var row in withheld)
+        {
+            var match = orders
+                .Where(o => o.Name == row.Name)
+                .OrderBy(o => o.At.HasValue
+                    ? Math.Abs((o.At.Value - row.ResultDateUtc.ToLocalTime()).TotalMinutes)
+                    : double.MaxValue)
+                .FirstOrDefault();
+
+            // Tests this doctor ordered are already shown in full on the authorized side.
+            if (match != null && match.DoctorUserId == CurrentDoctorId)
+                continue;
+
+            list.Add(new DocRestrictedResult
+            {
+                ResultId = row.Id,
+                TestName = row.Name,
+                Category = row.Category,
+                ResultDate = row.ResultDateUtc.ToLocalTime(),
+                RequestNumber = match?.RequestNumber
+            });
+        }
+
+        return list;
+    }
+
     // ── Catalogue helpers ───────────────────────────────────
 
     public DocTestType? TestTypeOf(int id) =>
@@ -584,6 +680,19 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .ToList();
     }
 
+    public List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)> SamplesPerTest(
+        IEnumerable<int> testTypeIds)
+    {
+        var rows = new List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)>();
+        foreach (var id in testTypeIds.Distinct())
+        {
+            var test = TestTypeOf(id);
+            if (test == null) continue;
+            rows.Add((test.TestTypeId, test.TestName, CategoryNameOf(test.CategoryId), test.SampleType, test.TubeColour));
+        }
+        return rows;
+    }
+
     public List<string> SuggestTests(DocPatient patient)
     {
         var tips = new List<string>();
@@ -596,25 +705,25 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             tips.Add("Consider Haemoglobin, MCV and Serum Ferritin for the anaemia / iron picture.");
 
         if (text.Contains("warfarin") || text.Contains("atrial") || text.Contains("inr"))
-            tips.Add("On anticoagulation — PT and INR are usually indicated.");
+            tips.Add("On anticoagulation - PT and INR are usually indicated.");
 
         if (text.Contains("kidney") || text.Contains("ckd") || text.Contains("renal"))
-            tips.Add("Kidney disease — a Full Blood Count (Hb, WCC, platelets) helps monitor anaemia and infection risk.");
+            tips.Add("Kidney disease - a Full Blood Count (Hb, WCC, platelets) helps monitor anaemia and infection risk.");
 
         if (text.Contains("diabetes"))
-            tips.Add("Diabetes with infection risk — Full Blood Count and differential can be useful.");
+            tips.Add("Diabetes with infection risk - Full Blood Count and differential can be useful.");
 
         if (text.Contains("pregnant") || text.Contains("pregnancy"))
-            tips.Add("Antenatal screen — FBC (Hb, platelets) is commonly requested.");
+            tips.Add("Antenatal screen - FBC (Hb, platelets) is commonly requested.");
 
         if (text.Contains("asthma") || text.Contains("rash") || text.Contains("eosinophil"))
-            tips.Add("Allergy / atopic background — consider eosinophil count or a peripheral film if indicated.");
+            tips.Add("Allergy / atopic background - consider eosinophil count or a peripheral film if indicated.");
 
         if (patient.Allergies.Any())
             tips.Add("Note recorded allergies before requesting contrast-related or drug-linked assays.");
 
         if (!tips.Any())
-            tips.Add("No specific flags on file — choose tests that match the clinical question in your notes.");
+            tips.Add("No specific flags on file - choose tests that match the clinical question in your notes.");
 
         return tips;
     }
@@ -815,10 +924,12 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             Urgency = r.UrgencyLevel,
             ClinicalNotes = r.ClinicalNotes,
             RequestStatusId = FromDoctorRequestStatus(r.Status),
+            IsActive = r.Status != DocRequestStatus.Cancelled,
             CancellationReason = r.CancellationReason,
             CancelledAt = r.CancelledAt,
             CancelledBy = r.CancelledBy,
             ReleasedAt = r.ReleasedAt,
+            AppointmentAt = r.AppointmentAt,
             ReleaseNote = r.ReleaseNote,
             ReleaseMode = r.ReleaseMode
         };
@@ -839,8 +950,6 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         foreach (var i in r.Items)
         {
-            var tt = TestTypeOf(i.TestTypeId);
-            var tat = tt?.TurnaroundMinutes ?? 60;
             LabSample? linked = null;
             if (i.SampleId is int sid && sampleMap.TryGetValue(sid, out var mapped))
                 linked = mapped;
@@ -850,7 +959,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                 TestTypeId = i.TestTypeId,
                 Sample = linked,
                 ProgressStatusId = FromDoctorItemStatus(i.Status),
-                DueDate = r.RequestDate.AddMinutes(tat),
+                DueDate = null,
                 ResultValue = i.ResultValue,
                 IsAbnormal = i.IsAbnormal,
                 Flag = i.Flag,
@@ -956,6 +1065,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         var now = DateTime.Now;
         entity.RequestStatusId = StatusMapper.RequestCancelled;
+        entity.IsActive = false;
         entity.CancellationReason = (dto.CancellationReason ?? "").Trim();
         entity.CancelledAt = now;
         entity.CancelledBy = DoctorName;
@@ -995,44 +1105,50 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             return RequestOfForDoctor(entity.TestRequestId);
 
         var now = DateTime.Now;
-        var mode = dto.ReleaseMode == "appointment" ? "appointment" : "results";
+        // Out-of-range results are discussed in person. The numbers are not released.
+        var abnormal = entity.RequestItems.Any(i => i.IsAbnormal);
+        var mode = abnormal || dto.ReleaseMode == "appointment" ? "appointment" : "results";
         var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
 
         entity.RequestStatusId = StatusMapper.RequestReleased;
         entity.ReleasedAt = now;
         entity.ReleaseMode = mode;
         entity.ReleaseNote = note;
+        entity.AppointmentAt = mode == "appointment" ? (dto.AppointmentAt ?? now) : null;
         entity.UpdatedAt = now;
 
-        // PatientTestResults FK PatientProfiles — create a profile if an older row is missing one.
+        // PatientTestResults FK PatientProfiles - create a profile if an older row is missing one.
         EnsurePatientProfile(entity.PatientUserId);
 
-        // Publish PatientTestResult rows for this request's patient + test names.
-        foreach (var item in entity.RequestItems)
+        // Only a normal release publishes the numbers. An appointment request leaves them unpublished.
+        if (mode == "results")
         {
-            var testName = item.TestType?.TestName ?? "Lab result";
-            var category = item.TestType?.Category?.CategoryName ?? "General";
-            var published = _db.PatientTestResults
-                .Where(p => p.PatientUserId == entity.PatientUserId && p.Name == testName)
-                .OrderByDescending(p => p.ResultDateUtc)
-                .FirstOrDefault();
+            foreach (var item in entity.RequestItems)
+            {
+                var testName = item.TestType?.TestName ?? "Lab result";
+                var category = item.TestType?.Category?.CategoryName ?? "General";
+                var published = _db.PatientTestResults
+                    .Where(p => p.PatientUserId == entity.PatientUserId && p.Name == testName)
+                    .OrderByDescending(p => p.ResultDateUtc)
+                    .FirstOrDefault();
 
-            if (published == null)
-            {
-                _db.PatientTestResults.Add(new PatientTestResult
+                if (published == null)
                 {
-                    PatientUserId = entity.PatientUserId,
-                    Name = testName,
-                    Category = category,
-                    ResultDateUtc = DateTime.UtcNow,
-                    IsPublished = true
-                });
-            }
-            else
-            {
-                published.IsPublished = true;
-                published.Category = category;
-                published.ResultDateUtc = DateTime.UtcNow;
+                    _db.PatientTestResults.Add(new PatientTestResult
+                    {
+                        PatientUserId = entity.PatientUserId,
+                        Name = testName,
+                        Category = category,
+                        ResultDateUtc = DateTime.UtcNow,
+                        IsPublished = true
+                    });
+                }
+                else
+                {
+                    published.IsPublished = true;
+                    published.Category = category;
+                    published.ResultDateUtc = DateTime.UtcNow;
+                }
             }
         }
 
@@ -1041,11 +1157,11 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             TestRequestId = entity.TestRequestId,
             At = now,
             Label = mode == "appointment"
-                ? "Patient notified — appointment requested"
+                ? "Appointment booked"
                 : "Patient notified of results",
             ByName = DoctorName,
             Detail = mode == "appointment"
-                ? "Patient asked to book a follow-up consultation."
+                ? $"Appointment booked for {entity.AppointmentAt:dd MMM yyyy, HH:mm}."
                 : "Results released to the patient portal."
         });
 
@@ -1055,7 +1171,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         if (patient != null && _email != null)
         {
             var body = mode == "appointment"
-                ? $"<p>Hello {patient.FirstName},</p><p>Your doctor has asked you to book an appointment to discuss your laboratory results for request <b>{entity.RequestNumber}</b>.</p>"
+                ? $"<p>Hello {patient.FirstName},</p><p>Your doctor has booked an appointment with you on <b>{entity.AppointmentAt:dddd d MMMM yyyy}</b> at <b>{entity.AppointmentAt:HH:mm}</b> to discuss your laboratory results for request <b>{entity.RequestNumber}</b>.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note: {System.Net.WebUtility.HtmlEncode(note)}</p>")
                 : $"<p>Hello {patient.FirstName},</p><p>Your laboratory results for request <b>{entity.RequestNumber}</b> are attached and are also available in the patient portal.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note from your doctor: {System.Net.WebUtility.HtmlEncode(note)}</p>");
@@ -1068,8 +1184,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             _ = _email.SendAsync(
                 patient.Email,
                 mode == "appointment"
-                    ? $"Appointment requested — {entity.RequestNumber}"
-                    : $"Results available — {entity.RequestNumber}",
+                    ? $"Appointment booked - {entity.RequestNumber}"
+                    : $"Results available - {entity.RequestNumber}",
                 body,
                 pdf == null ? null : DoctorResultPdf.FileName(released!),
                 pdf);
@@ -1138,7 +1254,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                         UrgencyLevel = r.UrgencyLevel,
                         RequestStatusKey = r.Status,
                         TechnicianNotes = string.IsNullOrWhiteSpace(i.TechnicianNotes)
-                            ? "—"
+                            ? "-"
                             : i.TechnicianNotes,
                         At = i.CompletedAt!.Value
                     };
@@ -1201,6 +1317,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         StatusMapper.ProgressCompleted => ItemStatus.Completed,
         StatusMapper.ProgressVerified => ItemStatus.Verified,
         StatusMapper.ProgressToBeReviewed => ItemStatus.ToBeReviewed,
+        StatusMapper.ProgressCancelled => ItemStatus.Cancelled,
         _ => ItemStatus.Submitted
     };
 
@@ -1211,7 +1328,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         ItemStatus.Completed => StatusMapper.ProgressCompleted,
         ItemStatus.Verified => StatusMapper.ProgressVerified,
         ItemStatus.ToBeReviewed => StatusMapper.ProgressToBeReviewed,
-        ItemStatus.Cancelled => StatusMapper.ProgressSubmitted,
+        ItemStatus.Cancelled => StatusMapper.ProgressCancelled,
         _ => StatusMapper.ProgressSubmitted
     };
 
@@ -1257,7 +1374,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
     /// <summary>
     /// PatientTestResults / consents / care links require a PatientProfiles row.
-    /// Older users may exist without one — create a minimal profile when missing.
+    /// Older users may exist without one - create a minimal profile when missing.
     /// </summary>
     private void EnsurePatientProfile(int patientUserId)
     {
@@ -1368,6 +1485,14 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     {
         var status = ToDoctorRequestStatus(e.RequestStatusId);
         var requestCancelled = status == DocRequestStatus.Cancelled;
+        var items = e.RequestItems
+            .OrderBy(i => i.RequestItemId)
+            .Select(i => MapItem(i, e.TestRequestId, requestCancelled))
+            .ToList();
+
+        // Captured values stay hidden until a second technician verifies them.
+        if (status == DocRequestStatus.Completed && items.Any(i => i.Status != ItemStatus.Verified))
+            status = DocRequestStatus.InProgress;
 
         return new DocRequest
         {
@@ -1378,12 +1503,14 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             RequestDate = e.RequestDate,
             UpdatedAt = e.UpdatedAt,
             Status = status,
+            IsActive = e.IsActive && !requestCancelled,
             UrgencyLevel = e.Urgency,
             ClinicalNotes = e.ClinicalNotes,
             CancellationReason = e.CancellationReason,
             CancelledAt = e.CancelledAt,
             CancelledBy = e.CancelledBy,
             ReleasedAt = e.ReleasedAt,
+            AppointmentAt = e.AppointmentAt,
             ReleaseNote = e.ReleaseNote,
             ReleaseMode = e.ReleaseMode,
             Samples = e.Samples
@@ -1398,10 +1525,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                     ReceivedAt = s.ReceivedAt
                 })
                 .ToList(),
-            Items = e.RequestItems
-                .OrderBy(i => i.RequestItemId)
-                .Select(i => MapItem(i, e.TestRequestId, requestCancelled))
-                .ToList(),
+            Items = items,
             Timeline = e.TimelineEvents
                 .OrderBy(t => t.At)
                 .ThenBy(t => t.EventId)

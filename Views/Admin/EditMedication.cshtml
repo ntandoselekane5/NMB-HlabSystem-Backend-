@@ -21,7 +21,6 @@
 </style>
 }
 
-<div class="page-header"><h2>Edit Medication</h2><p>Update medication information.</p></div>
 <div class="edit-card">
     <form asp-controller="Admin" asp-action="EditMedication" asp-route-id="@Model.Id" method="post">
         @Html.AntiForgeryToken()

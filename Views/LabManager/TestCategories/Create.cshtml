@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Add Test Category";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
     var category = new { Name = "", Description = "" };
@@ -51,8 +51,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add Test Category</h5>
-        <p class="mgr-form-subtitle">Create a new test category for your laboratory.</p>
 
         <form asp-controller="LabManager" asp-action="CreateTestCategory" method="post">
             @Html.AntiForgeryToken()

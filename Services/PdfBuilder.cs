@@ -12,7 +12,7 @@ namespace NMB_HlabSystem_Backend_.Services
     /// The project has no PDF dependency and cannot take one, so this emits the minimum
     /// structure a reader needs: a catalogue, a page tree, one content stream per page and the
     /// two standard Helvetica faces, followed by a byte-accurate cross-reference table.
-    /// It covers headings, paragraphs, ruled columns and page breaks — enough for lab reports,
+    /// It covers headings, paragraphs, ruled columns and page breaks - enough for lab reports,
     /// and deliberately nothing more.
     /// </remarks>
     public sealed class PdfBuilder

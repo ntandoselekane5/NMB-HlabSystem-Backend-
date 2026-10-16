@@ -34,6 +34,9 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<PatientMedication> PatientMedications => Set<PatientMedication>();
         public DbSet<TestCategory> TestCategories => Set<TestCategory>();
         public DbSet<TestType> TestTypes => Set<TestType>();
+        public DbSet<TestTypeConsumable> TestTypeConsumables => Set<TestTypeConsumable>();
+        public DbSet<BenchEquipment> BenchEquipments => Set<BenchEquipment>();
+        public DbSet<TestTypeEquipment> TestTypeEquipments => Set<TestTypeEquipment>();
         public DbSet<SampleType> SampleTypes => Set<SampleType>();
         public DbSet<Consumable> Consumables => Set<Consumable>();
         public DbSet<Supplier> Suppliers => Set<Supplier>();
@@ -64,6 +67,7 @@ namespace NMB_HlabSystem_Backend_.Data
         public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
             CancellationToken cancellationToken = default)
         {
+            EnforceInactiveRequestsReadOnly();
             AddAuditEntries();
             return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
@@ -72,8 +76,61 @@ namespace NMB_HlabSystem_Backend_.Data
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
+            EnforceInactiveRequestsReadOnly();
             AddAuditEntries();
             return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        /// <summary>Only the demo seeder may re-time requests that are already cancelled.</summary>
+        public bool AllowInactiveRequestChanges { get; set; }
+
+        /// <summary>
+        /// A cancelled request, and every sample, test line, result and history entry under it,
+        /// is read-only. The save that performs the cancellation passes because the stored row
+        /// is still active at that point.
+        /// </summary>
+        private void EnforceInactiveRequestsReadOnly()
+        {
+            if (AllowInactiveRequestChanges) return;
+
+            ChangeTracker.DetectChanges();
+            var requestIds = new HashSet<int>();
+            var itemIds = new HashSet<int>();
+            var resultIds = new HashSet<int>();
+
+            foreach (var entry in ChangeTracker.Entries())
+            {
+                if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+                    continue;
+
+                switch (entry.Entity)
+                {
+                    case LabTestRequest r when entry.State != EntityState.Added: requestIds.Add(r.TestRequestId); break;
+                    case LabSample s: requestIds.Add(s.TestRequestId); break;
+                    case LabRequestItem i: requestIds.Add(i.TestRequestId); break;
+                    case LabRequestTimelineEvent t: requestIds.Add(t.TestRequestId); break;
+                    case LabResultDelivery d: requestIds.Add(d.TestRequestId); break;
+                    case LabTestResult tr: itemIds.Add(tr.RequestItemId); break;
+                    case LabRejectionLog l: resultIds.Add(l.TestResultId); break;
+                }
+            }
+
+            if (resultIds.Count > 0)
+                itemIds.UnionWith(LabTestResults.AsNoTracking()
+                    .Where(x => resultIds.Contains(x.TestResultId)).Select(x => x.RequestItemId).ToList());
+            if (itemIds.Count > 0)
+                requestIds.UnionWith(LabRequestItems.AsNoTracking()
+                    .Where(x => itemIds.Contains(x.RequestItemId)).Select(x => x.TestRequestId).ToList());
+            requestIds.RemoveWhere(id => id <= 0);
+            if (requestIds.Count == 0) return;
+
+            var locked = LabTestRequests.AsNoTracking()
+                .Where(r => requestIds.Contains(r.TestRequestId)
+                    && (!r.IsActive || r.RequestStatusId == Services.StatusMapper.RequestCancelled))
+                .Select(r => r.RequestNumber)
+                .FirstOrDefault();
+            if (locked != null)
+                throw new InactiveRequestException(locked);
         }
 
         private void AddAuditEntries()
@@ -261,6 +318,29 @@ namespace NMB_HlabSystem_Backend_.Data
             modelBuilder.Entity<TestType>()
                 .HasOne(t => t.SampleType).WithMany(s => s.TestTypes)
                 .HasForeignKey(t => t.SampleTypeId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<TestType>()
+                .HasMany(t => t.Consumables)
+                .WithMany(c => c.TestTypes)
+                .UsingEntity<TestTypeConsumable>(
+                    j => j.HasOne(x => x.Consumable).WithMany().HasForeignKey(x => x.ConsumablesId),
+                    j => j.HasOne(x => x.TestType).WithMany().HasForeignKey(x => x.TestTypesId),
+                    j =>
+                    {
+                        j.ToTable("ConsumableTestType");
+                        j.HasKey(x => new { x.ConsumablesId, x.TestTypesId });
+                        j.Property(x => x.Quantity).HasDefaultValue(1);
+                    });
+            modelBuilder.Entity<TestType>()
+                .HasMany(t => t.BenchEquipment)
+                .WithMany(e => e.TestTypes)
+                .UsingEntity<TestTypeEquipment>(
+                    j => j.HasOne(x => x.BenchEquipment).WithMany().HasForeignKey(x => x.BenchEquipmentsId),
+                    j => j.HasOne(x => x.TestType).WithMany().HasForeignKey(x => x.TestTypesId),
+                    j =>
+                    {
+                        j.ToTable("TestTypeBenchEquipment");
+                        j.HasKey(x => new { x.BenchEquipmentsId, x.TestTypesId });
+                    });
             modelBuilder.Entity<Consumable>()
                 .HasOne(c => c.Supplier).WithMany(s => s.Consumables)
                 .HasForeignKey(c => c.SupplierId).OnDelete(DeleteBehavior.Restrict);
@@ -443,5 +523,14 @@ namespace NMB_HlabSystem_Backend_.Data
                     .OnDelete(DeleteBehavior.Cascade);
             });
         }
+    }
+
+    public class InactiveRequestException : InvalidOperationException
+    {
+        public InactiveRequestException(string requestNumber)
+            : base($"{requestNumber} was cancelled and is read-only. No further changes can be made to it.")
+            => RequestNumber = requestNumber;
+
+        public string RequestNumber { get; }
     }
 }

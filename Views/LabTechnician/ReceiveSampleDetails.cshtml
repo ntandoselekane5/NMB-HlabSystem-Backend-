@@ -3,17 +3,15 @@
     ViewData["Title"] = $"Receive {Model.RequestNumber}";
     Layout = "~/Views/Shared/_LabTechnicianLayout.cshtml";
     ViewData["ActivePage"] = "ReceiveSamples";
-    var overdue = Model.EarliestDue.HasValue && Model.EarliestDue.Value < DateTime.Now;
+    var bookedDues = Model.Tests
+        .Where(t => t.SampleReceivedAt.HasValue && t.DueDate.HasValue)
+        .Select(t => t.DueDate!.Value)
+        .ToList();
+    DateTime? earliestDue = bookedDues.Count == 0 ? null : bookedDues.Min();
+    var overdue = earliestDue.HasValue && earliestDue.Value < DateTime.Now;
 }
 
 <div class="tech-page-header">
-    <div>
-        <h2 class="tech-page-title">Receiving sheet ù @Model.RequestNumber</h2>
-        <p class="tech-page-subtitle">
-            Collect the containers listed below from storage, check each barcode against the tube in your hand,
-            correct it if the label differs, then confirm receipt.
-        </p>
-    </div>
     <a href="~/LabTechnician/ReceiveSamples" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-1"></i> Back to queue
     </a>
@@ -43,7 +41,7 @@
         <div class="tech-stat">
             <div class="tech-stat-label">Due</div>
             <div class="tech-stat-value fs-5 @(overdue ? "text-danger" : "")" style="font-size:18px!important">
-                @(Model.EarliestDue?.ToString("ddd dd MMM HH:mm") ?? "ù")
+                @(earliestDue?.ToString("ddd dd MMM HH:mm") ?? "Starts at receipt")
             </div>
         </div>
     </div>
@@ -86,11 +84,11 @@
 
                     @foreach (var sample in Model.Samples)
                     {
-                        <div class="border rounded-3 p-3 mb-3">
-                            <div class="row g-3 align-items-end">
-                                <div class="col-md-4">
+                        <div class="receive-line">
+                            <div class="receive-line__grid">
+                                <div>
                                     <span class="tech-meta-label">Sample type</span>
-                                    <div class="d-flex align-items-center gap-2 mt-1">
+                                    <div class="receive-line__value">
                                         @{ ViewData["ShowText"] = false; }
                                         @await Html.PartialAsync("_SampleType", (string)sample.SampleType)
                                         @{ ViewData["ShowText"] = true; }
@@ -103,20 +101,8 @@
                                     </div>
                                 </div>
 
-                                <div class="col-md-5">
-                                    <label class="form-label small mb-1">Scan the barcode on the tube</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        @{ ViewData["ShowText"] = false; ViewData["Large"] = true; }
-                                        @await Html.PartialAsync("_Barcode", (string)sample.Barcode)
-                                        @{ ViewData["ShowText"] = true; ViewData["Large"] = false; }
-                                        <input type="text" name="barcodes" class="form-control tech-barcode"
-                                               value="@(sample.Received ? sample.Barcode : "")"
-                                               placeholder="Expected: @sample.Barcode" autocomplete="off" required />
-                                    </div>
-                                    <div class="form-text">The scan must match the barcode the doctor registered.</div>
-                                </div>
-
-                                <div class="col-md-3">
+                                <div class="receive-line__status">
+                                    <span class="tech-meta-label">Status</span>
                                     @if (sample.Received)
                                     {
                                         <span class="badge bg-success bg-opacity-10 text-success border border-success">
@@ -129,17 +115,41 @@
                                     }
                                 </div>
 
-                                <div class="col-12">
-                                    <span class="tech-meta-label">Tests running off this container</span>
-                                    @foreach (var name in sample.TestNames)
-                                    {
-                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary me-1">@name</span>
-                                    }
+                                <div class="receive-barcode-block">
+                                    <span class="tech-meta-label">Barcode</span>
+                                    <div class="receive-barcode">
+                                        @{ ViewData["ShowText"] = false; ViewData["Large"] = true; }
+                                        @await Html.PartialAsync("_Barcode", (string)sample.Barcode)
+                                        @{ ViewData["ShowText"] = true; ViewData["Large"] = false; }
+                                        <input type="text" name="barcodes" class="form-control receive-barcode__input" readonly
+                                               value="@sample.Barcode" autocomplete="off" spellcheck="false" required
+                                               aria-label="Barcode @sample.Barcode" />
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-barcode-edit>
+                                            Edit
+                                        </button>
+                                    </div>
+                                    <div class="form-text">Locked so it is only changed on purpose. Edit it when the tube label differs from the request.</div>
                                 </div>
                             </div>
 
-                            @* Ids travel as one grouped value per container so a corrected barcode
-                               reaches every test running off that tube. *@
+                            <div class="receive-line__tests">
+                                <span class="tech-meta-label">Tests on this tube</span>
+                                <div class="receive-line__tests-row">
+                                    <div>
+                                        @foreach (var name in sample.TestNames)
+                                        {
+                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary me-1">@name</span>
+                                        }
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                            data-cancel-test="@string.Join(",", sample.TestRequestIds)"
+                                            data-cancel-name="@sample.SampleType"
+                                            data-cancel-last="@(sample.TestRequestIds.Count >= Model.Tests.Count ? "true" : "false")">
+                                        Cancel this sample
+                                    </button>
+                                </div>
+                            </div>
+
                             <input type="hidden" name="testRequestIdGroups" value="@string.Join(",", sample.TestRequestIds)" />
                         </div>
                     }
@@ -147,7 +157,7 @@
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" name="allowBarcodeCorrection" value="true" id="allowBarcodeCorrection" />
                         <label class="form-check-label small" for="allowBarcodeCorrection">
-                            The tube label differs from the request and I have confirmed the tube is correct ó update the request barcode.
+                            The tube label differs from the request and I have confirmed the tube is correct - update the request barcode.
                         </label>
                     </div>
 
@@ -180,6 +190,7 @@
                             <th class="text-center">Bench time</th>
                             <th>Due</th>
                             <th>Consumables</th>
+                            <th class="text-end pe-3">Cancel</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -195,8 +206,11 @@
                                 </td>
                                 <td>@test.Category</td>
                                 <td class="text-center">@test.TurnaroundDisplay</td>
-                                <td class="@(test.IsOverdue ? "text-danger fw-bold" : "")">
-                                    @(test.DueDate?.ToString("dd MMM HH:mm") ?? "ù")
+                                <td class="@(test.SampleReceivedAt.HasValue && test.IsOverdue ? "text-danger fw-bold" : "")">
+                                    @(test.SampleReceivedAt.HasValue && test.DueDate.HasValue
+                                        ? test.DueDate.Value.ToString("dd MMM HH:mm")
+                                        : "Starts at receipt")
+                                    <div class="small text-muted fw-normal">@test.StabilityDisplay</div>
                                 </td>
                                 <td>
                                     @if (test.ConsumablesAvailable)
@@ -210,6 +224,14 @@
                                         </span>
                                     }
                                 </td>
+                                <td class="text-end pe-3">
+                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                            data-cancel-test="@test.TestRequestId"
+                                            data-cancel-name="@test.TestName"
+                                            data-cancel-last="@(Model.Tests.Count == 1 ? "true" : "false")">
+                                        Cancel
+                                    </button>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -217,28 +239,131 @@
             </div>
         </div>
 
-        <div class="tech-card mt-3">
+        <div class="tech-card mt-3" id="cancelTestCard" hidden>
             <div class="tech-card-header text-danger">
-                <i class="bi bi-x-octagon me-2"></i>Cancel this request (e.g. clotted, haemolysed or unlabelled sample)
+                <i class="bi bi-x-octagon me-2"></i><span id="cancelTestHeading">Cancel this test</span>
             </div>
             <div class="card-body">
-                <form method="post" asp-action="CancelRequest">
+                <p class="small text-muted" id="cancelTestNote"></p>
+                <form method="post" asp-action="CancelTests" id="cancelTestForm">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="requestNumber" value="@Model.RequestNumber" />
+                    <div id="cancelTestIds"></div>
                     <label class="form-label small mb-1" for="cancellationReason">Reason (sent to the requesting doctor)</label>
                     <textarea id="cancellationReason" name="cancellationReason" class="form-control mb-2" rows="2"
                               maxlength="500" required></textarea>
-                    <button type="submit" class="btn btn-outline-danger"
+                    <button type="submit" class="btn btn-outline-danger" id="cancelTestSubmit"
                             data-tech-confirm
-                            data-confirm-title="Cancel @Model.RequestNumber?"
-                            data-confirm-body="The request will be closed and the requesting doctor will be emailed the reason."
-                            data-confirm-action="Yes, cancel request"
+                            data-confirm-title="Cancel this test?"
+                            data-confirm-body="Only this test is cancelled. The rest of the request stays open."
+                            data-confirm-action="Yes, cancel this test"
                             data-confirm-variant="btn-danger">
-                        <i class="bi bi-x-circle me-1"></i>Cancel request
+                        <i class="bi bi-x-circle me-1"></i>Cancel this test
                     </button>
                 </form>
             </div>
         </div>
     </div>
 </div>
+
+<style>
+    .receive-line {
+        border: 1px solid var(--tech-border, #e4e0da);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 12px;
+        background: #fff;
+    }
+    .receive-line__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 24px;
+        row-gap: 14px;
+        align-items: start;
+    }
+    .receive-line__value {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+    }
+    .receive-line__status { text-align: right; }
+    .receive-line__status .badge { display: inline-block; margin-top: 6px; }
+    .receive-barcode-block { grid-column: 1 / -1; }
+    .receive-barcode {
+        display: grid;
+        grid-template-columns: auto minmax(14ch, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        margin-top: 6px;
+    }
+    .receive-barcode__input {
+        width: 100%;
+        min-width: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.04em;
+    }
+    .receive-barcode__input[readonly] { background: #f6f4f1; }
+    .receive-line__tests { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--tech-border, #e4e0da); }
+    .receive-line__tests-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .receive-line__tests-row .btn { margin-left: auto; }
+    @@media (max-width: 900px) {
+        .receive-line__grid { grid-template-columns: 1fr; }
+        .receive-line__status { text-align: left; }
+        .receive-line__tests-row .btn { margin-left: 0; }
+    }
+</style>
+<script>
+    document.querySelectorAll("[data-barcode-edit]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            var input = btn.parentElement.querySelector("input");
+            if (!input) return;
+            input.readOnly = false;
+            input.focus();
+            input.select();
+            btn.hidden = true;
+            var box = document.getElementById("allowBarcodeCorrection");
+            if (box) box.checked = true;
+        });
+    });
+
+    document.querySelectorAll("[data-cancel-test]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            var card = document.getElementById("cancelTestCard");
+            var holder = document.getElementById("cancelTestIds");
+            var submit = document.getElementById("cancelTestSubmit");
+            var last = btn.getAttribute("data-cancel-last") === "true";
+            var name = btn.getAttribute("data-cancel-name") || "this test";
+            holder.innerHTML = "";
+            btn.getAttribute("data-cancel-test").split(",").forEach(function (id) {
+                if (!id) return;
+                var input = document.createElement("input");
+                input.type = "hidden";
+                input.name = "testRequestIds";
+                input.value = id.trim();
+                holder.appendChild(input);
+            });
+            document.getElementById("cancelTestHeading").textContent = last
+                ? "Cancel " + name + " and close the request"
+                : "Cancel " + name;
+            document.getElementById("cancelTestNote").textContent = last
+                ? "This is the last open test, so cancelling it closes the whole request."
+                : "Only this test is cancelled. The other tests on the request stay open.";
+            submit.setAttribute("data-confirm-title", last ? "Cancel the last test?" : "Cancel " + name + "?");
+            submit.setAttribute("data-confirm-body", last
+                ? "This is the only test left, so the whole request will be closed and the doctor will be emailed."
+                : "Only this test is cancelled. The rest of the request stays open.");
+            submit.setAttribute("data-confirm-action", last ? "Yes, cancel the request" : "Yes, cancel this test");
+            card.hidden = false;
+            card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            document.getElementById("cancellationReason").focus();
+        });
+    });
+</script>
 

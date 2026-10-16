@@ -57,7 +57,7 @@
                             Normal Range: <span class="mono">@a.RefRange</span>
                         </div>
                         <div>
-                            Technician note: @(string.IsNullOrWhiteSpace(a.TechnicianNotes) || a.TechnicianNotes == "—" ? "None" : a.TechnicianNotes)
+                            Technician note: @(string.IsNullOrWhiteSpace(a.TechnicianNotes) || a.TechnicianNotes == "-" ? "None" : a.TechnicianNotes)
                         </div>
                     </div>
                 </div>
@@ -75,10 +75,10 @@
                         <button type="button"
                                 class="btn btn-sm"
                                 data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = a.RequestId })"
-                                data-dc-title="Notify patient"
+                                data-dc-title="Book appointment"
                                 data-dc-eyebrow="@a.RequestNumber"
                                 data-dc-size="lg">
-                            Notify Patient
+                            Book appointment
                         </button>
                     }
                     else

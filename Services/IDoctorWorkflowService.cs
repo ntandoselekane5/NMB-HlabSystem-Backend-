@@ -27,6 +27,10 @@ public interface IDoctorWorkflowService
     IReadOnlyList<string> AllergyNames { get; }
     IReadOnlyList<string> MedicationNames { get; }
 
+    IReadOnlyList<ClinicalCatalogueGroup> ConditionCatalogue { get; }
+    IReadOnlyList<ClinicalCatalogueGroup> AllergyCatalogue { get; }
+    IReadOnlyList<ClinicalCatalogueGroup> MedicationCatalogue { get; }
+
     DocPatient Nobody { get; }
 
     DocPatient PatientOf(int id);
@@ -56,6 +60,7 @@ public interface IDoctorWorkflowService
     DocRequest RegisterRequest(DocRequest r);
     DocRequest RegisterRequest(SubmitRequestDto dto);
     List<(string SampleType, string TubeColour, List<string> Tests)> RequiredSamples(IEnumerable<int> testTypeIds);
+    List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)> SamplesPerTest(IEnumerable<int> testTypeIds);
     DocRequest? LatestRequestForPatient(int patientId);
     HashSet<int> RecentTestTypeIds(int patientId);
     List<string> SuggestTests(DocPatient patient);
@@ -68,6 +73,7 @@ public interface IDoctorWorkflowService
     string? RequestConsent(int patientId);
     string? RetractConsentRequest(int patientId);
     List<DocSharedResult> SharedResults(int patientId);
+    List<DocRestrictedResult> RestrictedResults(int patientId);
     DocRequest? CancelRequest(CancelRequestDto dto);
     DocRequest? ReleaseResults(ReleaseResultsDto dto);
     DashboardStatsDto GetDashboardStats();

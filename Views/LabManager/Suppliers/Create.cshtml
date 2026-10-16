@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Add New Supplier";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
     var supplier = new { Name = "", Contact = "", Email = "" };
@@ -50,10 +50,8 @@
 </style>
 
 
-<<div class="mgr-form-wrap">
+<div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Add New Supplier</h5>
-        <p class="mgr-form-subtitle">Register a new supplier in the system for ordering consumables.</p>
 
         <!-- Optional: Display error messages if creation fails -->
         @if (TempData["StatusMessage"] != null)

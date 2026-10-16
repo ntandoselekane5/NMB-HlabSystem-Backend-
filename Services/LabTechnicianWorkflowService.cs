@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -141,6 +141,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (entity == null) return null;
 
         var line = GetWorkLine(entity.RequestItemId);
+        if (line == null) return null;
         var mapped = MapResult(entity, line);
         if (line != null && mapped.TestTypeId == 0)
             mapped.TestTypeId = line.TestTypeId;
@@ -161,7 +162,9 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (StatusMapper.IsTerminalRequestStatus(request.RequestStatusId))
             return;
 
-        var items = request.RequestItems.ToList();
+        var items = request.RequestItems
+            .Where(i => !StatusMapper.IsCancelledProgress(i.ProgressStatusId))
+            .ToList();
         if (items.Count == 0) return;
 
         var anySampleReceived = request.Samples.Any(s => s.ReceivedAt.HasValue)
@@ -184,9 +187,10 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         string status;
         if (!anySampleReceived)
             status = StatusNames.Pending;
-        else if (items.TrueForAll(i => StatusMapper.IsCapturedProgress(i.ProgressStatusId)))
+        else if (items.TrueForAll(i => i.ProgressStatusId == StatusMapper.ProgressVerified))
             status = StatusNames.Completed;
-        else if (items.Exists(i => StatusMapper.IsStartedProgress(i.ProgressStatusId)))
+        else if (items.Exists(i => StatusMapper.IsStartedProgress(i.ProgressStatusId))
+                 || items.TrueForAll(i => StatusMapper.IsCapturedProgress(i.ProgressStatusId)))
             status = StatusNames.InProgress;
         else
             status = StatusNames.SamplesReceived;
@@ -206,11 +210,16 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         var request = _db.LabTestRequests
             .Include(r => r.RequestItems)
             .ThenInclude(i => i.Sample)
+            .Include(r => r.RequestItems)
+            .ThenInclude(i => i.TestType)
+            .ThenInclude(t => t.SampleType)
             .Include(r => r.Samples)
             .FirstOrDefault(r => r.RequestNumber == dto.RequestNumber);
 
         if (request == null)
             return SelectTestResultDto.Fail("Request not found.");
+        if (ReadOnlyIfCancelled(request) is { } locked)
+            return locked;
 
         var idGroups = dto.IdGroups ?? Array.Empty<string>();
         var barcodes = dto.Barcodes ?? Array.Empty<string>();
@@ -283,9 +292,13 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 {
                     sample.ReceivedAt = DateTime.Now;
                     sample.ReceivedBy = techName;
-                    item.ProgressStatusId = StatusMapper.ProgressSubmitted;
+                    if (!StatusMapper.IsCancelledProgress(item.ProgressStatusId))
+                        item.ProgressStatusId = StatusMapper.ProgressSubmitted;
                     received++;
                 }
+
+                if (sample.ReceivedAt.HasValue && !StatusMapper.IsCancelledProgress(item.ProgressStatusId))
+                    item.DueDate = SpecimenStability.DueAt(sample.ReceivedAt.Value, item.TestType);
             }
         }
 
@@ -311,6 +324,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         if (item == null)
             return SelectTestResultDto.Fail("Test line not found.");
+        if (ReadOnlyIfCancelled(item.TestRequest) is { } locked)
+            return locked;
 
         var sample = item.Sample ?? EnsureSampleForItem(item.TestRequest, item);
         var trimmed = barcode.Trim();
@@ -341,6 +356,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         if (item == null)
             return SelectTestResultDto.Fail("Test line not found.");
+        if (ReadOnlyIfCancelled(item.TestRequest) is { } locked)
+            return locked;
 
         var userId = tech.UserId.ToString();
         if (!IsQualifiedFor(userId, item.TestTypeId))
@@ -399,6 +416,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         if (item == null)
             return SelectTestResultDto.Fail("Test line not found.");
+        if (ReadOnlyIfCancelled(item.TestRequest) is { } locked)
+            return locked;
 
         if (item.AssignedLabTechnicianUserId != tech.UserId)
             return SelectTestResultDto.Fail("This test is not on your workload. Select it first.");
@@ -473,6 +492,9 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         if (result == null)
             return SelectTestResultDto.Fail("Result not found.");
+
+        if (ReadOnlyIfCancelled(result.RequestItem.TestRequest) is { } locked)
+            return locked;
 
         if (result.ResultStatusId != StatusMapper.ResultCaptured)
             return SelectTestResultDto.Fail("Only captured results awaiting verification can be approved.");
@@ -552,6 +574,9 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (result == null)
             return SelectTestResultDto.Fail("Result not found.");
 
+        if (ReadOnlyIfCancelled(result.RequestItem.TestRequest) is { } locked)
+            return locked;
+
         if (result.ResultStatusId != StatusMapper.ResultCaptured)
             return SelectTestResultDto.Fail("Only captured results awaiting verification can be rejected.");
 
@@ -624,6 +649,9 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (result == null)
             return SelectTestResultDto.Fail("Result not found.");
 
+        if (ReadOnlyIfCancelled(result.RequestItem.TestRequest) is { } locked)
+            return locked;
+
         if (result.ResultStatusId != StatusMapper.ResultToBeReviewed)
             return SelectTestResultDto.Fail("Only rejected results can be re-captured.");
 
@@ -676,9 +704,11 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (request == null)
             return SelectTestResultDto.Fail("Request not found.");
 
+        if (ReadOnlyIfCancelled(request) is { } locked)
+            return locked;
+
         if (request.RequestStatusId is StatusMapper.RequestCompleted
-            or StatusMapper.RequestReleased
-            or StatusMapper.RequestCancelled)
+            or StatusMapper.RequestReleased)
             return SelectTestResultDto.Fail("This request can no longer be cancelled.");
 
         var qualifiedIds = AssignedTestTypeIds(tech.UserId.ToString());
@@ -686,13 +716,99 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             return SelectTestResultDto.Fail("You are not assigned to any test on this request, so you cannot cancel it.");
 
         var techName = TechDisplayName(tech);
+        CloseRequest(request, reason, techName, DateTime.Now);
+        _db.SaveChanges();
+
+        return SelectTestResultDto.Ok($"{requestNumber} cancelled. The requesting doctor will be notified.", $"#{requestNumber}");
+    }
+
+    /// <summary>
+    /// Cancels the chosen test lines. When that leaves no open test on the request, the whole request is cancelled.
+    /// </summary>
+    public SelectTestResultDto CancelTests(IReadOnlyCollection<int> requestItemIds, string reason, string? techExternalKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3)
+            return SelectTestResultDto.Fail("A cancellation reason is required.");
+        if (requestItemIds == null || requestItemIds.Count == 0)
+            return SelectTestResultDto.Fail("Choose the test to cancel.");
+
+        var tech = GetTechnician(techExternalKey);
+        if (tech == null)
+            return SelectTestResultDto.Fail("Technician profile not found.");
+
+        var ids = requestItemIds.Distinct().ToList();
+        var items = _db.LabRequestItems
+            .Include(i => i.TestType)
+            .Include(i => i.TestRequest)
+            .Where(i => ids.Contains(i.RequestItemId))
+            .ToList();
+        if (items.Count != ids.Count)
+            return SelectTestResultDto.Fail("One of the selected tests could not be found.");
+
+        var request = items[0].TestRequest;
+        if (items.Any(i => i.TestRequestId != request.TestRequestId))
+            return SelectTestResultDto.Fail("Those tests are not on the same request.");
+        if (ReadOnlyIfCancelled(request) is { } locked)
+            return locked;
+        if (request.RequestStatusId is StatusMapper.RequestCompleted or StatusMapper.RequestReleased)
+            return SelectTestResultDto.Fail("This request can no longer be cancelled.");
+
+        var qualifiedIds = AssignedTestTypeIds(tech.UserId.ToString());
+        if (!_db.LabRequestItems.Any(i => i.TestRequestId == request.TestRequestId && qualifiedIds.Contains(i.TestTypeId)))
+            return SelectTestResultDto.Fail("You are not assigned to any test on this request, so you cannot cancel it.");
+
+        if (items.Any(i => i.ProgressStatusId is StatusMapper.ProgressCompleted or StatusMapper.ProgressVerified))
+            return SelectTestResultDto.Fail("A test that already has a captured result cannot be cancelled.");
+
+        var open = items.Where(i => !StatusMapper.IsCancelledProgress(i.ProgressStatusId)).ToList();
+        if (open.Count == 0)
+            return SelectTestResultDto.Fail("That test is already cancelled.");
+
+        var techName = TechDisplayName(tech);
         var now = DateTime.Now;
+        foreach (var item in open)
+            item.ProgressStatusId = StatusMapper.ProgressCancelled;
+
+        var names = string.Join(", ", open.Select(i => i.TestType?.TestName ?? "Test"));
+        var remaining = _db.LabRequestItems.Count(i =>
+            i.TestRequestId == request.TestRequestId
+            && !ids.Contains(i.RequestItemId)
+            && i.ProgressStatusId != StatusMapper.ProgressCancelled);
+
+        if (remaining == 0)
+        {
+            CloseRequest(request, reason, techName, now);
+            _db.SaveChanges();
+            return SelectTestResultDto.Ok(
+                $"{names} was the last open test, so {request.RequestNumber} is cancelled. The requesting doctor will be notified.",
+                "request");
+        }
+
+        _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+        {
+            TestRequestId = request.TestRequestId,
+            At = now,
+            Label = "Test cancelled by laboratory",
+            ByName = techName,
+            Detail = $"{names}. {reason.Trim()}"
+        });
+        request.UpdatedAt = now;
+        _db.SaveChanges();
+        SyncRequestStatus(request.RequestNumber);
+
+        return SelectTestResultDto.Ok(
+            $"{names} cancelled on {request.RequestNumber}. The other tests on this request stay open.",
+            "test");
+    }
+
+    private void CloseRequest(LabTestRequest request, string reason, string techName, DateTime now)
+    {
         request.RequestStatusId = StatusMapper.RequestCancelled;
+        request.IsActive = false;
         request.CancellationReason = reason.Trim();
         request.CancelledAt = now;
         request.CancelledBy = techName;
         request.UpdatedAt = now;
-
         _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
         {
             TestRequestId = request.TestRequestId,
@@ -701,9 +817,6 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             ByName = techName,
             Detail = request.CancellationReason
         });
-        _db.SaveChanges();
-
-        return SelectTestResultDto.Ok($"{requestNumber} cancelled. The requesting doctor will be notified.", $"#{requestNumber}");
     }
 
     // ── Consumables ──────────────────────────────────────────
@@ -736,6 +849,18 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             }
         }).ToList();
     }
+
+    public List<BenchEquipmentDto> EquipmentForTestType(int testTypeId) =>
+        _db.TestTypeEquipments.AsNoTracking()
+            .Where(x => x.TestTypesId == testTypeId && x.BenchEquipment.IsActive)
+            .OrderBy(x => x.BenchEquipment.Name)
+            .Select(x => new BenchEquipmentDto
+            {
+                Name = x.BenchEquipment.Name,
+                Purpose = x.BenchEquipment.Purpose,
+                ImageFileName = x.BenchEquipment.ImageFileName
+            })
+            .ToList();
 
     public bool HasSufficientConsumables(int testTypeId) =>
         ShortStockedConsumables(testTypeId).Count == 0;
@@ -1081,10 +1206,19 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
     // ── Mapping / private helpers ────────────────────────────
 
+    private static SelectTestResultDto? ReadOnlyIfCancelled(LabTestRequest request) =>
+        request.IsActive && request.RequestStatusId != StatusMapper.RequestCancelled
+            ? null
+            : SelectTestResultDto.Fail($"{request.RequestNumber} was cancelled and is read-only. No further changes can be made to it.");
+
+    /// <summary>Cancelled requests are kept for the requesting doctor only, so the lab never sees them.</summary>
     private List<LabRequestItem> LoadItems(Func<IQueryable<LabRequestItem>, IQueryable<LabRequestItem>>? filter = null)
     {
         IQueryable<LabRequestItem> q = _db.LabRequestItems
             .AsNoTracking()
+            .Where(i => i.TestRequest.IsActive
+                && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled
+                && i.ProgressStatusId != StatusMapper.ProgressCancelled)
             .Include(i => i.TestRequest).ThenInclude(r => r.PatientUser)
             .Include(i => i.TestRequest).ThenInclude(r => r.DoctorUser)
             .Include(i => i.TestRequest).ThenInclude(r => r.RequestStatus)
@@ -1293,6 +1427,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         MinNormalRange = t.NormalRangeMin.ToString(CultureInfo.InvariantCulture),
         MaxNormalRange = t.NormalRangeMax.ToString(CultureInfo.InvariantCulture),
         TurnaroundTimeMinutes = t.TurnaroundTimeMinutes,
+        SpecimenViabilityMinutes = t.SpecimenViabilityMinutes ?? t.SampleType?.SpecimenViabilityMinutes ?? 0,
+        RefrigeratedStabilityMinutes = t.RefrigeratedStabilityMinutes ?? t.SampleType?.RefrigeratedStabilityMinutes ?? 0,
         SampleTypeName = t.SampleType?.Name ?? "",
         StorageLocation = "",
         TestCategory = t.Category == null ? null : new StubTestCategory
@@ -1339,7 +1475,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (patientUser == null) return "";
         var age = AgeFromDob(patientUser.DateOfBirth);
         var idNumber = patientUser.SAIdNumber ?? "";
-        return $"{patientUser.FirstName} {patientUser.Surname} ({idNumber}) — {age} yrs";
+        return $"{patientUser.FirstName} {patientUser.Surname} ({idNumber}) - {age} yrs";
     }
 
     private static int AgeFromDob(DateTime dob)

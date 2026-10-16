@@ -4,17 +4,20 @@
     var noticeTitle = TempData["ShellNoticeTitle"] as string;
 }
 
-@* Logout confirmation — signs the user out for real (POST + antiforgery). *@
+@* Logout confirmation - signs the user out for real (POST + antiforgery). *@
 <div class="app-modal" id="appLogoutModal" role="dialog" aria-modal="true" aria-labelledby="appLogoutTitle">
-    <div class="app-modal-box">
-        <div class="app-modal-icon"><i class="bi bi-box-arrow-right"></i></div>
-        <h3 class="app-modal-title" id="appLogoutTitle">Confirm Logout</h3>
-        <p class="app-modal-text">Are you sure you want to logout? Any unsaved changes on this page will be lost.</p>
-        <div class="app-modal-actions">
-            <button type="button" class="app-modal-btn is-cancel" data-app-modal-close>Cancel</button>
+    <div class="nmb-confirm" data-tone="warning">
+        <button type="button" class="nmb-confirm__close" data-app-modal-close aria-label="Close">
+            <i class="bi bi-x-lg"></i>
+        </button>
+        <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-box-arrow-right"></i></div>
+        <h3 class="nmb-confirm__title" id="appLogoutTitle">Confirm logout</h3>
+        <p class="nmb-confirm__text">You will be signed out. Any unsaved changes on this page will be lost.</p>
+        <div class="nmb-confirm__actions">
+            <button type="button" class="nmb-confirm__btn is-ghost" data-app-modal-close>Cancel</button>
             <form method="post" action="/Account/Logout">
                 @Html.AntiForgeryToken()
-                <button type="submit" class="app-modal-btn is-primary">Logout</button>
+                <button type="submit" class="nmb-confirm__btn is-primary">Logout</button>
             </form>
         </div>
     </div>
@@ -22,14 +25,14 @@
 
 @* Generic confirm / validation dialog driven by AppShell.confirm() and AppShell.alert(). *@
 <div class="app-modal" id="appDialog" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle">
-    <div class="app-modal-box">
-        <div class="app-modal-icon" id="appDialogIcon"><i class="bi bi-question-lg"></i></div>
-        <h3 class="app-modal-title" id="appDialogTitle">Please confirm</h3>
-        <p class="app-modal-text" id="appDialogText"></p>
-        <ul class="app-modal-list" id="appDialogList"></ul>
-        <div class="app-modal-actions">
-            <button type="button" class="app-modal-btn is-cancel" id="appDialogCancel">Cancel</button>
-            <button type="button" class="app-modal-btn is-primary" id="appDialogOk">Confirm</button>
+    <div class="nmb-confirm" id="appDialogCard" data-tone="primary">
+        <div class="nmb-confirm__icon" id="appDialogIcon" aria-hidden="true"><i class="bi bi-question-lg"></i></div>
+        <h3 class="nmb-confirm__title" id="appDialogTitle">Please confirm</h3>
+        <p class="nmb-confirm__text" id="appDialogText"></p>
+        <ul class="nmb-confirm__list" id="appDialogList"></ul>
+        <div class="nmb-confirm__actions">
+            <button type="button" class="nmb-confirm__btn is-ghost" id="appDialogCancel">Cancel</button>
+            <button type="button" class="nmb-confirm__btn is-primary" id="appDialogOk">Confirm</button>
         </div>
     </div>
 </div>

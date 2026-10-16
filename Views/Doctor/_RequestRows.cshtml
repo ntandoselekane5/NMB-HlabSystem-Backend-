@@ -1,7 +1,7 @@
 @model List<DocRequest>
 @*
     The request table body. Re-rendered on its own whenever a tab is
-    switched, a search runs, or an action succeeds — the page never reloads.
+    switched, a search runs, or an action succeeds - the page never reloads.
 *@
 
 <div class="table-scroll">
@@ -64,6 +64,10 @@
 
                         <td>
                             <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span>
+                            @if (r.IsReadOnly)
+                            {
+                                <span class="chip chip--muted" title="Cancelled requests are kept as read-only records">Inactive</span>
+                            }
                         </td>
 
                         <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
@@ -74,17 +78,17 @@
                                         data-dc-drawer="@detailUrl"
                                         data-dc-title="@r.RequestNumber"
                                         data-dc-eyebrow="Test request">
-                                    Open
+                                    @(r.IsReadOnly ? "View" : "Open")
                                 </button>
 
                                 @if (RequestStatus.CanRelease(r.Status))
                                 {
                                     <button type="button" class="btn btn-sm"
                                             data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = r.RequestId })"
-                                            data-dc-title="Notify patient"
+                                            data-dc-title="@(r.HasAbnormal ? "Book appointment" : "Notify patient")"
                                             data-dc-eyebrow="@r.RequestNumber"
                                             data-dc-size="lg">
-                                        Notify
+                                        @(r.HasAbnormal ? "Book appointment" : "Notify")
                                     </button>
                                 }
                                 else if (RequestStatus.CanCancel(r.Status))

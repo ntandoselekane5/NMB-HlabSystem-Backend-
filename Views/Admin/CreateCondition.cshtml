@@ -20,7 +20,6 @@
     @@media(max-width:600px){.condition-row{grid-template-columns:1fr}}
 </style>
 }
-<div class="condition-header"><h2>Create Condition</h2><p>Add a condition to the reference list.</p></div>
 <div class="condition-card">
     <form asp-controller="Admin" asp-action="CreateCondition" method="post">
         @Html.AntiForgeryToken()

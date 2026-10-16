@@ -12,10 +12,7 @@
 </style>
 
 <div class="report-card">
-    <h2 class="mgr-page-title">Management Reports</h2>
-    <p class="text-muted">Generate a report of total tests performed by category for the selected date range.</p>
-
-    <form asp-action="Reports" method="post" class="mt-3">
+    <form asp-action="Reports" method="post">
         @Html.AntiForgeryToken()
         <div class="report-row">
             <div class="form-group">

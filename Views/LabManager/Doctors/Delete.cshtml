@@ -5,46 +5,31 @@
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
 }
 <div class="row justify-content-center">
-    <div class="col-md-6">
-
-        <div class="card shadow-sm border-danger">
-            <div class="card-header bg-danger text-white">
-                <h5 class="mb-0">Confirm Deactivate</h5>
+    <div class="col-md-7 col-lg-5">
+        <div class="nmb-confirm" data-tone="danger">
+            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+            <h2 class="nmb-confirm__title">Deactivate this doctor?</h2>
+            <p class="nmb-confirm__text">Dr. @Model.Name @Model.Surname will lose access to the portal.</p>
+            <dl class="nmb-confirm__facts">
+                <dt>Specialty</dt>
+                <dd>@Model.Specialty</dd>
+                <dt>Contact</dt>
+                <dd>@Model.ContactNumber</dd>
+                <dt>Email</dt>
+                <dd>@Model.EmailAddress</dd>
+            </dl>
+            <div class="nmb-confirm__note">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>The account is deactivated, not deleted. They will no longer appear in lists or be able to sign in.</span>
             </div>
-            <div class="card-body">
-                <p>Are you sure you want to deactivate the following doctor?</p>
-
-                <dl class="row">
-                    <dt class="col-sm-4">Doctor Name</dt>
-                    <dd class="col-sm-8">Dr. @Model.Name @Model.Surname</dd>
-
-                    <dt class="col-sm-4">Specialty</dt>
-                    <dd class="col-sm-8">@Model.Specialty</dd>
-
-                    <dt class="col-sm-4">Contact Number</dt>
-                    <dd class="col-sm-8">@Model.ContactNumber</dd>
-
-                    <dt class="col-sm-4">Email</dt>
-                    <dd class="col-sm-8">@Model.EmailAddress</dd>
-                </dl>
-
-                <div class="alert alert-warning">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    This will deactivate the account. The doctor will no longer appear in lists or be able to sign in.
+            <form asp-action="DeleteDoctor" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="DoctorID" value="@Model.Id" />
+                <div class="nmb-confirm__actions">
+                    <a asp-controller="LabManager" asp-action="Doctors" class="nmb-confirm__btn is-ghost">Cancel</a>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Yes, deactivate</button>
                 </div>
-
-                <form asp-action="DeleteDoctor" method="post">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="DoctorID" value="@Model.Id" />
-
-                    <div class="d-flex justify-content-between">
-                        <a asp-controller="LabManager" asp-action="Doctors" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-danger">Yes, Deactivate</button>
-                    </div>
-                </form>
-
-            </div>
+            </form>
         </div>
-
     </div>
 </div>

@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model List<Order>
 @{
     ViewData["Title"] = "Orders";
@@ -75,7 +75,6 @@
 </style>
 
 <div class="mgr-page-header">
-    <h2 class="mgr-page-title">Orders</h2>
     <a asp-action="CreateOrder" class="btn mgr-btn-primary">
         <i class="bi bi-cart-plus me-1"></i> Create Order
     </a>
@@ -185,7 +184,10 @@
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@order.Id" />
                                         <button type="submit" class="btn btn-sm btn-success mgr-action-btn"
-                                                onclick="return confirm('Mark remaining items as complete? This will update consumable inventory.');">
+                                                data-app-confirm="Every remaining line will be marked received and stock will be updated."
+                                                data-confirm-title="Receive the remaining items?"
+                                                data-confirm-tone="success"
+                                                data-confirm-ok="Receive">
                                             <i class="bi bi-box-arrow-in-down me-1"></i> Receive
                                         </button>
                                     </form>
@@ -199,27 +201,24 @@
     }
 </div>
 <div class="modal fade" id="cancelOrderModal" tabindex="-1" aria-labelledby="cancelOrderModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
+    <div class="modal-dialog modal-dialog-centered nmb-confirm-dialog">
+        <div class="modal-content nmb-confirm" data-tone="danger">
             <form asp-action="CancelOrder" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="cancelOrderId" name="id" value="" />
-
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title"id="cancelOrderModalLabel">Cancel Order #<span id="cancelOrderNumber"></span></h5>
+                <button type="button" class="nmb-confirm__close" data-bs-dismiss="modal" aria-label="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+                <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+                <h2 class="nmb-confirm__title" id="cancelOrderModalLabel">Cancel order #<span id="cancelOrderNumber"></span>?</h2>
+                <p class="nmb-confirm__text">This order will be closed. The cancellation cannot be undone.</p>
+                <div class="nmb-confirm__extra">
+                    <label for="cancellationReason" class="form-label fw-semibold">Reason for cancellation <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="cancellationReason" name="cancellationReason" rows="3" required placeholder="For example, ordered by mistake or the wrong supplier."></textarea>
                 </div>
-
-                <div class="modal-body">
-                    <p class="text-muted">Are you sure you want to cancel this order? This action cannot be undone.</p>
-                    <div class="mb-3">
-                        <label for="cancellationReason" class="form-label fw-semibold">Reason for Cancellation <span class="text-danger">*</span></label>
-                        <textarea class="form-control" id="cancellationReason" name="cancellationReason" rows="3" required placeholder="e.g., Ordered by mistake, wrong supplier..."></textarea>
-                    </div>
-                </div>
-
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-danger">Confirm Cancellation</button>
+                <div class="nmb-confirm__actions">
+                    <button type="button" class="nmb-confirm__btn is-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Confirm cancellation</button>
                 </div>
             </form>
         </div>

@@ -5,7 +5,8 @@
     ViewData["Crumb"] = "Results";
     ViewData["CrumbHref"] = Url.Action("Results");
     ViewData["CrumbLeaf"] = Model.RequestNumber;
-    Layout = "_DoctorLayout";
+    var embed = ViewData["Embed"] as bool? == true;
+    Layout = embed ? null : "_DoctorLayout";
 
     var patient = DoctorData.PatientOf(Model.PatientId);
     var byCategory = Model.Items
@@ -26,7 +27,10 @@
             @(Model.IsInterim ? null : "hidden")>
         E-mail PDF
     </button>
-    <a class="btn btn-ghost" asp-action="Results" asp-route-id="@Model.RequestId">Back to results</a>
+    @if (!embed)
+    {
+        <a class="btn btn-ghost" asp-action="Results" asp-route-id="@Model.RequestId">Back to results</a>
+    }
 </div>
 
 <article class="print-sheet">
@@ -49,7 +53,7 @@
                 }
                 else if (Model.ReleasedAt.HasValue)
                 {
-                    <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Label(Model.Status)</span>
+                    <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Outcome(Model.Status, Model.ReleaseMode)</span>
                 }
                 else
                 {
@@ -108,7 +112,7 @@
                             <td>@tt?.TestName</td>
                             <td class="@(item.IsAbnormal ? "val-abnormal" : "val-mono")">@(item.HasResult ? item.ResultValue : "Pending")</td>
                             <td class="td-sm">@tt?.Unit</td>
-                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "—")</td>
+                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "-")</td>
                             <td>
                                 @if (item.IsAbnormal)
                                 {
@@ -116,7 +120,7 @@
                                 }
                                 else if (item.HasResult)
                                 {
-                                    <text>—</text>
+                                    <text>-</text>
                                 }
                             </td>
                         </tr>
@@ -124,7 +128,7 @@
                         <tr>
                             <td colspan="5" class="td-sm" style="border-top:none;padding-top:0">
                                 Comment: @(item.HasResult
-                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "—" : item.TechnicianNotes)
+                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "-" : item.TechnicianNotes)
                                     : "Pending")
                             </td>
                         </tr>

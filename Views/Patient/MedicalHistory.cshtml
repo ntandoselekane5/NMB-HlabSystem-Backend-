@@ -101,7 +101,7 @@
         /* ---------- Picker drawer (search + type list + results) ---------- */
         /* Docked to the right edge of the viewport at full height, so it is
                            always fully visible no matter where the triggering button sits
-                           or how small the viewport is — instead of floating near the
+                           or how small the viewport is - instead of floating near the
                            button, where it could run off the bottom/edge of the screen. */
 
         .picker-backdrop {
@@ -191,7 +191,7 @@
         }
 
         /* Vertical, always-visible type list instead of a horizontal
-                           scrolling row of pills — easier to scan and click. */
+                           scrolling row of pills - easier to scan and click. */
         .picker-types {
             flex: 0 0 132px;
             border-right: 1px solid var(--border);
@@ -403,9 +403,6 @@
     </style>
 }
 
-<h2>Medical History</h2>
-<p style="color:gray;">Search and add your medical information</p>
-
 @if (TempData["MedicalHistorySuccess"] is string success)
 {
     <div class="success-alert" role="status">@success</div>
@@ -488,9 +485,12 @@
 
 <!-- CONFIRM MODAL -->
 <div id="modal" class="custom-modal">
-    <div class="custom-modal-content">
+    <div class="nmb-confirm is-wide" data-tone="primary">
 
-        <h3>Confirm Selection</h3>
+        <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-clipboard2-check"></i></div>
+        <h2 class="nmb-confirm__title">Confirm selection</h2>
+        <p class="nmb-confirm__text">These conditions, allergies, and medications will be saved to the record.</p>
+        <div class="nmb-confirm__extra">
 
         <div class="summary-section">
             <strong>Conditions</strong>
@@ -507,9 +507,10 @@
             <ul id="mList"></ul>
         </div>
 
-        <div class="modal-actions">
-            <button class="btn-cancel" onclick="closeModal()">Cancel</button>
-            <button class="btn-save" onclick="save()">Confirm</button>
+        </div>
+        <div class="nmb-confirm__actions">
+            <button type="button" class="nmb-confirm__btn is-ghost" onclick="closeModal()">Cancel</button>
+            <button type="button" class="nmb-confirm__btn is-primary" onclick="save()">Confirm</button>
         </div>
 
     </div>

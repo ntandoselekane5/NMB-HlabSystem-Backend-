@@ -1,14 +1,34 @@
 @model DocRequest
 @*
     Everything about one request, in a drawer over whatever screen the doctor
-    was already on. Opening this never loses their place — Esc returns them.
+    was already on. Opening this never loses their place - Esc returns them.
 *@
 @{
     var patient = DoctorData.PatientOf(Model.PatientId);
     var resulted = Model.Items.Where(i => i.HasResult).ToList();
+    var embed = ViewData["HistoryEmbed"] as bool? == true;
 }
 
-<span data-dc-set-title="@Model.RequestNumber" hidden></span>
+@if (!embed)
+{
+    <span data-dc-set-title="@Model.RequestNumber" hidden></span>
+}
+
+@if (Model.IsReadOnly)
+{
+    <div class="info-strip info-strip--danger" style="margin-bottom:14px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" /></svg>
+        <span>
+            <strong>Inactive · read-only.</strong>
+            Cancelled @(Model.CancelledAt?.ToString("dd MMM yyyy, HH:mm") ?? "")@(string.IsNullOrWhiteSpace(Model.CancelledBy) ? "" : " by " + Model.CancelledBy).
+            @if (!string.IsNullOrWhiteSpace(Model.CancellationReason))
+            {
+                <text>Reason: @Model.CancellationReason.</text>
+            }
+            This record is kept for your reference only and can no longer be changed.
+        </span>
+    </div>
+}
 
 @* ── Where this request is ─────────────────────────────── *@
 <section class="drawer-section">
@@ -34,7 +54,13 @@
         <div><dt>Requested</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
         <div>
             <dt>Status</dt>
-            <dd><span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.ShortLabel(Model.Status)</span></dd>
+            <dd>
+                <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Outcome(Model.Status, Model.ReleaseMode)</span>
+                @if (Model.IsReadOnly)
+                {
+                    <span class="chip chip--muted">Inactive</span>
+                }
+            </dd>
         </div>
         <div>
             <dt>Urgency</dt>
@@ -43,7 +69,7 @@
     </dl>
 </section>
 
-@* ── Patient background — always show; empty fields read "None" ── *@
+@* ── Patient background - always show; empty fields read "None" ── *@
 <section class="drawer-section">
     <h3>Patient background</h3>
     <div class="clinical-flags">
@@ -177,7 +203,7 @@
                                     <span class="td-sm">Awaiting result</span>
                                 }
                             </td>
-                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "—")</td>
+                            <td class="val-range">@(tt != null && tt.RefHigh > 0 ? tt.RefRange : "-")</td>
                             <td><span class="chip chip--@ItemStatus.Tone(item.Status)">@ItemStatus.Label(item.Status)</span></td>
                         </tr>
 
@@ -185,7 +211,7 @@
                             <td colspan="4" class="td-sm" style="padding-top:0;border-top:none">
                                 <strong>Technician note:</strong>
                                 @(item.HasResult
-                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "—" : item.TechnicianNotes)
+                                    ? (string.IsNullOrWhiteSpace(item.TechnicianNotes) ? "-" : item.TechnicianNotes)
                                     : "Awaiting laboratory comment.")
                             </td>
                         </tr>
@@ -220,7 +246,7 @@
             <li class="timeline-step is-future">
                 <span class="timeline-dot" aria-hidden="true"></span>
                 <div class="timeline-step-title">
-                    @(Model.Status == RequestStatus.Completed ? "Notify patient" : "Awaiting the laboratory")
+                    @(Model.Status == RequestStatus.Completed ? (Model.HasAbnormal ? "Book an appointment" : "Notify patient") : "Awaiting the laboratory")
                 </div>
                 <div class="timeline-step-time">
                     @(Model.Status == RequestStatus.Completed ? "Waiting on you" : "Next step")
@@ -230,19 +256,26 @@
     </ul>
 </section>
 
+@if (!embed)
+{
 @* ── What you can do, pinned to the bottom ─────────────── *@
 <div class="dc-panel__foot">
     @if (resulted.Any())
     {
-        <a class="btn btn-ghost" target="_blank" rel="noopener"
-           href="@Url.Action("ResultReport", "Doctor", new { id = Model.RequestId })">
+        <button type="button" class="btn btn-ghost"
+                data-dc-modal="@Url.Action("ResultReport", "Doctor", new { id = Model.RequestId })"
+                data-dc-title="Laboratory report"
+                data-dc-size="lg"
+                data-dc-eyebrow="@Model.RequestNumber">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6" /></svg>
             PDF report
-        </a>
-        <a class="btn btn-ghost" href="@Url.Action("ResultPdf", "Doctor", new { id = Model.RequestId })">
+        </button>
+        <button type="button" class="btn btn-ghost"
+                data-dc-download="@Url.Action("ResultPdf", "Doctor", new { id = Model.RequestId })"
+                data-dc-filename="Results-@(Model.RequestNumber).pdf">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" /></svg>
             Download PDF
-        </a>
+        </button>
         @if (Model.IsInterim)
         {
             <button type="button" class="btn btn-ghost"
@@ -270,11 +303,11 @@
     {
         <button type="button" class="btn"
                 data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"
-                data-dc-title="Notify patient"
+                data-dc-title="@(Model.HasAbnormal ? "Book appointment" : "Notify patient")"
                 data-dc-size="lg"
                 data-dc-eyebrow="@Model.RequestNumber">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-            Notify
+            @(Model.HasAbnormal ? "Book appointment" : "Notify")
         </button>
     }
     else
@@ -282,3 +315,4 @@
         <button type="button" class="btn btn-ghost" data-dc-close>Close</button>
     }
 </div>
+}

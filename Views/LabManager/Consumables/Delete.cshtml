@@ -4,43 +4,29 @@
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
 }
 <div class="row justify-content-center">
-    <div class="col-md-6">
-
-        <div class="card shadow-sm border-danger">
-            <div class="card-header bg-danger text-white">
-                <h5 class="mb-0">Confirm Deactivate</h5>
+    <div class="col-md-7 col-lg-5">
+        <div class="nmb-confirm" data-tone="danger">
+            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+            <h2 class="nmb-confirm__title">Deactivate this consumable?</h2>
+            <p class="nmb-confirm__text">@Model.ConsumableName will be removed from active lists.</p>
+            <dl class="nmb-confirm__facts">
+                <dt>Supplier</dt>
+                <dd>@Model.SupplierName</dd>
+                <dt>Quantity</dt>
+                <dd>@Model.QuantityOnHand</dd>
+            </dl>
+            <div class="nmb-confirm__note">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>The consumable is archived. It will no longer appear in lists.</span>
             </div>
-            <div class="card-body">
-                <p>Are you sure you want to deactivate the following consumable?</p>
-
-                <dl class="row">
-                    <dt class="col-sm-4">Consumable Name</dt>
-                    <dd class="col-sm-8">@Model.ConsumableName</dd>
-
-                    <dt class="col-sm-4">Supplier</dt>
-                    <dd class="col-sm-8">@Model.SupplierName</dd>
-
-                    <dt class="col-sm-4">Quantity</dt>
-                    <dd class="col-sm-8">@Model.QuantityOnHand</dd>
-                </dl>
-
-                <div class="alert alert-warning">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    This will archive the consumable. It will no longer appear in lists.
+            <form asp-action="DeleteConsumable" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="SupplierID" value="@Model.Id" />
+                <div class="nmb-confirm__actions">
+                    <a asp-controller="LabManager" asp-action="Consumables" class="nmb-confirm__btn is-ghost">Cancel</a>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Yes, deactivate</button>
                 </div>
-
-                <form asp-action="DeleteConsumable" method="post">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="SupplierID" value="@Model.Id" />
-
-                    <div class="d-flex justify-content-between">
-                        <a asp-controller="LabManager" asp-action="Consumables" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-danger">Yes, Deactivate</button>
-                    </div>
-                </form>
-
-            </div>
+            </form>
         </div>
-
     </div>
 </div>

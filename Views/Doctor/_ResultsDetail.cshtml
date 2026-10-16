@@ -1,12 +1,23 @@
 @model DocRequest
 @*
-    Expanded detail for one request — shown under a clickable row on Results.
+    Expanded detail for one request - shown under a clickable row on Results.
 *@
 @{
     var patient = DoctorData.PatientOf(Model.PatientId);
     var abnormal = Model.Items.Count(i => i.IsAbnormal);
     var verified = Model.Items.Count(i => i.Status == ItemStatus.Verified);
     var reportUrl = Url.Action("ResultReport", "Doctor", new { id = Model.RequestId });
+    var history = DoctorData.RequestsForPatient(Model.PatientId).ToList();
+    string? PriorValue(int testTypeId) =>
+        history
+            .Where(r => r.RequestId != Model.RequestId &&
+                        (r.RequestDate < Model.RequestDate ||
+                         (r.RequestDate == Model.RequestDate && r.RequestId < Model.RequestId)))
+            .OrderByDescending(r => r.RequestDate)
+            .ThenByDescending(r => r.RequestId)
+            .SelectMany(r => r.Items)
+            .FirstOrDefault(i => i.TestTypeId == testTypeId && i.HasResult)
+            ?.ResultValue;
 }
 
 <div class="dc-record__body" data-rp-scope>
@@ -55,6 +66,7 @@
                     <th scope="col" class="rs-col-status">At a glance</th>
                     <th scope="col">Test</th>
                     <th scope="col">Your result</th>
+                    <th scope="col">Previous</th>
                     <th scope="col">Compared to normal</th>
                     <th scope="col">Lab note</th>
                 </tr>
@@ -143,6 +155,20 @@
                             }
                         </td>
                         <td>
+                            @{
+                                var prior = PriorValue(item.TestTypeId);
+                            }
+                            @if (string.IsNullOrWhiteSpace(prior))
+                            {
+                                <span class="td-sm">No earlier result</span>
+                            }
+                            else
+                            {
+                                <span class="rs-result__value">@prior</span>
+                                <span class="rs-result__unit">@tt?.Unit</span>
+                            }
+                        </td>
+                        <td>
                             @if (tt != null && tt.RefHigh > 0)
                             {
                                 <div class="rs-compare">
@@ -164,7 +190,7 @@
                             }
                             else
                             {
-                                <span class="td-sm">—</span>
+                                <span class="td-sm">-</span>
                             }
                         </td>
                         <td class="rs-note">
@@ -193,9 +219,17 @@
 
     <div class="dc-record__foot">
         <span class="td-sm">
-            @if (Model.Status == RequestStatus.Released)
+            @if (Model.Status == RequestStatus.Released && Model.ReleaseMode == "appointment")
+            {
+                <text>Appointment with @patient.FullName on @((Model.AppointmentAt ?? Model.ReleasedAt)?.ToString("dd MMM yyyy, HH:mm")). Result numbers were not sent.</text>
+            }
+            else if (Model.Status == RequestStatus.Released)
             {
                 <text>Released to @patient.Email on @Model.ReleasedAt?.ToString("dd MMM yyyy, HH:mm")</text>
+            }
+            else if (RequestStatus.CanRelease(Model.Status) && abnormal > 0)
+            {
+                <text>These results are out of range. Book an appointment to discuss them. The numbers are not sent to the patient.</text>
             }
             else if (RequestStatus.CanRelease(Model.Status))
             {
@@ -207,14 +241,20 @@
             }
         </span>
         <span class="dc-record__actions">
-            <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="@reportUrl">
+            <button type="button" class="btn btn-sm btn-ghost"
+                    data-dc-modal="@reportUrl"
+                    data-dc-title="Laboratory report"
+                    data-dc-size="lg"
+                    data-dc-eyebrow="@Model.RequestNumber">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6" /></svg>
                 PDF report
-            </a>
-            <a class="btn btn-sm btn-ghost" href="@Url.Action("ResultPdf", "Doctor", new { id = Model.RequestId })">
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost"
+                    data-dc-download="@Url.Action("ResultPdf", "Doctor", new { id = Model.RequestId })"
+                    data-dc-filename="Results-@(Model.RequestNumber).pdf">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" /></svg>
                 Download PDF
-            </a>
+            </button>
             @if (Model.IsInterim)
             {
                 <button type="button" class="btn btn-sm btn-ghost"
@@ -232,12 +272,13 @@
             </button>
             @if (RequestStatus.CanRelease(Model.Status))
             {
+                var book = abnormal > 0;
                 <button type="button" class="btn btn-sm"
                         data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"
-                        data-dc-title="Notify patient"
+                        data-dc-title="@(book ? "Book appointment" : "Notify patient")"
                         data-dc-size="lg"
                         data-dc-eyebrow="@Model.RequestNumber">
-                    Notify
+                    @(book ? "Book appointment" : "Notify")
                 </button>
             }
         </span>

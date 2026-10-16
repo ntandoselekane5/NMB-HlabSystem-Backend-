@@ -12,16 +12,6 @@
     var released = list.Count(r => r.Status == RequestStatus.Released);
 }
 
-<div class="page-header">
-    <div class="page-header__text">
-        <span class="page-tag"><span class="tag-dot"></span> Results</span>
-        <h1 class="doctor-title">Results</h1>
-        <p class="doctor-sub">
-            Click a request to expand its results. Collapse it when you are done — everything stays in one table.
-        </p>
-    </div>
-</div>
-
 @if (!list.Any())
 {
     <div class="panel-card">
@@ -55,7 +45,7 @@ else
         </div>
     </div>
 
-    <div class="dc-toolbar">
+    <div class="dc-toolbar lab-filters" data-lab-filters>
         <label class="dc-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <span class="dc-visually-hidden">Search results</span>
@@ -65,6 +55,34 @@ else
                    data-dc-filter="#resultsRows"
                    data-dc-filter-count="#resultsVisibleCount"
                    autocomplete="off" />
+        </label>
+        <label class="lab-filters__field">
+            <span>Category</span>
+            <select data-lab-category>
+                <option value="">All categories</option>
+                @foreach (var cat in DoctorData.Categories.OrderBy(c => c.Name))
+                {
+                    <option value="@cat.Name">@cat.Name</option>
+                }
+            </select>
+        </label>
+        <label class="lab-filters__field">
+            <span>Status</span>
+            <select data-lab-status>
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="reviewed">Reviewed</option>
+                <option value="flagged">Out of range</option>
+                <option value="critical">Flagged critical</option>
+            </select>
+        </label>
+        <label class="lab-filters__field">
+            <span>From</span>
+            <input type="date" data-lab-from />
+        </label>
+        <label class="lab-filters__field">
+            <span>To</span>
+            <input type="date" data-lab-to />
         </label>
         <span class="dc-toolbar__spacer"></span>
         <span class="field-help" style="margin:0">
@@ -92,6 +110,11 @@ else
                     {
                         var patient = DoctorData.PatientOf(r.PatientId);
                         var searchText = $"{r.RequestNumber} {patient.FullName} {patient.SaIdNumber} {patient.Email}";
+                        var categories = string.Join("|", r.Items
+                            .Select(i => DoctorData.CategoryOfTest(i.TestTypeId))
+                            .Where(c => !string.IsNullOrWhiteSpace(c))
+                            .Distinct());
+                        var isCritical = r.Items.Any(i => i.Flag == "Critical");
                         var edgeClass = r.HasAbnormal
                             ? "is-alert"
                             : r.UrgencyLevel == Urgency.Stat
@@ -104,6 +127,12 @@ else
                             data-dc-expand-toggle
                             data-dc-filter-row
                             data-dc-filter-text="@searchText"
+                            data-lab-category="@categories"
+                            data-lab-date="@r.RequestDate.ToString("yyyy-MM-dd")"
+                            data-lab-pending="@(r.ResultedCount < r.Items.Count ? "1" : "0")"
+                            data-lab-reviewed="@(r.ResultedCount > 0 && r.ResultedCount == r.Items.Count ? "1" : "0")"
+                            data-lab-flagged="@(r.HasAbnormal ? "1" : "0")"
+                            data-lab-critical="@(isCritical ? "1" : "0")"
                             aria-expanded="false"
                             tabindex="0">
                             <td>
@@ -111,7 +140,7 @@ else
                             </td>
                             <td>
                                 <span class="cell-stack">
-                                    <span class="primary">@patient.FullName</span>
+                                    <a class="primary" href="@Url.Action("PatientDetail", new { id = patient.PatientId })">@patient.FullName</a>
                                     <span class="secondary">@patient.SaIdNumber</span>
                                 </span>
                             </td>
@@ -120,7 +149,7 @@ else
                                 <span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span>
                             </td>
                             <td>
-                                <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span>
+                                <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.Outcome(r.Status, r.ReleaseMode)</span>
                             </td>
                             <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
                             <td>

@@ -1,10 +1,11 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model Order
 @{
     ViewData["Title"] = "Order Details";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
     var consumableDict = ViewBag.ConsumableDict as Dictionary<int, string> ?? new Dictionary<int, string>();
-    var canCancel = Model.Status == "Ordered" || Model.Status == "Partially complete";
+    var anyReceived = Model.Items.Any(i => i.Status == "Received");
+    var canCancel = Model.Status == "Ordered" && !anyReceived;
     var canReceiveRemaining = Model.Status == "Ordered" || Model.Status == "Partially complete";
 }
 <style>
@@ -60,7 +61,6 @@
         }
     </div>
 
-    <p class="mgr-form-subtitle mb-4">Review purchase order details and fulfillment status.</p>
 
     @if (TempData["StatusMessage"] != null)
     {
@@ -114,10 +114,19 @@
                                     <input type="hidden" name="id" value="@Model.Id" />
                                     <input type="hidden" name="itemId" value="@item.Id" />
                                     <button type="submit" class="btn btn-sm btn-outline-success"
-                                            onclick="return confirm('Receive this item and update stock?');">
+                                            data-app-confirm="Stock for this line will be updated."
+                                            data-confirm-title="Receive this item?"
+                                            data-confirm-tone="success"
+                                            data-confirm-ok="Receive">
                                         Receive
                                     </button>
                                 </form>
+                                <button type="button" class="btn btn-sm btn-outline-danger ms-1"
+                                        data-bs-toggle="modal" data-bs-target="#cancelItemModal"
+                                        data-item-id="@item.Id"
+                                        data-item-name="@(consumableDict.ContainsKey(item.ConsumableId) ? consumableDict[item.ConsumableId] : "this item")">
+                                    Cancel
+                                </button>
                             }
                             else
                             {
@@ -129,6 +138,11 @@
             </tbody>
         </table>
     </div>
+
+    @if (anyReceived && Model.Items.Any(i => i.Status == "Ordered"))
+    {
+        <p class="small text-muted">Part of this order has already been received, so the whole order can no longer be cancelled. Cancel the lines that have not arrived.</p>
+    }
 
     <div class="mgr-form-actions d-flex w-100">
         @if (canCancel)
@@ -146,7 +160,10 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@Model.Id" />
                 <button type="submit" class="btn btn-success"
-                        onclick="return confirm('Mark all remaining items as received? This will update inventory.');">
+                        data-app-confirm="Every remaining line will be marked received and stock will be updated."
+                        data-confirm-title="Receive the remaining items?"
+                        data-confirm-tone="success"
+                        data-confirm-ok="Receive remaining">
                     <i class="bi bi-box-arrow-in-down me-1"></i> Receive Remaining
                 </button>
             </form>
@@ -155,30 +172,61 @@
 </div>
 
 <div class="modal fade" id="cancelOrderModal" tabindex="-1" aria-labelledby="cancelOrderModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
+    <div class="modal-dialog modal-dialog-centered nmb-confirm-dialog">
+        <div class="modal-content nmb-confirm" data-tone="danger">
             <form asp-action="CancelOrder" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@Model.Id" />
-
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title" id="cancelOrderModalLabel">Cancel Order #@Model.OrderNumber</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="nmb-confirm__close" data-bs-dismiss="modal" aria-label="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+                <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+                <h2 class="nmb-confirm__title" id="cancelOrderModalLabel">Cancel order #@Model.OrderNumber?</h2>
+                <p class="nmb-confirm__text">This order will be closed. The cancellation cannot be undone.</p>
+                <div class="nmb-confirm__extra">
+                    <label for="cancellationReason" class="form-label fw-semibold">Reason for cancellation <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="cancellationReason" name="cancellationReason" rows="3" required placeholder="For example, ordered by mistake or the wrong supplier."></textarea>
                 </div>
-
-                <div class="modal-body">
-                    <p class="text-muted">Are you sure you want to cancel this order? This action cannot be undone.</p>
-                    <div class="mb-3">
-                        <label for="cancellationReason" class="form-label fw-semibold">Reason for Cancellation <span class="text-danger">*</span></label>
-                        <textarea class="form-control" id="cancellationReason" name="cancellationReason" rows="3" required placeholder="e.g., Ordered by mistake, wrong supplier..."></textarea>
-                    </div>
-                </div>
-
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-danger">Confirm Cancellation</button>
+                <div class="nmb-confirm__actions">
+                    <button type="button" class="nmb-confirm__btn is-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Confirm cancellation</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="cancelItemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered nmb-confirm-dialog">
+        <div class="modal-content nmb-confirm" data-tone="danger">
+            <form asp-action="CancelOrderItem" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="itemId" id="cancelItemId" value="" />
+                <button type="button" class="nmb-confirm__close" data-bs-dismiss="modal" aria-label="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+                <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
+                <h2 class="nmb-confirm__title" id="cancelItemTitle">Cancel this item?</h2>
+                <p class="nmb-confirm__text">Only this line is cancelled. Received lines stay on the order.</p>
+                <div class="nmb-confirm__extra">
+                    <label for="itemCancellationReason" class="form-label fw-semibold">Reason <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="itemCancellationReason" name="cancellationReason" rows="3" required placeholder="For example, this size is no longer needed."></textarea>
+                </div>
+                <div class="nmb-confirm__actions">
+                    <button type="button" class="nmb-confirm__btn is-ghost" data-bs-dismiss="modal">Keep item</button>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Cancel item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+    document.getElementById('cancelItemModal')?.addEventListener('show.bs.modal', function (event) {
+        var button = event.relatedTarget;
+        if (!button) return;
+        document.getElementById('cancelItemId').value = button.getAttribute('data-item-id') || '';
+        var name = button.getAttribute('data-item-name') || 'this item';
+        document.getElementById('cancelItemTitle').textContent = 'Cancel ' + name + '?';
+    });
+</script>

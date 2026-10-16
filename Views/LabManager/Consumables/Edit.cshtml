@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model Consumable
 @{
     ViewData["Title"] = "Edit Consumable";
@@ -54,8 +54,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Edit Consumable</h5>
-        <p class="mgr-form-subtitle">Update consumable details, stock levels, and supplier information.</p>
 
         <form asp-action="EditConsumable" method="post">
             @Html.AntiForgeryToken()

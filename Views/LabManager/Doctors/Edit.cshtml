@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model DoctorUser
 @{
     ViewData["Title"] = "Edit Doctor";
@@ -53,8 +53,6 @@
 
 <div class="mgr-form-wrap">
     <div class="mgr-form-card">
-        <h5 class="mgr-form-title">Edit Doctor</h5>
-        <p class="mgr-form-subtitle">Update the doctor's registration and contact details.</p>
 
         <form asp-controller="LabManager" asp-action="EditDoctor" method="post">
             @Html.AntiForgeryToken()

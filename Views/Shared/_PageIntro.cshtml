@@ -1,0 +1,61 @@
+@using NMB_HlabSystem_Backend_.Services
+@{
+    var title = ViewData["Title"]?.ToString() ?? "";
+    var crumb = ViewData["Crumb"]?.ToString();
+    var crumbLeaf = ViewData["CrumbLeaf"]?.ToString();
+    var crumbHref = ViewData["CrumbHref"]?.ToString();
+    var crumbMid = ViewData["CrumbMid"]?.ToString();
+    var crumbMidHref = ViewData["CrumbMidHref"]?.ToString();
+    var hasTrail = !string.IsNullOrEmpty(crumb)
+        && !string.IsNullOrEmpty(crumbLeaf)
+        && !string.IsNullOrEmpty(crumbHref);
+
+    var lead = ViewData["Lead"]?.ToString();
+    if (string.IsNullOrWhiteSpace(lead))
+    {
+        var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+        var action = ViewContext.RouteData.Values["action"]?.ToString();
+        lead = PageLeads.For(controller, action);
+    }
+
+    var show = !string.IsNullOrWhiteSpace(title) || hasTrail || !string.IsNullOrEmpty(lead);
+}
+@if (show)
+{
+    <header class="app-page-intro">
+        @if (!string.IsNullOrWhiteSpace(title))
+        {
+            <h1 class="app-page-intro__title">@title</h1>
+        }
+        @if (hasTrail || !string.IsNullOrEmpty(lead))
+        {
+            <p class="app-crumbs">
+                @if (hasTrail)
+                {
+                    <a href="@crumbHref">@crumb</a><span> / </span>
+                    @if (!string.IsNullOrEmpty(crumbMid))
+                    {
+                        @if (!string.IsNullOrEmpty(crumbMidHref))
+                        {
+                            <a href="@crumbMidHref">@crumbMid</a>
+                        }
+                        else
+                        {
+                            <span>@crumbMid</span>
+                        }
+                        <span> / </span>
+                    }
+                    <span>@crumbLeaf</span>
+                    @if (!string.IsNullOrEmpty(lead))
+                    {
+                        <span class="app-crumbs__sep"> - </span>
+                    }
+                }
+                @if (!string.IsNullOrEmpty(lead))
+                {
+                    <span class="app-crumbs__lead">@lead</span>
+                }
+            </p>
+        }
+    </header>
+}

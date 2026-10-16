@@ -1,0 +1,11 @@
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var isDashboard = string.Equals(action, "Dashboard", StringComparison.OrdinalIgnoreCase);
+}
+<button type="button" class="app-menu-btn" id="appMenuBtn" aria-label="Open navigation" aria-controls="appSidebar">
+    <i class="bi bi-list"></i>
+</button>
+@if (!isDashboard)
+{
+    <partial name="_PageIntro" />
+}

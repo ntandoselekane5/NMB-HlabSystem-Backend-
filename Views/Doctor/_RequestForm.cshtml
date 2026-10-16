@@ -32,13 +32,9 @@
             allergies = p.Allergies,
             conditions = p.Conditions,
             medications = p.Medications,
-            blockedTests = DoctorData.RecentTestTypeIds(p.PatientId).ToList(),
             suggestions = DoctorData.SuggestTests(p)
         });
 
-    var initialBlocked = lockedPatient != null
-        ? DoctorData.RecentTestTypeIds(lockedPatient.PatientId)
-        : new HashSet<int>();
     var initialSuggestions = lockedPatient != null
         ? DoctorData.SuggestTests(lockedPatient)
         : new List<string>();
@@ -57,9 +53,8 @@
             <div class="form-group">
                 <label for="@(uid)_patient_ro">Patient</label>
                 <input type="text" id="@(uid)_patient_ro" class="is-readonly"
-                       value="@lockedPatient.Surname, @lockedPatient.Name · @lockedPatient.SaIdNumber"
+                       value="@lockedPatient.Surname, @lockedPatient.Name · @lockedPatient.Age yrs · @lockedPatient.SaIdNumber"
                        readonly tabindex="-1" />
-                <span class="field-help">Selected from My Patients — patient cannot be changed on this request.</span>
             </div>
         }
         else
@@ -81,7 +76,6 @@
                     <button type="button" class="btn btn-outline" data-rf-said-search>Search</button>
                 </div>
                 <div id="@(uid)_said_results" class="rf-said-results" data-rf-said-results hidden role="listbox" aria-label="Matching patients"></div>
-                <span class="field-help" data-rf-said-help>Patients are registered under My Patients. Matches appear as you type.</span>
             </div>
         }
 
@@ -113,7 +107,7 @@
         </div>
 
         <div class="form-group">
-            <label for="@(uid)_notes">Clinical notes <span class="label-hint">the technician reads this</span></label>
+            <label for="@(uid)_notes">Clinical notes</label>
             <textarea id="@(uid)_notes" name="clinicalNotes" rows="3"
                       placeholder="Symptoms, duration, relevant history, what you are trying to rule out…"></textarea>
         </div>
@@ -135,9 +129,6 @@
         </div>
 
         <p class="form-section-title">Select test types</p>
-        <p class="field-help" style="margin-top:-6px" data-rf-blocked-help @(initialBlocked.Any() ? null : "hidden")>
-            Tests from this patient's last request are greyed out and cannot be selected again.
-        </p>
 
         <div class="form-group">
             <label for="@(uid)_cat">Filter by category</label>
@@ -164,18 +155,12 @@
                 <div class="option-grid">
                     @foreach (var t in group.OrderBy(t => t.TestName))
                     {
-                        var isBlocked = initialBlocked.Contains(t.TestTypeId);
-                        <label class="option-card @(isBlocked ? "is-blocked" : "")" data-rf-test-cat="@group.Key">
+                        <label class="option-card" data-rf-test-cat="@group.Key">
                             <input type="checkbox" value="@t.TestTypeId" data-rf-test
                                    data-sample="@t.SampleType" data-tube="@t.TubeColour"
-                                   data-category="@group.Key"
-                                   @(isBlocked ? "disabled" : null) />
+                                   data-category="@group.Key" />
                             <span class="option-card__body">
                                 <span class="option-card__name">@t.TestName</span>
-                                @if (isBlocked)
-                                {
-                                    <span class="option-card__hint">On last request</span>
-                                }
                             </span>
                         </label>
                     }
@@ -186,15 +171,14 @@
         <p class="form-section-title">Samples needed</p>
         <div data-rf-checklist>
             <div class="dc-empty dc-empty--sm">
-                <p style="margin-bottom:0">Select at least one test and the required tubes will be listed here.</p>
+                <p style="margin-bottom:0">Select at least one test and each sample will be listed here.</p>
             </div>
         </div>
 
         <p class="form-section-title">Sample barcodes</p>
-        <p class="field-help" style="margin-top:0">Enter one barcode for each unique tube type.</p>
         <div data-rf-barcode-table>
             <div class="dc-empty dc-empty--sm">
-                <p style="margin-bottom:0">Select test types above to see required sample tubes.</p>
+                <p style="margin-bottom:0">Select test types above to enter a barcode for each one.</p>
             </div>
         </div>
 
@@ -227,7 +211,7 @@
     var PATIENTS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(flags));
     var CHECKLIST_URL = "@Url.Action("SampleChecklist", "Doctor")";
     var FIND_URL = "@Url.Action("FindPatientBySaId", "Doctor")";
-    var PREV_URL = "@Url.Action("PreviousTests", "Doctor")";
+    var HISTORY_URL = "@Url.Action("PatientDetail", "Doctor", new { id = "__id__", from = "request" })";
     var FROM_PATIENTS = @(fromPatientsTab ? "true" : "false");
     var TUBE_LABEL = { Purple: "Purple", Blue: "Light Blue", Gold: "Gold / Yellow" };
 
@@ -238,23 +222,21 @@
     var flagBox = root.querySelector("[data-rf-flags]");
     var suggestBox = root.querySelector("[data-rf-suggestions]");
     var suggestBody = root.querySelector("[data-rf-suggestions-body]");
-    var blockedHelp = root.querySelector("[data-rf-blocked-help]");
 
     function selectedTests() {
         return Array.prototype.slice.call(root.querySelectorAll("[data-rf-test]:checked:not(:disabled)"));
     }
 
-    function uniqueTubes() {
-        var map = {};
-        selectedTests().forEach(function (c) {
-            var key = c.dataset.tube;
-            if (!map[key]) {
-                map[key] = { sample: c.dataset.sample, tube: key, tests: [] };
-            }
-            var name = c.closest(".option-card").querySelector(".option-card__name").textContent.trim();
-            if (map[key].tests.indexOf(name) === -1) map[key].tests.push(name);
+    function selectedTestRows() {
+        return selectedTests().map(function (c) {
+            var nameEl = c.closest(".option-card").querySelector(".option-card__name");
+            return {
+                id: c.value,
+                name: nameEl ? nameEl.textContent.trim() : "Test",
+                sample: c.dataset.sample || "",
+                tube: c.dataset.tube || ""
+            };
         });
-        return Object.keys(map).map(function (k) { return map[k]; });
     }
 
     function barcodeValues() {
@@ -274,32 +256,6 @@
             svg +
             '<div><span class="clinical-flag__label">' + title + " · " + (items ? items.length : 0) + '</span><div class="tag-list">' +
             tags + "</div></div></div>";
-    }
-
-    function applyBlockedTests(blockedIds) {
-        var blocked = {};
-        (blockedIds || []).forEach(function (id) { blocked[String(id)] = true; });
-        Array.prototype.forEach.call(root.querySelectorAll("[data-rf-test]"), function (input) {
-            var card = input.closest(".option-card");
-            var isBlocked = !!blocked[String(input.value)];
-            input.disabled = isBlocked;
-            if (isBlocked) input.checked = false;
-            if (card) {
-                card.classList.toggle("is-blocked", isBlocked);
-                var hint = card.querySelector(".option-card__hint");
-                if (isBlocked) {
-                    if (!hint) {
-                        hint = document.createElement("span");
-                        hint.className = "option-card__hint";
-                        hint.textContent = "On last request";
-                        card.querySelector(".option-card__body").appendChild(hint);
-                    }
-                } else if (hint) {
-                    hint.remove();
-                }
-            }
-        });
-        if (blockedHelp) blockedHelp.hidden = !(blockedIds && blockedIds.length);
     }
 
     function renderSuggestions(tips) {
@@ -323,7 +279,6 @@
             flagBox.hidden = true;
             flagBox.innerHTML = "";
             if (!FROM_PATIENTS) {
-                applyBlockedTests([]);
                 renderSuggestions([]);
             }
             return;
@@ -339,38 +294,22 @@
                 chipBlock("Allergies", p.allergies || [], "tag--danger", allergySvg) +
                 chipBlock("Conditions", p.conditions || [], "", conditionSvg) +
                 chipBlock("Medications", p.medications || [], "", medSvg) +
-                '<div><button type="button" class="btn btn-sm btn-outline" data-rf-prev-tests>View previous tests</button></div>' +
+                '<div><a class="btn btn-sm btn-outline" href="' + historyHref(id) + '">View test history</a></div>' +
             "</div>";
         flagBox.hidden = false;
 
-        applyBlockedTests(p.blockedTests || []);
         renderSuggestions(p.suggestions || []);
         if (typeof refreshChecklist === "function") refreshChecklist();
         if (typeof updateSummary === "function") updateSummary();
     }
 
-    flagBox.addEventListener("click", function (e) {
-        var btn = e.target.closest("[data-rf-prev-tests]");
-        if (!btn) return;
-        e.preventDefault();
-        e.stopPropagation();
-        var id = patientField.value;
-        if (!id) { DC.toast("Choose a patient first.", "error"); return; }
-        var url = PREV_URL + (PREV_URL.indexOf("?") >= 0 ? "&" : "?") + "patientId=" + encodeURIComponent(id);
-        if (window.DC && DC.modal && typeof DC.modal.open === "function") {
-            DC.modal.open(url, {
-                title: "Previous tests",
-                eyebrow: (PATIENTS[id] && PATIENTS[id].name) || "Patient"
-            });
-        } else {
-            DC.toast("Could not open previous tests. Refresh the page and try again.", "error");
-        }
-    });
+    function historyHref(id) {
+        return HISTORY_URL.replace("__id__", encodeURIComponent(id));
+    }
 
     var saidInput = root.querySelector("[data-rf-said]");
     if (saidInput) {
         var saidResults = root.querySelector("[data-rf-said-results]");
-        var saidHelp = root.querySelector("[data-rf-said-help]");
         var saidSeq = 0;
 
         function clearPatientSelection() {
@@ -381,7 +320,6 @@
                 flagBox.innerHTML = "";
             }
             renderSuggestions([]);
-            applyBlockedTests([]);
         }
 
         function adoptPatient(p, quiet) {
@@ -400,7 +338,7 @@
             };
             patientField.value = String(p.id);
             if (patientLabel) {
-                patientLabel.value = p.surname + ", " + p.givenName + " · " + p.saId;
+                patientLabel.value = p.surname + ", " + p.givenName + " · " + p.age + " yrs · " + p.saId;
             }
             saidInput.value = p.saId;
             hideSaidResults();
@@ -431,7 +369,7 @@
             saidResults.innerHTML = matches.map(function (p) {
                 return '<button type="button" class="rf-said-results__item" role="option" data-rf-said-pick="' +
                     DC.escapeHtml(String(p.id)) + '">' +
-                    '<span class="rf-said-results__name">' + DC.escapeHtml(p.name) + "</span>" +
+                    '<span class="rf-said-results__name">' + DC.escapeHtml(p.name) + " · " + DC.escapeHtml(String(p.age)) + " yrs</span>" +
                     '<span class="rf-said-results__id mono">' + DC.escapeHtml(p.saId) + "</span>" +
                     "</button>";
             }).join("");
@@ -448,7 +386,6 @@
             if (!saId.length) {
                 hideSaidResults();
                 clearPatientSelection();
-                if (saidHelp) saidHelp.textContent = "Patients are registered under My Patients. Matches appear as you type.";
                 return;
             }
 
@@ -479,14 +416,8 @@
                             // Single exact-prefix hit that fully matches typed digits → wait for more,
                             // unless only one candidate remains and digits are unique enough.
                             showSaidMatches(data.matches);
-                            if (saidHelp) {
-                                saidHelp.textContent = data.matches.length === 1
-                                    ? "1 match — click to select, or keep typing."
-                                    : data.matches.length + " matches — click one or keep typing.";
-                            }
                         } else {
                             showSaidStatus(data.message || "No matches yet.", true);
-                            if (saidHelp) saidHelp.textContent = "No patients on your list match those digits yet.";
                         }
                         return;
                     }
@@ -500,7 +431,6 @@
                     }
 
                     adoptPatient(data.patient, live);
-                    if (saidHelp) saidHelp.textContent = "Patient loaded. You can change the ID to search again.";
                 })
                 .catch(function () {
                     if (seq !== saidSeq) return;
@@ -563,29 +493,29 @@
     var barcodeTable = root.querySelector("[data-rf-barcode-table]");
 
     function renderBarcodeTable() {
-        var tubes = uniqueTubes();
+        var tests = selectedTestRows();
         var previous = {};
         Array.prototype.forEach.call(root.querySelectorAll("[data-rf-tube-input]"), function (input) {
             previous[input.getAttribute("data-rf-tube-input")] = input.value;
         });
 
-        if (!tubes.length) {
+        if (!tests.length) {
             barcodeTable.innerHTML =
-                '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">Select test types above to see required sample tubes.</p></div>';
+                '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">Select test types above to enter a barcode for each one.</p></div>';
             syncBarcodeField();
             return;
         }
 
-        var rows = tubes.map(function (t, i) {
+        var rows = tests.map(function (t, i) {
             var label = TUBE_LABEL[t.tube] || t.tube;
-            var existing = previous[t.tube] || "";
+            var existing = previous[t.id] || "";
             return "<tr>" +
-                "<td><span class=\"cell-stack\"><span class=\"primary\">" + DC.escapeHtml(t.sample) +
-                "</span><span class=\"secondary\">" + DC.escapeHtml(t.tests.join(", ")) + "</span></span></td>" +
+                "<td><span class=\"cell-stack\"><span class=\"primary\">" + DC.escapeHtml(t.name) +
+                "</span><span class=\"secondary\">" + DC.escapeHtml(t.sample) + "</span></span></td>" +
                 "<td><span class=\"tube-dot tube-" + DC.escapeHtml(t.tube) + "\" aria-hidden=\"true\"></span> " +
                 DC.escapeHtml(label) + "</td>" +
-                "<td><input type=\"text\" name=\"TubeBarcodes[" + DC.escapeHtml(t.tube) + "]\" value=\"" +
-                DC.escapeHtml(existing) + "\" data-rf-tube-input=\"" + DC.escapeHtml(t.tube) +
+                "<td><input type=\"text\" name=\"TestBarcodes[" + DC.escapeHtml(t.id) + "]\" value=\"" +
+                DC.escapeHtml(existing) + "\" data-rf-tube-input=\"" + DC.escapeHtml(t.id) +
                 "\" data-dc-no-enter-submit=\"true\" placeholder=\"e.g. BC-2026-" + String(i + 1).padStart(5, "0") +
                 "\" autocomplete=\"off\" /></td>" +
                 "</tr>";
@@ -593,7 +523,7 @@
 
         barcodeTable.innerHTML =
             '<div class="table-scroll"><table><thead><tr>' +
-            "<th scope=\"col\">Sample type</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
+            "<th scope=\"col\">Test</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
             "</tr></thead><tbody>" + rows + "</tbody></table></div>";
         syncBarcodeField();
     }
@@ -617,7 +547,7 @@
         if (!ids.length) {
             checklist.innerHTML =
                 '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">' +
-                "Select at least one test and the required tubes will be listed here.</p></div>";
+                "Select at least one test and each sample will be listed here.</p></div>";
             return;
         }
         DC.load(CHECKLIST_URL + "?testTypeIds=" + encodeURIComponent(ids.join(",")), checklist);
@@ -625,11 +555,6 @@
 
     root.addEventListener("change", function (e) {
         if (!e.target.matches("[data-rf-test]")) return;
-        if (e.target.disabled) {
-            e.target.checked = false;
-            DC.toast("That test was on the patient's last request and cannot be selected again.", "error");
-            return;
-        }
         refreshChecklist();
         updateSummary();
     });
@@ -651,19 +576,22 @@
             if (saidInput) saidInput.focus();
             return;
         }
-        var tubes = uniqueTubes();
+        var needed = selectedTestRows().length;
         var filled = barcodeValues();
-        if (!selectedTests().length || filled.length < tubes.length) {
+        var unique = filled.filter(function (code, index) { return filled.indexOf(code) === index; });
+        if (!needed || filled.length < needed || unique.length !== filled.length) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            var msg = !selectedTests().length
+            var msg = !needed
                 ? "Select at least one test type."
-                : "Record a barcode for each sample required (" + tubes.length + " needed, " + filled.length + " entered).";
+                : unique.length !== filled.length
+                    ? "Each test needs its own barcode. Two tests cannot share one."
+                    : "Record a unique barcode for each test (" + needed + " needed, " + filled.length + " entered).";
             DC.toast(msg, "error");
         }
     }, true);
 
-    // Run after helpers exist — early call crashed the boot script when a patient was pre-selected.
+    // Run after helpers exist - early call crashed the boot script when a patient was pre-selected.
     if (patientField.value) renderFlags();
     updateSummary();
 })();

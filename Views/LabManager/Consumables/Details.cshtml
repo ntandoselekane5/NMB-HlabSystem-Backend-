@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model Consumable
 @{
     ViewData["Title"] = "Consumable Details";
@@ -96,7 +96,6 @@
 
 <div class="mgr-detail-card">
     <h5 class="mgr-detail-title">@Model.ConsumableName</h5>
-    <p class="mgr-detail-subtitle">Review consumable details and adjust stock levels.</p>
 
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Supplier</span><strong>@(supplierNames.TryGetValue(Model.SupplierId, out var supplierName) ? supplierName : "Unassigned")</strong></li>

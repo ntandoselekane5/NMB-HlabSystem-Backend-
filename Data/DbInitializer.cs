@@ -26,7 +26,7 @@ namespace NMB_HlabSystem_Backend_.Data
 
             if (string.IsNullOrWhiteSpace(email))
             {
-                logger.LogWarning("InitialAdmin:Email is not set — skipping admin seed.");
+                logger.LogWarning("InitialAdmin:Email is not set - skipping admin seed.");
                 return;
             }
 
@@ -264,7 +264,8 @@ namespace NMB_HlabSystem_Backend_.Data
                     new ProgressStatus { Id = 2, StatusName = "In Progress" },
                     new ProgressStatus { Id = 3, StatusName = "Completed" },
                     new ProgressStatus { Id = 4, StatusName = "Verified" },
-                    new ProgressStatus { Id = 5, StatusName = "To Be Reviewed" });
+                    new ProgressStatus { Id = 5, StatusName = "To Be Reviewed" },
+                    new ProgressStatus { Id = 6, StatusName = "Cancelled" });
             }
 
             if (!await db.ResultStatuses.AnyAsync())
@@ -295,7 +296,7 @@ namespace NMB_HlabSystem_Backend_.Data
             var enabled = forceReseed || config.GetValue("DemoSeed:Enabled", true);
             if (!enabled)
             {
-                logger.LogInformation("DemoSeed:Enabled=false — skipping demo users/catalogue seed.");
+                logger.LogInformation("DemoSeed:Enabled=false - skipping demo users/catalogue seed.");
                 return;
             }
 
@@ -314,7 +315,7 @@ namespace NMB_HlabSystem_Backend_.Data
                 "Demo accounts ready (demo password: {Password}; admin {AdminEmail} keeps its own password): " +
                 "Doctors=doctor.demo, doctor2..doctor4.demo (doctor5 retired); " +
                 "LabTechnicians=tech.demo, tech2..tech4.demo (tech5 retired); LabManager=manager.demo; " +
-                "Patients=patient.demo, patient2..patient11.demo, patient12.demo (must change password) — all @nmblab.local.",
+                "Patients=patient.demo, patient2..patient11.demo, patient12.demo (must change password) - all @nmblab.local.",
                 password,
                 admin?.Email ?? config["InitialAdmin:Email"]);
         }
@@ -331,7 +332,7 @@ namespace NMB_HlabSystem_Backend_.Data
         {
             if (!force && !config.GetValue("DemoSeed:ClearBusinessData", true))
             {
-                logger.LogInformation("DemoSeed:ClearBusinessData=false — leaving existing catalogue/workflow rows.");
+                logger.LogInformation("DemoSeed:ClearBusinessData=false - leaving existing catalogue/workflow rows.");
                 return;
             }
             // Consent / published portal results
@@ -339,7 +340,8 @@ namespace NMB_HlabSystem_Backend_.Data
             db.ConsentAccessRequests.RemoveRange(db.ConsentAccessRequests);
             db.PatientTestResults.RemoveRange(db.PatientTestResults);
 
-            // Lab workflow
+            // Lab workflow (a full demo wipe also removes cancelled, read-only requests)
+            db.AllowInactiveRequestChanges = true;
             db.LabRejectionLogs.RemoveRange(db.LabRejectionLogs);
             db.LabTechnicianNotifications.RemoveRange(db.LabTechnicianNotifications);
             db.LabResultDeliveries.RemoveRange(db.LabResultDeliveries);
@@ -389,6 +391,7 @@ namespace NMB_HlabSystem_Backend_.Data
             db.MedicationCategories.RemoveRange(db.MedicationCategories);
 
             await db.SaveChangesAsync();
+            db.AllowInactiveRequestChanges = false;
             logger.LogInformation("Cleared demo business data; demo users retained.");
         }
 

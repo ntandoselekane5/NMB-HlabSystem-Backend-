@@ -1,4 +1,4 @@
-﻿@model Supplier
+@model Supplier
 @{
     ViewData["Title"] = "Supplier Details";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -87,7 +87,6 @@
 
 <div class="mgr-detail-card">
     <h5 class="mgr-detail-title">@Model.SupplierName</h5>
-    <p class="mgr-detail-subtitle">Review supplier information, contact details, and associated products.</p>
 
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Contact Person</span><strong>@Model.ContactPerson</strong></li>

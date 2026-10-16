@@ -34,7 +34,7 @@ namespace NMB_HlabSystem_Backend_.Data
         {
             if (await db.TestTypes.AnyAsync() || await db.LabTestRequests.AnyAsync())
             {
-                logger.LogInformation("Demo catalogue/workflow already present — skipping linked seed (use --reseed-demo to rebuild).");
+                logger.LogInformation("Demo catalogue/workflow already present - skipping linked seed (use --reseed-demo to rebuild).");
                 return;
             }
 
@@ -49,8 +49,16 @@ namespace NMB_HlabSystem_Backend_.Data
             await SeedCatalogueAsync(ctx);
             RegisterWalkInPatient(ctx, password);
             await SeedWorkflowAsync(ctx);
-            await RetimeAllAsync(ctx);
-            await SeedDeliveriesAsync(ctx);
+            db.AllowInactiveRequestChanges = true;
+            try
+            {
+                await RetimeAllAsync(ctx);
+                await SeedDeliveriesAsync(ctx);
+            }
+            finally
+            {
+                db.AllowInactiveRequestChanges = false;
+            }
             await SeedOrdersAndStockAsync(ctx);
             await SeedConsentsAsync(ctx);
             await SeedAccountHistoryAsync(ctx);
@@ -206,10 +214,10 @@ namespace NMB_HlabSystem_Backend_.Data
         {
             var db = c.Db;
 
-            var edta = new SampleType { Name = "Whole Blood (EDTA)", Description = "K2-EDTA anticoagulated venous blood, 4 mL", TubeColour = "Purple", IsActive = true };
-            var citrate = new SampleType { Name = "Citrated Plasma", Description = "3.2% sodium citrate, 9:1 fill, processed within 4 h", TubeColour = "Blue", IsActive = true };
-            var marrow = new SampleType { Name = "Bone Marrow Aspirate", Description = "EDTA-anticoagulated marrow aspirate with spicules", TubeColour = "Green", IsActive = true };
-            var esrTube = new SampleType { Name = "Whole Blood (ESR)", Description = "Sodium citrate 3.8% Westergren tube, 4:1 fill", TubeColour = "Black", IsActive = true };
+            var edta = new SampleType { Name = "Whole Blood (EDTA)", Description = "K2-EDTA anticoagulated venous blood, 4 mL", TubeColour = "Purple", SpecimenViabilityMinutes = 1440, RefrigeratedStabilityMinutes = 2880, IsActive = true };
+            var citrate = new SampleType { Name = "Citrated Plasma", Description = "3.2% sodium citrate, 9:1 fill, processed within 4 h", TubeColour = "Blue", SpecimenViabilityMinutes = 240, RefrigeratedStabilityMinutes = 240, IsActive = true };
+            var marrow = new SampleType { Name = "Bone Marrow Aspirate", Description = "EDTA-anticoagulated marrow aspirate with spicules", TubeColour = "Green", SpecimenViabilityMinutes = 180, RefrigeratedStabilityMinutes = 240, IsActive = true };
+            var esrTube = new SampleType { Name = "Whole Blood (ESR)", Description = "Sodium citrate 3.8% Westergren tube, 4:1 fill", TubeColour = "Black", SpecimenViabilityMinutes = 240, RefrigeratedStabilityMinutes = 1440, IsActive = true };
             db.SampleTypes.AddRange(edta, citrate, marrow, esrTube);
 
             var fbc = new TestCategory { CategoryName = "Full Blood Count", Description = "Automated analyser red cell, white cell and platelet indices", IsActive = true };
@@ -483,7 +491,7 @@ namespace NMB_HlabSystem_Backend_.Data
             const string lebo = DemoPeople.Tech1, aisha = DemoPeople.Tech2, sizwe = DemoPeople.Tech3, charmaine = DemoPeople.Tech4, themba = DemoPeople.Tech5;
             LabTestRequest r;
 
-            // 1 Thandi Ndlovu — iron deficiency anaemia, Hb recovering on oral iron.
+            // 1 Thandi Ndlovu - iron deficiency anaemia, Hb recovering on oral iron.
             r = Submit(c, d2, 1, "Routine", "Tired all the time with heavy periods. Query anaemia.", Day(150, 9), "Haemoglobin", "Mean Cell Volume", "Platelet Count");
             Receive(c, r, themba);
             Run(c, r, "Haemoglobin", "9.1", themba, lebo);
@@ -491,11 +499,11 @@ namespace NMB_HlabSystem_Backend_.Data
             Run(c, r, "Platelet Count", "412", themba, lebo);
             Release(c, d2, r, "Microcytic anaemia. Referred to Dr Mthembu (haematology) for work-up.");
 
-            r = Submit(c, d1, 1, "Routine", "Fatigue, pallor and pica. Iron deficiency — baseline before oral iron.", Day(120, 8.5), "Haemoglobin");
+            r = Submit(c, d1, 1, "Routine", "Fatigue, pallor and pica. Iron deficiency - baseline before oral iron.", Day(120, 8.5), "Haemoglobin");
             Receive(c, r, lebo);
             Select(c, r, "Haemoglobin", lebo);
             var hb = Capture(c, r, "Haemoglobin", lebo, "9.8");
-            Reject(c, hb, aisha, "Analyser QC level 2 out of range this morning — rerun after recalibration.");
+            Reject(c, hb, aisha, "Analyser QC level 2 out of range this morning - rerun after recalibration.");
             Recapture(c, hb, lebo, "8.9", "Rerun after QC recalibration.");
             Approve(c, hb, aisha);
             Release(c, d1, r, "Low haemoglobin confirmed. Start ferrous sulphate 200 mg daily.");
@@ -504,7 +512,7 @@ namespace NMB_HlabSystem_Backend_.Data
             Receive(c, r, lebo);
             Run(c, r, "Haemoglobin", "10.4", lebo, aisha);
             Run(c, r, "Reticulocyte Count", "3.1", sizwe, lebo, "Reticulocytosis consistent with iron response.");
-            Release(c, d1, r, "Good response to iron — continue treatment.");
+            Release(c, d1, r, "Good response to iron - continue treatment.");
 
             r = Submit(c, d1, 1, "Routine", "Three-month follow-up on iron therapy.", Day(20, 10), "Haemoglobin");
             Receive(c, r, aisha);
@@ -513,7 +521,7 @@ namespace NMB_HlabSystem_Backend_.Data
 
             Submit(c, d1, 1, "Routine", "Routine FBC at end of iron course.", now.AddHours(-2), "Haemoglobin", "White Cell Count", "Platelet Count");
 
-            // 2 Johan van Wyk — warfarin for atrial fibrillation.
+            // 2 Johan van Wyk - warfarin for atrial fibrillation.
             r = Submit(c, d1, 2, "Routine", "Warfarin 5 mg daily. Target INR 2–3.", Day(45, 8), "INR");
             Receive(c, r, sizwe);
             Run(c, r, "INR", "2.6", aisha, sizwe);
@@ -521,26 +529,26 @@ namespace NMB_HlabSystem_Backend_.Data
 
             r = Submit(c, d1, 2, "Urgent", "Gum bleeding after dental visit. Check INR.", Day(30, 11), "INR");
             Receive(c, r, sizwe);
-            LabCancel(c, r, sizwe, "Sample clotted and under-filled citrate tube — please recollect.");
+            LabCancel(c, r, sizwe, "Sample clotted and under-filled citrate tube - please recollect.");
 
             r = Submit(c, d1, 2, "Routine", "Repeat INR after recollection.", Day(14, 9), "INR");
             Receive(c, r, aisha);
             Run(c, r, "INR", "3.8", aisha, sizwe);
             Release(c, d1, r, "INR above target. Reduce warfarin to 4 mg and recheck in one week.");
 
-            r = Submit(c, d1, 2, "Urgent", "Dose reduced to 4 mg. Easy bruising — check INR and PT today.", now.AddMinutes(-50), "INR", "Prothrombin Time");
+            r = Submit(c, d1, 2, "Urgent", "Dose reduced to 4 mg. Easy bruising - check INR and PT today.", now.AddMinutes(-50), "INR", "Prothrombin Time");
             Receive(c, r, sizwe);
 
-            // 3 Nomsa Khumalo — HIV on TLD with iron deficiency.
+            // 3 Nomsa Khumalo - HIV on TLD with iron deficiency.
             r = Submit(c, d2, 3, "Routine", "On TLD for four years, viral load suppressed. Annual FBC.", Day(75, 10), "Haemoglobin", "White Cell Count", "Platelet Count");
             Receive(c, r, charmaine);
             Run(c, r, "Haemoglobin", "10.2", charmaine, aisha);
             Run(c, r, "White Cell Count", "3.6", charmaine, aisha);
             Run(c, r, "Platelet Count", "180", charmaine, aisha);
-            Release(c, d2, r, "Mild anaemia and low white cells — repeat FBC in three months.");
+            Release(c, d2, r, "Mild anaemia and low white cells - repeat FBC in three months.");
 
-            r = Submit(c, d1, 3, "Routine", "Duplicate — ordered twice in error.", Day(3, 14), "Haemoglobin");
-            DoctorService(c, d1).CancelRequest(new CancelRequestDto { RequestId = r.TestRequestId, CancellationReason = "Duplicate request — ordered twice in error." });
+            r = Submit(c, d1, 3, "Routine", "Duplicate - ordered twice in error.", Day(3, 14), "Haemoglobin");
+            DoctorService(c, d1).CancelRequest(new CancelRequestDto { RequestId = r.TestRequestId, CancellationReason = "Duplicate request - ordered twice in error." });
 
             r = Submit(c, d1, 3, "Routine", "HIV on TLD, known iron deficiency. Fatigue and recurrent infections.", now.AddHours(-3), "Haemoglobin", "White Cell Count", "Platelet Count", "Neutrophils");
             Receive(c, r, lebo);
@@ -550,19 +558,19 @@ namespace NMB_HlabSystem_Backend_.Data
             Select(c, r, "Neutrophils", aisha);
             Capture(c, r, "Neutrophils", aisha, "1.2", "Mild neutropenia on film review.");
 
-            // 4 Peter Botha — chronic lymphocytic leukaemia.
+            // 4 Peter Botha - chronic lymphocytic leukaemia.
             r = Submit(c, d5, 4, "Routine", "Weight loss and cervical lymphadenopathy. Query lymphoproliferative disorder.", Day(170, 9.5), "White Cell Count", "Lymphocytes", "ESR");
             Receive(c, r, themba);
             Run(c, r, "White Cell Count", "18.2", themba, lebo);
             Run(c, r, "Lymphocytes", "13.9", themba, aisha, "Mature small lymphocytes with smudge cells.");
             Run(c, r, "ESR", "42", lebo, sizwe);
-            Release(c, d5, r, "Lymphocytosis — referred to Dr Mthembu for haematology opinion.");
+            Release(c, d5, r, "Lymphocytosis - referred to Dr Mthembu for haematology opinion.");
 
             r = Submit(c, d1, 4, "Routine", "Referral from oncology: lymphocytosis on insurance medical.", Day(90, 9), "White Cell Count", "Lymphocytes");
             Receive(c, r, lebo);
             Run(c, r, "White Cell Count", "32.0", lebo, aisha);
             Run(c, r, "Lymphocytes", "27.4", aisha, lebo, "Smudge cells present.");
-            Release(c, d1, r, "Raised lymphocytes — please book an appointment to discuss further tests.", appointment: true);
+            Release(c, d1, r, "Raised lymphocytes - please book an appointment to discuss further tests.", appointment: true);
 
             r = Submit(c, d1, 4, "Stat", "Known CLL, fever 39 °C and night sweats. Rule out progression / infection.", now.AddHours(-6), "White Cell Count", "Lymphocytes", "Haemoglobin", "Platelet Count");
             Receive(c, r, lebo);
@@ -575,9 +583,9 @@ namespace NMB_HlabSystem_Backend_.Data
             Receive(c, r, sizwe);
             Select(c, r, "Marrow Blast Percentage", lebo);
             var marrow = Capture(c, r, "Marrow Blast Percentage", lebo, "12");
-            Reject(c, marrow, sizwe, "Differential based on only 200 cells and particles are sparse — repeat a 500-cell count on a second slide.");
+            Reject(c, marrow, sizwe, "Differential based on only 200 cells and particles are sparse - repeat a 500-cell count on a second slide.");
 
-            // 5 Fatima Ismail — DVT on rivaroxaban.
+            // 5 Fatima Ismail - DVT on rivaroxaban.
             r = Submit(c, d1, 5, "Urgent", "Left calf swelling, on rivaroxaban. Baseline coagulation screen.", Day(10, 13), "Prothrombin Time", "INR", "aPTT", "Fibrinogen", "D-Dimer");
             Receive(c, r, aisha);
             Run(c, r, "Prothrombin Time", "14.2", aisha, sizwe);
@@ -589,13 +597,13 @@ namespace NMB_HlabSystem_Backend_.Data
 
             Submit(c, d2, 5, "Routine", "Pre-operative FBC before thyroid surgery.", now.AddMinutes(-35), "Haemoglobin", "White Cell Count", "Platelet Count");
 
-            // 6 Lwazi Tshabalala (child) — immune thrombocytopenia.
+            // 6 Lwazi Tshabalala (child) - immune thrombocytopenia.
             r = Submit(c, d4, 6, "Stat", "Seven-year-old with petechiae and gum bleeding after a viral illness.", Day(40, 7.5), "Platelet Count", "Haemoglobin", "White Cell Count");
             Receive(c, r, charmaine);
             Run(c, r, "Platelet Count", "12", charmaine, lebo, "Critical value phoned to Dr Mahlangu. No platelet clumping on film.");
             Run(c, r, "Haemoglobin", "12.1", charmaine, lebo);
             Run(c, r, "White Cell Count", "7.8", charmaine, lebo);
-            Release(c, d4, r, "Severe thrombocytopenia consistent with ITP — admitted for IV immunoglobulin.");
+            Release(c, d4, r, "Severe thrombocytopenia consistent with ITP - admitted for IV immunoglobulin.");
 
             r = Submit(c, d4, 6, "Urgent", "Day 14 after IVIG.", Day(26, 9), "Platelet Count");
             Receive(c, r, themba);
@@ -605,24 +613,24 @@ namespace NMB_HlabSystem_Backend_.Data
             r = Submit(c, d4, 6, "Routine", "Clinic review, no bleeding.", Day(5, 10), "Platelet Count");
             Receive(c, r, lebo);
             Run(c, r, "Platelet Count", "118", lebo, charmaine);
-            Release(c, d4, r, "Recovering well — stop prednisone.");
+            Release(c, d4, r, "Recovering well - stop prednisone.");
 
             r = Submit(c, d4, 6, "Routine", "Four weeks off steroids.", now.AddHours(-1), "Platelet Count");
             Receive(c, r, charmaine);
             Select(c, r, "Platelet Count", charmaine);
 
-            // 7 Grace Adams — vitamin B12 deficiency with CKD stage 3.
+            // 7 Grace Adams - vitamin B12 deficiency with CKD stage 3.
             r = Submit(c, d3, 7, "Routine", "Paraesthesia in both feet, glossitis. CKD 3 on enalapril.", Day(100, 8), "Haemoglobin", "Mean Cell Volume", "Reticulocyte Count", "ESR");
             Receive(c, r, lebo);
             Run(c, r, "Haemoglobin", "8.4", lebo, aisha);
             Run(c, r, "Mean Cell Volume", "112", lebo, aisha, "Oval macrocytes and hypersegmented neutrophils.");
             Run(c, r, "Reticulocyte Count", "0.8", sizwe, lebo);
             Run(c, r, "ESR", "38", charmaine, sizwe);
-            Release(c, d3, r, "Macrocytic anaemia — vitamin B12 1000 mcg IM loading course started.");
+            Release(c, d3, r, "Macrocytic anaemia - vitamin B12 1000 mcg IM loading course started.");
 
             r = Submit(c, d3, 7, "Routine", "Four weeks into B12 replacement.", Day(55, 9), "Haemoglobin", "Mean Cell Volume");
             Receive(c, r, lebo);
-            LabCancel(c, r, lebo, "Grossly haemolysed sample — please recollect.");
+            LabCancel(c, r, lebo, "Grossly haemolysed sample - please recollect.");
 
             r = Submit(c, d3, 7, "Routine", "Recollection after haemolysed sample.", Day(30, 9), "Haemoglobin", "Mean Cell Volume");
             Receive(c, r, charmaine);
@@ -636,55 +644,55 @@ namespace NMB_HlabSystem_Backend_.Data
             Select(c, r, "Mean Cell Volume", charmaine);
             Capture(c, r, "Mean Cell Volume", charmaine, "96");
 
-            // 8 Sibusiso Zulu — polycythaemia vera.
+            // 8 Sibusiso Zulu - polycythaemia vera.
             r = Submit(c, d1, 8, "Urgent", "Plethora, headaches and pruritus after hot showers.", Day(80, 8.5), "Haemoglobin", "Haematocrit", "Platelet Count");
             Receive(c, r, lebo);
             Run(c, r, "Haemoglobin", "19.8", lebo, charmaine);
             Run(c, r, "Haematocrit", "58", lebo, charmaine);
             Run(c, r, "Platelet Count", "520", lebo, charmaine);
-            Release(c, d1, r, "Raised haemoglobin and haematocrit — book venesection and JAK2 testing.", appointment: true);
+            Release(c, d1, r, "Raised haemoglobin and haematocrit - book venesection and JAK2 testing.", appointment: true);
 
             r = Submit(c, d1, 8, "Routine", "After three venesections.", Day(40, 9), "Haemoglobin", "Haematocrit");
             Receive(c, r, charmaine);
             Run(c, r, "Haemoglobin", "17.2", charmaine, lebo);
             Run(c, r, "Haematocrit", "51", charmaine, lebo);
-            Release(c, d1, r, "Improving — starting hydroxyurea 500 mg daily.");
+            Release(c, d1, r, "Improving - starting hydroxyurea 500 mg daily.");
 
             r = Submit(c, d1, 8, "Routine", "Four weeks on hydroxyurea.", Day(12, 9.5), "Haemoglobin", "Haematocrit");
             Receive(c, r, aisha);
             Run(c, r, "Haemoglobin", "15.9", aisha, charmaine);
             Run(c, r, "Haematocrit", "47", aisha, charmaine);
-            Release(c, d1, r, "Target haematocrit below 45% — continue hydroxyurea.");
+            Release(c, d1, r, "Target haematocrit below 45% - continue hydroxyurea.");
 
             r = Submit(c, d1, 8, "Routine", "Monthly monitoring on hydroxyurea.", now.AddHours(-4), "Haemoglobin", "Haematocrit");
             Receive(c, r, lebo);
 
-            // 9 Anele Mabuza — heavy menstrual bleeding with iron deficiency.
+            // 9 Anele Mabuza - heavy menstrual bleeding with iron deficiency.
             r = Submit(c, d2, 9, "Urgent", "Heavy periods, dizziness on standing. Pale.", Day(25, 11), "Haemoglobin", "Mean Cell Volume", "Platelet Count");
             Receive(c, r, lebo);
             Run(c, r, "Haemoglobin", "7.9", lebo, aisha, "Critical value phoned to Dr Naidoo.");
             Run(c, r, "Mean Cell Volume", "68", lebo, aisha);
             Run(c, r, "Platelet Count", "410", lebo, aisha);
-            Release(c, d2, r, "Haemoglobin 7.9 — please come in today; iron infusion to be arranged.", appointment: true);
+            Release(c, d2, r, "Haemoglobin 7.9 - please come in today; iron infusion to be arranged.", appointment: true);
 
             r = Submit(c, d2, 9, "Routine", "Three weeks after Ferinject infusion.", Day(1, 9), "Haemoglobin", "Mean Cell Volume");
             Receive(c, r, charmaine);
             Run(c, r, "Haemoglobin", "9.6", charmaine, lebo);
             Run(c, r, "Mean Cell Volume", "72", charmaine, lebo);
 
-            // 10 Hendrik Pretorius — myelodysplastic syndrome.
+            // 10 Hendrik Pretorius - myelodysplastic syndrome.
             r = Submit(c, d3, 10, "Routine", "Progressive tiredness, bruising and two chest infections this winter.", Day(140, 9), "Haemoglobin", "White Cell Count", "Platelet Count");
             Receive(c, r, themba);
             Run(c, r, "Haemoglobin", "8.9", themba, aisha);
             Run(c, r, "White Cell Count", "2.1", themba, aisha);
             Run(c, r, "Platelet Count", "88", themba, aisha);
-            Release(c, d3, r, "Pancytopenia — referred to Dr Mthembu for bone marrow examination.");
+            Release(c, d3, r, "Pancytopenia - referred to Dr Mthembu for bone marrow examination.");
 
             r = Submit(c, d1, 10, "Urgent", "Pancytopenia under investigation. Bone marrow aspirate from right posterior iliac crest.", Day(130, 10), "Marrow Blast Percentage", "Myeloid:Erythroid Ratio");
             Receive(c, r, sizwe);
             Run(c, r, "Marrow Blast Percentage", "8", lebo, sizwe, "Dysplasia in erythroid and megakaryocyte lineages.");
             Run(c, r, "Myeloid:Erythroid Ratio", "1.2", lebo, sizwe);
-            Release(c, d1, r, "Findings consistent with MDS with excess blasts — to discuss at the haematology MDT.", appointment: true);
+            Release(c, d1, r, "Findings consistent with MDS with excess blasts - to discuss at the haematology MDT.", appointment: true);
 
             r = Submit(c, d1, 10, "Routine", "Two months on supportive care.", Day(60, 9), "Haemoglobin", "Blast Cells (Film)");
             Receive(c, r, lebo);
@@ -700,9 +708,9 @@ namespace NMB_HlabSystem_Backend_.Data
             Run(c, r, "Neutrophils", "0.7", aisha, charmaine, "Severe neutropenia.");
             Release(c, d1, r, "Two units of red cells booked for Thursday.");
 
-            Submit(c, d1, 10, "Stat", "Post-transfusion check — feeling faint.", now.AddMinutes(-30), "Haemoglobin");
+            Submit(c, d1, 10, "Stat", "Post-transfusion check - feeling faint.", now.AddMinutes(-30), "Haemoglobin");
 
-            // 11 Priya Govender — antiphospholipid syndrome on warfarin.
+            // 11 Priya Govender - antiphospholipid syndrome on warfarin.
             r = Submit(c, d3, 11, "Routine", "APS with previous pregnancy loss. Warfarin 5 mg, target INR 2–3.", Day(70, 8), "INR", "aPTT");
             Receive(c, r, sizwe);
             Run(c, r, "INR", "2.4", sizwe, aisha);
@@ -712,29 +720,29 @@ namespace NMB_HlabSystem_Backend_.Data
             r = Submit(c, d3, 11, "Routine", "Missed two doses last week.", Day(21, 9), "INR");
             Receive(c, r, charmaine);
             Run(c, r, "INR", "1.6", charmaine, sizwe);
-            Release(c, d3, r, "Sub-therapeutic INR — take warfarin 6 mg for three days, then 5 mg.");
+            Release(c, d3, r, "Sub-therapeutic INR - take warfarin 6 mg for three days, then 5 mg.");
 
             r = Submit(c, d3, 11, "Routine", "Recheck after dose adjustment.", Day(7, 9), "INR");
             Receive(c, r, aisha);
             Run(c, r, "INR", "2.9", aisha, charmaine);
             Release(c, d3, r, "INR back in range.");
 
-            r = Submit(c, d3, 11, "Urgent", "Calf pain on warfarin — check INR and D-dimer.", now.AddHours(-3), "INR", "D-Dimer");
+            r = Submit(c, d3, 11, "Urgent", "Calf pain on warfarin - check INR and D-dimer.", now.AddHours(-3), "INR", "D-Dimer");
             Receive(c, r, aisha);
             Select(c, r, "INR", aisha);
             var inr = Capture(c, r, "INR", aisha, "31");
-            Reject(c, inr, charmaine, "Transcription error — analyser printout reads 3.1.");
+            Reject(c, inr, charmaine, "Transcription error - analyser printout reads 3.1.");
             Recapture(c, inr, aisha, "3.1", "Corrected from analyser printout.");
             Approve(c, inr, charmaine);
             Select(c, r, "D-Dimer", sizwe);
 
-            // 12 Kagiso Molefe — haemophilia A, registered by Dr Mthembu three days ago.
+            // 12 Kagiso Molefe - haemophilia A, registered by Dr Mthembu three days ago.
             r = Submit(c, d1, 12, "Urgent", "Swollen right knee after soccer, brother has haemophilia. Coagulation work-up.", Day(3, 10), "aPTT", "Prothrombin Time", "Factor VIII Activity");
             Receive(c, r, sizwe);
             Run(c, r, "aPTT", "58", sizwe, charmaine);
             Run(c, r, "Prothrombin Time", "12.4", sizwe, charmaine);
-            Run(c, r, "Factor VIII Activity", "4", charmaine, sizwe, "Mixing study corrects — factor deficiency.");
-            Release(c, d1, r, "Severe haemophilia A (factor VIII 4%) — referred to the haemophilia treatment centre.");
+            Run(c, r, "Factor VIII Activity", "4", charmaine, sizwe, "Mixing study corrects - factor deficiency.");
+            Release(c, d1, r, "Severe haemophilia A (factor VIII 4%) - referred to the haemophilia treatment centre.");
 
             await c.Db.SaveChangesAsync();
         }
@@ -750,7 +758,7 @@ namespace NMB_HlabSystem_Backend_.Data
                 var req = await db.LabTestRequests
                     .Include(r => r.Samples)
                     .Include(r => r.TimelineEvents)
-                    .Include(r => r.RequestItems).ThenInclude(i => i.TestType)
+                    .Include(r => r.RequestItems).ThenInclude(i => i.TestType).ThenInclude(t => t.SampleType)
                     .Include(r => r.RequestItems).ThenInclude(i => i.TestResults).ThenInclude(t => t.RejectionLogs)
                     .FirstAsync(r => r.TestRequestId == requestId);
 
@@ -766,7 +774,9 @@ namespace NMB_HlabSystem_Backend_.Data
                 foreach (var item in req.RequestItems.OrderBy(i => i.RequestItemId))
                 {
                     var tat = item.TestType.TurnaroundTimeMinutes;
-                    item.DueDate = t0.AddMinutes(tat);
+                    item.DueDate = req.Samples.Any(s => s.ReceivedAt.HasValue)
+                        ? SpecimenStability.DueAt(received, item.TestType)
+                        : null;
                     if (item.SelectedAt.HasValue)
                     {
                         var selected = Cap(received.AddMinutes(10 + 5 * idx++));
@@ -970,7 +980,7 @@ namespace NMB_HlabSystem_Backend_.Data
             var cancelled1 = O(12, 1005, "MediStain Africa", "Cancelled",
                 Line("Bone Marrow Aspiration Needle", 10, "Cancelled", cancelled: today.AddDays(-9), reason: "Supplier out of stock"));
             cancelled1.DateCancelled = today.AddDays(-9);
-            cancelled1.CancellationReason = "Supplier out of stock for six weeks — reordering from an alternative supplier.";
+            cancelled1.CancellationReason = "Supplier out of stock for six weeks - reordering from an alternative supplier.";
             var cancelled2 = O(9, 1006, "Sysmex Diagnostics SA", "Cancelled",
                 Line("Factor VIII Deficient Plasma", 5, "Cancelled", cancelled: today.AddDays(-8), reason: "Duplicate order"));
             cancelled2.DateCancelled = today.AddDays(-8);
@@ -1037,10 +1047,10 @@ namespace NMB_HlabSystem_Backend_.Data
                 Status = status,
             };
             db.ConsentAccessRequests.AddRange(
-                Ask(DemoPeople.Doctor2, 5, 30, "Pending", "Pre-operative assessment — please share your recent coagulation results."),
-                Ask(DemoPeople.Doctor1, 9, 60 * 20, "Pending", "Haematology referral from Dr Naidoo — please share your blood count results."),
+                Ask(DemoPeople.Doctor2, 5, 30, "Pending", "Pre-operative assessment - please share your recent coagulation results."),
+                Ask(DemoPeople.Doctor1, 9, 60 * 20, "Pending", "Haematology referral from Dr Naidoo - please share your blood count results."),
                 Ask(DemoPeople.Doctor2, 2, 60 * 24 * 5, "Declined", "Second opinion on anticoagulation."),
-                Ask(DemoPeople.Doctor3, 10, 60 * 24 * 125, "Granted", "Shared care with haematology — please share your marrow results."),
+                Ask(DemoPeople.Doctor3, 10, 60 * 24 * 125, "Granted", "Shared care with haematology - please share your marrow results."),
                 Ask(DemoPeople.Doctor4, 6, 60 * 24 * 39, "Granted", "Ward team needs your platelet counts."),
                 Ask(DemoPeople.Doctor3, 8, 60 * 24 * 30, "Cancelled", "Pre-operative review (surgery postponed)."));
             await db.SaveChangesAsync();

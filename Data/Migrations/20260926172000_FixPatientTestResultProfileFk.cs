@@ -116,7 +116,7 @@ WHERE u.[Role] = N'Patient'
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Irreversible cleanup — leave schema as PatientUserId FK.
+            // Irreversible cleanup - leave schema as PatientUserId FK.
         }
     }
 }

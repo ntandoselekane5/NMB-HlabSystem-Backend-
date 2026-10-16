@@ -7,10 +7,6 @@
 }
 
 <div class="page-header">
-    <div class="page-header__text">
-        <span class="page-tag"><span class="tag-dot"></span> Clinical</span>
-        <h1 class="doctor-title">Patients</h1>
-    </div>
     <div class="page-header__actions">
         <button type="button" class="btn"
                 data-dc-modal="@Url.Action("PatientForm")"
@@ -56,7 +52,7 @@
     <partial name="_PatientRows" model="Model" />
 </div>
 
-<div class="info-strip" style="margin-top:18px">
+<div class="info-strip">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
     <span>
         New patients receive an auto-generated password by e-mail (their e-mail is the username) and can be ordered for immediately.

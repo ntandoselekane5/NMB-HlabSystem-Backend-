@@ -6,10 +6,6 @@
 }
 
 <div class="tech-page-header">
-    <div>
-        <h2 class="tech-page-title">Capture result — @Model.RequestNumber</h2>
-        <p class="tech-page-subtitle">@Model.TestName · @Model.PatientName</p>
-    </div>
     <a href="~/LabTechnician/SelectedTests" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-1"></i> Back to my workload
     </a>
@@ -19,7 +15,7 @@
 {
     <div class="alert alert-danger">
         <i class="bi bi-exclamation-triangle-fill me-2"></i>
-        <strong>Turnaround time exceeded</strong> for this request — complete and submit it as a priority.
+        <strong>Turnaround time exceeded</strong> for this request ï¿½ complete and submit it as a priority.
     </div>
 }
 
@@ -40,6 +36,7 @@
                 <i class="bi bi-box-seam me-2"></i>Consumables required
             </div>
             <div class="card-body">
+                <p class="text-muted small">Reagents are defined by the lab manager for this test.</p>
                 @await Html.PartialAsync("_ConsumableList", Model.RequiredConsumables)
             </div>
         </div>
@@ -49,7 +46,15 @@
                 <i class="bi bi-eyedropper me-2"></i>Bench setup
             </div>
             <div class="card-body">
-                @await Html.PartialAsync("_EquipmentSetup", Model.Equipment)
+                <p class="text-muted small">Equipment is defined by the lab manager for this test.</p>
+                @if (Model.Equipment.Any())
+                {
+                    @await Html.PartialAsync("_EquipmentSetup", Model.Equipment)
+                }
+                else
+                {
+                    <p class="mb-0">The lab manager has not assigned equipment to this test yet.</p>
+                }
             </div>
         </div>
     </div>
@@ -67,7 +72,7 @@
                     </div>
                     <div class="col-md-3">
                         <span class="tech-meta-label">Normal range</span>
-                        <span class="tech-meta-value">@Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
+                        <span class="tech-meta-value">@Model.MinNormalDisplay ï¿½ @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
                     </div>
                     <div class="col-md-3">
                         <span class="tech-meta-label">Bench time</span>
@@ -76,7 +81,7 @@
                     <div class="col-md-3">
                         <span class="tech-meta-label">Due</span>
                         <span class="tech-meta-value @(Model.IsOverdue ? "text-danger fw-bold" : "")">
-                            @(Model.DueDate?.ToString("dd MMM HH:mm") ?? "—")
+                            @(Model.DueDate?.ToString("dd MMM HH:mm") ?? "ï¿½")
                         </span>
                     </div>
                 </div>
@@ -107,9 +112,9 @@
                                data-min="@Model.MinNormalDisplay"
                                data-max="@Model.MaxNormalDisplay" />
                         <div id="rangeAlert" class="alert alert-danger mt-2 d-none">
-                            <strong>Out of range</strong> — this value falls outside the clinical limits.
+                            <strong>Out of range</strong> ï¿½ this value falls outside the clinical limits.
                         </div>
-                        <div class="form-text">Normal range: @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</div>
+                        <div class="form-text">Normal range: @Model.MinNormalDisplay ï¿½ @Model.MaxNormalDisplay @Model.UnitOfMeasurement</div>
                         <span asp-validation-for="ResultData" class="text-danger"></span>
                     </div>
 
@@ -147,7 +152,7 @@
     const min = parseFloat(input.dataset.min);
     const max = parseFloat(input.dataset.max);
     function check() {
-        // Technicians on a comma-decimal keyboard layout type "14,2" — read that as 14.2
+        // Technicians on a comma-decimal keyboard layout type "14,2" ï¿½ read that as 14.2
         // rather than stripping the comma and getting 142.
         const val = parseFloat((input.value || '').replace(',', '.').replace(/[^\d.]/g, ''));
         const bad = !isNaN(val) && (val < min || val > max);

@@ -6,13 +6,6 @@
 }
 
 <div class="tech-page-header">
-    <div>
-        <h2 class="tech-page-title">Re-capture — @Model.RequestNumber</h2>
-        <p class="tech-page-subtitle">
-            The left column shows everything the original capture was based on, unchanged.
-            Enter the repeat result on the right.
-        </p>
-    </div>
     <a href="~/LabTechnician/RejectedForRecapture" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-1"></i> Back to queue
     </a>
@@ -34,7 +27,7 @@
                     </div>
                     <div class="col-6">
                         <span class="tech-meta-label">Rejected at</span>
-                        <span class="tech-meta-value">@(Model.RejectedAt?.ToString("dd MMM HH:mm") ?? "—")</span>
+                        <span class="tech-meta-value">@(Model.RejectedAt?.ToString("dd MMM HH:mm") ?? "ï¿½")</span>
                     </div>
                 </div>
 
@@ -70,6 +63,7 @@
                 <i class="bi bi-box-seam me-2"></i>Consumables required
             </div>
             <div class="card-body">
+                <p class="text-muted small">Reagents are defined by the lab manager for this test.</p>
                 @await Html.PartialAsync("_ConsumableList", Model.RequiredConsumables)
             </div>
         </div>
@@ -79,7 +73,15 @@
                 <i class="bi bi-eyedropper me-2"></i>Bench setup
             </div>
             <div class="card-body">
-                @await Html.PartialAsync("_EquipmentSetup", Model.Equipment)
+                <p class="text-muted small">Equipment is defined by the lab manager for this test.</p>
+                @if (Model.Equipment.Any())
+                {
+                    @await Html.PartialAsync("_EquipmentSetup", Model.Equipment)
+                }
+                else
+                {
+                    <p class="mb-0">The lab manager has not assigned equipment to this test yet.</p>
+                }
             </div>
         </div>
     </div>
@@ -97,7 +99,7 @@
                     </div>
                     <div class="col-md-4">
                         <span class="tech-meta-label">Normal range</span>
-                        <span class="tech-meta-value">@Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
+                        <span class="tech-meta-value">@Model.MinNormalDisplay ï¿½ @Model.MaxNormalDisplay @Model.UnitOfMeasurement</span>
                     </div>
                     <div class="col-md-4">
                         <span class="tech-meta-label">Urgency</span>
@@ -132,7 +134,7 @@
                     </div>
                     <div class="col-md-4">
                         <span class="tech-meta-label">Due</span>
-                        <span class="tech-meta-value">@(Model.DueDate?.ToString("dd MMM HH:mm") ?? "—")</span>
+                        <span class="tech-meta-value">@(Model.DueDate?.ToString("dd MMM HH:mm") ?? "ï¿½")</span>
                     </div>
                 </div>
             </div>
@@ -212,10 +214,10 @@
                                placeholder="e.g., 7.2" required
                                data-min="@Model.MinNormalDisplay" data-max="@Model.MaxNormalDisplay" />
                         <div id="rangeAlert" class="alert alert-danger mt-2 d-none">
-                            <strong>Out of range</strong> — this value falls outside @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement.
+                            <strong>Out of range</strong> ï¿½ this value falls outside @Model.MinNormalDisplay ï¿½ @Model.MaxNormalDisplay @Model.UnitOfMeasurement.
                         </div>
                         <div class="form-text">
-                            Normal range: @Model.MinNormalDisplay – @Model.MaxNormalDisplay @Model.UnitOfMeasurement.
+                            Normal range: @Model.MinNormalDisplay ï¿½ @Model.MaxNormalDisplay @Model.UnitOfMeasurement.
                             Previous attempt read <code>@Model.PreviousResultData</code>.
                         </div>
                         <span asp-validation-for="NewResultData" class="text-danger"></span>

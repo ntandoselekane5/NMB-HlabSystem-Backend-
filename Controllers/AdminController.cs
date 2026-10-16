@@ -509,7 +509,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [HttpGet]
         public async Task<IActionResult> TestRequests(string? status, string? q)
         {
-            var query = _db.LabTestRequests.AsNoTracking();
+            // Cancelled requests are inactive and kept for the requesting doctor only.
+            var query = _db.LabTestRequests.AsNoTracking().Where(r => r.IsActive);
             if (!string.IsNullOrWhiteSpace(status))
                 query = query.Where(r => r.RequestStatus.StatusName == status);
             if (!string.IsNullOrWhiteSpace(q))
@@ -538,7 +539,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 Status = status,
                 Search = q,
-                Statuses = await _db.RequestStatuses.AsNoTracking().OrderBy(s => s.Id).Select(s => s.StatusName).ToListAsync(),
+                Statuses = await _db.RequestStatuses.AsNoTracking()
+                    .Where(s => s.Id != StatusMapper.RequestCancelled)
+                    .OrderBy(s => s.Id).Select(s => s.StatusName).ToListAsync(),
                 Rows = rows
             });
         }

@@ -68,8 +68,8 @@
     <div class="ps-head">
         <div class="ps-head-avatar">@initials</div>
         <div>
-            <h1>@(forced ? "Change your password" : "Profile Settings")</h1>
-            <p>@Model.FirstName @Model.Surname · @roleLabel · @Model.Email</p>
+            <h1>@Model.FirstName @Model.Surname</h1>
+            <p>@roleLabel · @Model.Email</p>
         </div>
     </div>
 
@@ -309,7 +309,7 @@
                 var labels = { first: "First name", surname: "Surname", phone: "Phone", email: "Email", username: "Username" };
                 var changes = Object.keys(labels)
                     .filter(function (k) { return v[k] !== initial[k].trim(); })
-                    .map(function (k) { return labels[k] + ": " + (initial[k] || "—") + " → " + v[k]; });
+                    .map(function (k) { return labels[k] + ": " + (initial[k] || "-") + " → " + v[k]; });
 
                 if (!changes.length) {
                     shell.alert({ tone: "warning", title: "Nothing to save", text: "You have not changed any of your details." });

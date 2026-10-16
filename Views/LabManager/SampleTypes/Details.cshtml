@@ -1,4 +1,4 @@
-﻿@model NMB_HlabSystem_Backend_.Models.SampleType
+@model NMB_HlabSystem_Backend_.Models.SampleType
 @{
     ViewData["Title"] = "Sample Type Details";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
@@ -55,12 +55,13 @@
 
 <div class="mgr-detail-card">
     <h5 class="mgr-detail-title">@Model.Name</h5>
-    <p class="mgr-detail-subtitle">Review sample type specifications.</p>
 
     <ul class="mgr-detail-list">
         <li class="mgr-detail-item"><span>Sample Name</span><strong>@Model.Name</strong></li>
         <li class="mgr-detail-item"><span>Description</span><strong>@Model.Description</strong></li>
-        <li class="mgr-detail-item"><span>Tube colour</span><strong>@(string.IsNullOrWhiteSpace(Model.TubeColour) ? "—" : Model.TubeColour)</strong></li>
+        <li class="mgr-detail-item"><span>Tube colour</span><strong>@(string.IsNullOrWhiteSpace(Model.TubeColour) ? "-" : Model.TubeColour)</strong></li>
+        <li class="mgr-detail-item"><span>Specimen viability</span><strong>@Model.SpecimenViabilityMinutes min</strong></li>
+        <li class="mgr-detail-item"><span>Refrigerated stability</span><strong>@Model.RefrigeratedStabilityMinutes min</strong></li>
     </ul>
 
     <div class="mgr-actions">

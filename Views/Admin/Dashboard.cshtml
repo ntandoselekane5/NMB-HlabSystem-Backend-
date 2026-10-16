@@ -694,7 +694,7 @@ RECENT ACTIVITY (Audit Log)
                     <li class="activity-item">
                         <div class="activity-icon" aria-hidden="true"><i class="bi bi-journal-text"></i></div>
                         <div class="activity-text">
-                            <div style="overflow-wrap:anywhere;"><strong>@a.Actor</strong> — @a.Description</div>
+                            <div style="overflow-wrap:anywhere;"><strong>@a.Actor</strong> - @a.Description</div>
                             <div class="activity-time">@a.OccurredAtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")</div>
                         </div>
                     </li>
@@ -718,7 +718,7 @@ RECENT ACTIVITY (Audit Log)
                 var today = new Date();
                 dateEl.textContent = today.toLocaleDateString('en-ZA', {
                     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-                }) + ' — System Overview';
+                }) + ' - System Overview';
             }
             updateDate();
 

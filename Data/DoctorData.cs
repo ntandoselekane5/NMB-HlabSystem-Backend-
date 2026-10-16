@@ -1,5 +1,5 @@
 // ============================================================
-//  DoctorData.cs  —  Doctor domain models + status vocabulary.
+//  DoctorData.cs  -  Doctor domain models + status vocabulary.
 //  Persistence is IDoctorWorkflowService / EF Core (shared lab tables).
 // ============================================================
 using System;
@@ -42,6 +42,12 @@ namespace NMB_HlabSystem_Backend_.Doctor
             _ => Label(status)
         };
 
+        /// <summary>Row label. An appointment request is not a release of the result numbers.</summary>
+        public static string Outcome(string? status, string? releaseMode) =>
+            status == Released && string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase)
+                ? "Appointment requested"
+                : ShortLabel(status);
+
         public static string Tone(string? status) => status switch
         {
             Submitted => "pending",
@@ -58,7 +64,7 @@ namespace NMB_HlabSystem_Backend_.Doctor
             Submitted => "Waiting for the laboratory to receive your samples.",
             SamplesReceived => "The lab has logged your samples and they are queued for testing.",
             InProgress => "A technician is running one or more of the requested tests.",
-            Completed => "All results are captured and verified — ready for you to review and release.",
+            Completed => "All results are captured and verified - ready for you to review and release.",
             Released => "Results have been made available to the patient.",
             Cancelled => "This request was cancelled and will not be processed.",
             _ => ""
@@ -183,6 +189,25 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public bool HasClinicalFlags => Conditions.Any() || Allergies.Any() || Medications.Any();
     }
 
+    /// <summary>One clinical catalogue heading and the items a doctor can record under it.</summary>
+    public class ClinicalCatalogueGroup
+    {
+        public string Category { get; set; } = "";
+        public List<string> Items { get; set; } = new();
+    }
+
+    /// <summary>View model for the hierarchical clinical-background picker.</summary>
+    public class ClinicalPicker
+    {
+        public string Field { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string Placeholder { get; set; } = "Add…";
+        public string EmptyText { get; set; } = "Nothing selected yet.";
+        public string Help { get; set; } = "";
+        public IReadOnlyList<ClinicalCatalogueGroup> Groups { get; set; } = Array.Empty<ClinicalCatalogueGroup>();
+        public IReadOnlyList<string> Selected { get; set; } = Array.Empty<string>();
+    }
+
     public class DocTestCategory
     {
         public int CategoryId { get; set; }
@@ -255,6 +280,16 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string? OrderedBy { get; set; }
     }
 
+    /// <summary>A published result this doctor is not allowed to open. Values are never loaded.</summary>
+    public class DocRestrictedResult
+    {
+        public int ResultId { get; set; }
+        public string TestName { get; set; } = "";
+        public string Category { get; set; } = "";
+        public DateTime ResultDate { get; set; }
+        public string? RequestNumber { get; set; }
+    }
+
     public class DocEvent
     {
         public int EventId { get; set; }
@@ -285,13 +320,19 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string? CancelledBy { get; set; }
 
         public DateTime? ReleasedAt { get; set; }
+        public DateTime? AppointmentAt { get; set; }
         public string? ReleaseNote { get; set; }
         public string? ReleaseMode { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        /// <summary>Cancelled requests are historical reference only: nothing on them can be changed or sent.</summary>
+        public bool IsReadOnly => !IsActive || Status == RequestStatus.Cancelled;
 
         public int AbnormalCount => Items.Count(i => i.IsAbnormal);
         public bool HasAbnormal => AbnormalCount > 0;
         public int ResultedCount => Items.Count(i => i.HasResult);
-        public bool IsInterim => ResultedCount > 0 && ResultedCount < Items.Count;
+        public bool IsInterim => !IsReadOnly && ResultedCount > 0 && ResultedCount < Items.Count;
     }
 
     public class DocAlert

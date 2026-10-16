@@ -1,0 +1,64 @@
+@model ClinicalPicker
+@{
+    var selected = new HashSet<string>(Model.Selected ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+    var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var group in Model.Groups)
+    {
+        foreach (var item in group.Items)
+            known.Add(item);
+    }
+    var extras = selected.Where(s => !known.Contains(s) && !s.Equals("None", StringComparison.OrdinalIgnoreCase)).ToList();
+}
+
+<div class="form-group clinical-picker" data-dc-check-group="@Model.Field" data-clinical-picker>
+    <span class="form-label">@Model.Label <span class="req-star">*</span></span>
+    <select class="clinical-picker__select" data-picker-select aria-label="@Model.Placeholder">
+        <option value="">@Model.Placeholder</option>
+        @foreach (var group in Model.Groups)
+        {
+            <optgroup label="@group.Category">
+                @foreach (var item in group.Items)
+                {
+                    <option value="@item" data-category="@group.Category">@item</option>
+                }
+            </optgroup>
+        }
+        @if (extras.Any())
+        {
+            <optgroup label="On record">
+                @foreach (var item in extras)
+                {
+                    <option value="@item" data-category="On record">@item</option>
+                }
+            </optgroup>
+        }
+        <option value="None" data-category="">None</option>
+    </select>
+
+    <div class="clinical-picker__canvas" data-picker-canvas aria-live="polite"></div>
+    <p class="clinical-picker__empty" data-picker-empty>@Model.EmptyText</p>
+
+    <div class="clinical-picker__inputs">
+        @foreach (var group in Model.Groups)
+        {
+            foreach (var item in group.Items)
+            {
+                var id = Model.Field + "_" + item.GetHashCode().ToString("X");
+                <input type="checkbox" id="@id" name="@Model.Field" value="@item"
+                       @(selected.Contains(item) ? "checked" : null) />
+            }
+        }
+        @foreach (var item in extras)
+        {
+            var id = Model.Field + "_x_" + item.GetHashCode().ToString("X");
+            <input type="checkbox" id="@id" name="@Model.Field" value="@item" checked />
+        }
+        <input type="checkbox" id="@(Model.Field)_none" name="@Model.Field" value="None" data-dc-none />
+    </div>
+
+    <div class="val-msg" id="pf-@Model.Field-msg" data-dc-group-msg="@Model.Field"></div>
+    @if (!string.IsNullOrWhiteSpace(Model.Help))
+    {
+        <span class="field-help">@Model.Help</span>
+    }
+</div>

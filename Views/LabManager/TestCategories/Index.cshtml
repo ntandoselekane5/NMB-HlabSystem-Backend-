@@ -1,4 +1,4 @@
-﻿@using NMB_HlabSystem_Backend_.Models
+@using NMB_HlabSystem_Backend_.Models
 @model List<TestCategory>
 @{
     ViewData["Title"] = "Test Categories";
@@ -74,7 +74,6 @@
 </style>
 
 <div class="mgr-page-header">
-    <h2 class="mgr-page-title">Test Categories</h2>
     <a asp-controller="LabManager" asp-action="CreateTestCategory" class="btn mgr-btn-primary">
         <i class="bi bi-plus-circle"></i> Add Category
     </a>
@@ -102,15 +101,34 @@ else
                     <td>@category.CategoryName</td>
                     <td>@category.Description</td>
                     <td>
-                        <span class="badge mgr-badge">@category.TestTypes.Count(t => t.IsActive) test(s)</span>
+                        @if (category.IsActive)
+                        {
+                            <span class="badge mgr-badge">@category.TestTypes.Count(t => t.IsActive) test(s)</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">@category.TestTypes.Count(t => t.ArchivedWithCategory) test(s) paused</span>
+                        }
                     </td>
                     <td class="text-center">
-                        <a asp-controller="LabManager" asp-action="TestCategoryDetails" asp-route-id="@category.Id"
-                           class="btn btn-sm btn-outline-primary mgr-action-btn">Details</a>
-                        <a asp-controller="LabManager" asp-action="EditTestCategory" asp-route-id="@category.Id"
-                           class="btn btn-sm btn-outline-secondary mgr-action-btn">Edit</a>
-                        <a asp-controller="LabManager" asp-action="DeleteTestCategory" asp-route-id="@category.Id"
-                           class="btn btn-sm btn-outline-danger mgr-action-btn">Delete</a>
+                        @if (category.IsActive)
+                        {
+                            <a asp-controller="LabManager" asp-action="TestCategoryDetails" asp-route-id="@category.Id"
+                               class="btn btn-sm btn-outline-primary mgr-action-btn">Details</a>
+                            <a asp-controller="LabManager" asp-action="EditTestCategory" asp-route-id="@category.Id"
+                               class="btn btn-sm btn-outline-secondary mgr-action-btn">Edit</a>
+                            <a asp-controller="LabManager" asp-action="DeleteTestCategory" asp-route-id="@category.Id"
+                               class="btn btn-sm btn-outline-danger mgr-action-btn">Archive</a>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary me-2">Archived</span>
+                            <form asp-controller="LabManager" asp-action="RestoreTestCategory" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@category.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-success mgr-action-btn">Restore</button>
+                            </form>
+                        }
                     </td>
                 </tr>
             }

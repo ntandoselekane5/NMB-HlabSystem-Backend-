@@ -9,13 +9,6 @@
     <partial name="_OverviewStyles" />
 }
 
-<div class="page-header">
-    <div>
-        <h2>System Reports</h2>
-        <p>Activity between @Model.From.ToString("dd MMM yyyy") and @Model.To.ToString("dd MMM yyyy"). Active users are shown as of today.</p>
-    </div>
-</div>
-
 <form method="get" class="ov-toolbar">
     <div>
         <label for="from">From</label>
@@ -35,7 +28,7 @@
     <div class="ov-stat"><div class="value">@Model.ResultsReleased</div><div class="label">Requests released</div></div>
     <div class="ov-stat"><div class="value">@Model.RequestsCancelled</div><div class="label">Requests cancelled</div></div>
     <div class="ov-stat"><div class="value">@Model.Rejections</div><div class="label">Results rejected for review</div></div>
-    <div class="ov-stat"><div class="value">@(Model.AverageTurnaroundHours?.ToString("0.#") ?? "—")</div><div class="label">Avg. hours request to release</div></div>
+    <div class="ov-stat"><div class="value">@(Model.AverageTurnaroundHours?.ToString("0.#") ?? "-")</div><div class="label">Avg. hours request to release</div></div>
 </div>
 
 @{

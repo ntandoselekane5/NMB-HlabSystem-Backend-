@@ -46,6 +46,13 @@ public class ConfirmReceiveDto
 }
 
 /// <summary>Standard success/error envelope for technician mutations.</summary>
+public class BenchEquipmentDto
+{
+    public string Name { get; set; } = "";
+    public string Purpose { get; set; } = "";
+    public string ImageFileName { get; set; } = "";
+}
+
 public class SelectTestResultDto
 {
     public bool Success { get; set; }

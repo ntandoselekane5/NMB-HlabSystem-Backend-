@@ -570,11 +570,6 @@ HEADER
 ========================= -->
 <div class="page-header">
 
-    <div>
-        <h2>All Users</h2>
-        <p>Manage all registered system users — doctors, lab technicians, lab managers, and patients</p>
-    </div>
-
     <a href="~/Admin/CreateUser"
        style="background:var(--accent);color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-size:13px;font-weight:600;">
         <i class="bi bi-plus-circle"></i> Add User
@@ -713,13 +708,13 @@ TABLE
 </div>
 
 <div class="modal-overlay-users" id="userActionModal" role="dialog" aria-modal="true" aria-labelledby="userActionTitle">
-    <div class="confirm-modal">
-        <div class="modal-icon" style="background:var(--accent-pale);color:var(--accent);"><i id="userActionIcon" class="bi bi-key"></i></div>
-        <h4 id="userActionTitle">Confirm action</h4>
-        <p id="userActionBody"></p>
-        <div class="modal-actions">
-            <button type="button" id="userActionCancel">Cancel</button>
-            <button type="button" id="userActionConfirm" class="primary">Confirm</button>
+    <div class="nmb-confirm" id="userActionCard" data-tone="primary">
+        <div class="nmb-confirm__icon" aria-hidden="true"><i id="userActionIcon" class="bi bi-key"></i></div>
+        <h2 class="nmb-confirm__title" id="userActionTitle">Confirm action</h2>
+        <p class="nmb-confirm__text" id="userActionBody"></p>
+        <div class="nmb-confirm__actions">
+            <button type="button" class="nmb-confirm__btn is-ghost" id="userActionCancel">Cancel</button>
+            <button type="button" class="nmb-confirm__btn is-primary" id="userActionConfirm">Confirm</button>
         </div>
     </div>
 </div>
@@ -732,11 +727,13 @@ TABLE
     var isError = actionError != null;
     var resultMessage = actionError ?? actionSuccess;
     <div class="modal-overlay-users" id="userResultModal" role="alertdialog" aria-modal="true" aria-labelledby="userResultTitle">
-        <div class="confirm-modal">
-            <div class="modal-icon" style="background:@(isError ? "#fdf1f0" : "#eafaf1");color:@(isError ? "#c0392b" : "#27ae60");"><i class="bi @(isError ? "bi-exclamation-circle" : "bi-check-circle")"></i></div>
-            <h4 id="userResultTitle">@(isError ? "Action not completed" : "Done")</h4>
-            <p>@resultMessage</p>
-            <div class="modal-actions"><button type="button" id="userResultClose" class="primary">OK</button></div>
+        <div class="nmb-confirm" data-tone="@(isError ? "danger" : "success")">
+            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi @(isError ? "bi-exclamation-octagon" : "bi-check-lg")"></i></div>
+            <h2 class="nmb-confirm__title" id="userResultTitle">@(isError ? "Action not completed" : "Done")</h2>
+            <p class="nmb-confirm__text">@resultMessage</p>
+            <div class="nmb-confirm__actions">
+                <button type="button" class="nmb-confirm__btn @(isError ? "is-danger" : "is-success")" id="userResultClose">OK</button>
+            </div>
         </div>
     </div>
 }
@@ -892,8 +889,9 @@ TABLE
                         : isActivate ? 'Restore access for ' + form.dataset.name + '?'
                                      : 'Remove access for ' + form.dataset.name + '?';
                     actionIcon.className = 'bi ' + (isReset ? 'bi-key' : isActivate ? 'bi-person-check' : 'bi-person-dash');
+                    actionModal.querySelector('.nmb-confirm').dataset.tone = isReset ? 'primary' : isActivate ? 'success' : 'danger';
                     actionConfirm.textContent = isReset ? 'Send Reset Link' : isActivate ? 'Activate' : 'Deactivate';
-                    actionConfirm.classList.toggle('destructive', !isReset && !isActivate);
+                    actionConfirm.className = 'nmb-confirm__btn ' + (isReset ? 'is-primary' : isActivate ? 'is-success' : 'is-danger');
                     actionConfirm.disabled = false;
                     actionModal.classList.add('open');
                     actionConfirm.focus();

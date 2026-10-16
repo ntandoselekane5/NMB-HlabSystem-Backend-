@@ -2,20 +2,26 @@
 @{
     ViewData["Title"] = Model.FullName;
     ViewData["ActiveNav"] = "patients";
-    ViewData["Crumb"] = "Patients";
-    ViewData["CrumbHref"] = Url.Action("Patients");
+    if (ViewData["Crumb"] == null)
+    {
+        ViewData["Crumb"] = "Patients";
+        ViewData["CrumbHref"] = Url.Action("Patients");
+    }
     ViewData["CrumbLeaf"] = Model.FullName;
     Layout = "_DoctorLayout";
+    var returnToRequest = ViewData["ReturnToRequest"] as string;
 }
 
 <div class="page-header">
-    <div class="page-header__text">
-        <span class="page-tag"><span class="tag-dot"></span> Clinical</span>
-        <h1 class="doctor-title">@Model.FullName</h1>
-        <p class="doctor-sub">Patient record</p>
-    </div>
     <div class="page-header__actions">
-        <a class="btn btn-ghost" href="@Url.Action("Patients")">Back to patients</a>
+        @if (!string.IsNullOrEmpty(returnToRequest))
+        {
+            <a class="btn btn-ghost" href="@returnToRequest">Back to request</a>
+        }
+        else
+        {
+            <a class="btn btn-ghost" href="@Url.Action("Patients")">Back to patients</a>
+        }
     </div>
 </div>
 

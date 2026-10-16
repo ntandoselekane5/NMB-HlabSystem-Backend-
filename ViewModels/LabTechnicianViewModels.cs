@@ -1,5 +1,5 @@
 ﻿// ============================================================
-//  ViewModels.cs  —  NMB_HLabSys (VIEWS)
+//  ViewModels.cs  -  NMB_HLabSys (VIEWS)
 //  All view models for the LabTechnician subsystem.
 //  No EF attributes. No model references.
 // ============================================================
@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Reflection;
 using NMB_HlabSystem_Backend_.Models;
+using NMB_HlabSystem_Backend_.Services;
 
 namespace NMB_HlabSystem_Backend_.ViewModels
 {
@@ -204,8 +205,8 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         // Required consumables for this test
         public List<ConsumableRequirementViewModel> RequiredConsumables { get; set; } = new();
 
-        /// <summary>Bench setup photographs for this test's discipline.</summary>
-        public List<EquipmentImageViewModel> Equipment => TestEquipment.ForCategory(Category);
+        /// <summary>Bench setup defined by the lab manager for this test.</summary>
+        public List<EquipmentImageViewModel> Equipment { get; set; } = new();
 
         // Previous data for recapture
         public string? PreviousResultData { get; set; }
@@ -390,8 +391,8 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public int TurnaroundMinutes { get; set; }
         public string TurnaroundDisplay => RequestTestLineViewModel.FormatMinutes(TurnaroundMinutes);
 
-        /// <summary>Bench setup photographs for this test's discipline.</summary>
-        public List<EquipmentImageViewModel> Equipment => TestEquipment.ForCategory(Category);
+        /// <summary>Bench setup defined by the lab manager for this test.</summary>
+        public List<EquipmentImageViewModel> Equipment { get; set; } = new();
     }
 
     public class TableFilterViewModel
@@ -481,6 +482,9 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public System.DateTime? DueDate { get; set; }
         public bool IsOverdue { get; set; }
         public int TurnaroundMinutes { get; set; }
+        public int ViabilityMinutes { get; set; }
+        public int RefrigeratedMinutes { get; set; }
+        public string StabilityDisplay => SpecimenStability.Describe(ViabilityMinutes, RefrigeratedMinutes);
 
         public string SampleType { get; set; } = "";
         public string SampleBarcode { get; set; } = "";
@@ -646,6 +650,10 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public bool IsOverdue { get; set; }
         public int TurnaroundMinutes { get; set; }
         public string TurnaroundDisplay => RequestTestLineViewModel.FormatMinutes(TurnaroundMinutes);
+        public int ViabilityMinutes { get; set; }
+        public int RefrigeratedMinutes { get; set; }
+        public string DueBasis => SpecimenStability.Describe(ViabilityMinutes, RefrigeratedMinutes);
+        public List<EquipmentImageViewModel> Equipment { get; set; } = new();
         public System.DateTime EstimatedCompletion => System.DateTime.Now.AddMinutes(TurnaroundMinutes);
         public bool FinishesBeforeDue => !DueDate.HasValue || EstimatedCompletion <= DueDate.Value;
 
