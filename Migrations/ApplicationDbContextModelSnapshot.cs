@@ -482,6 +482,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<int>("ProgressStatusId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("ReleasedToPatientAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("ResultValue")
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
@@ -720,6 +723,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<DateTime?>("AppointmentAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("AppointmentRequestedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -735,11 +741,17 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<DateTime?>("ConsultationConfirmedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("DoctorUserId")
                         .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LabCompletedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("PatientUserId")
                         .HasColumnType("int");
@@ -765,6 +777,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<int>("RequestStatusId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResultsReleasedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");

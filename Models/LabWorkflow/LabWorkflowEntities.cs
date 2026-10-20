@@ -43,6 +43,18 @@ namespace NMB_HlabSystem_Backend_.Models.LabWorkflow
 
         public DateTime? ReleasedAt { get; set; }
 
+        /// <summary>When the laboratory first verified every remaining test on this request.</summary>
+        public DateTime? LabCompletedAt { get; set; }
+
+        /// <summary>When the doctor first e-mailed one or more result numbers. Not overwritten by a later send.</summary>
+        public DateTime? ResultsReleasedAt { get; set; }
+
+        /// <summary>When the doctor first asked the patient to come in. Distinct from the appointment slot.</summary>
+        public DateTime? AppointmentRequestedAt { get; set; }
+
+        /// <summary>When the doctor confirmed they discussed abnormal findings with the patient.</summary>
+        public DateTime? ConsultationConfirmedAt { get; set; }
+
         /// <summary>When the doctor booked the patient in. Set only for an appointment release.</summary>
         public DateTime? AppointmentAt { get; set; }
 
@@ -139,6 +151,9 @@ namespace NMB_HlabSystem_Backend_.Models.LabWorkflow
         public string? VerifiedBy { get; set; }
 
         public DateTime? VerifiedAt { get; set; }
+
+        /// <summary>When the ordering doctor e-mailed this result to the patient. Null until that test is sent.</summary>
+        public DateTime? ReleasedToPatientAt { get; set; }
 
         [ForeignKey(nameof(TestRequestId))]
         public LabTestRequest TestRequest { get; set; } = null!;

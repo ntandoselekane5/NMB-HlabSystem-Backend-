@@ -1095,36 +1095,57 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .FirstOrDefault(r => r.TestRequestId == dto.RequestId && r.DoctorUserId == CurrentDoctorId);
         if (entity == null) return null;
 
-        var currentStatus = ToDoctorRequestStatus(entity.RequestStatusId);
-        if (!DocRequestStatus.CanRelease(currentStatus))
+        if (ToDoctorRequestStatus(entity.RequestStatusId) == DocRequestStatus.Cancelled)
             return RequestOfForDoctor(entity.TestRequestId);
 
-        // Do not release to the patient until every line has been peer-verified.
-        if (entity.RequestItems.Count == 0
-            || entity.RequestItems.Any(i => i.ProgressStatusId != StatusMapper.ProgressVerified))
+        var ready = entity.RequestItems
+            .Where(i => i.ProgressStatusId == StatusMapper.ProgressVerified
+                        && !string.IsNullOrWhiteSpace(i.ResultValue)
+                        && i.ReleasedToPatientAt == null)
+            .ToList();
+        var wanted = dto.RequestItemIds ?? new List<int>();
+        var chosen = wanted.Count == 0
+            ? ready
+            : ready.Where(i => wanted.Contains(i.RequestItemId)).ToList();
+        if (chosen.Count == 0)
             return RequestOfForDoctor(entity.TestRequestId);
 
         var now = DateTime.Now;
-        // Out-of-range results are discussed in person. The numbers are not released.
-        var abnormal = entity.RequestItems.Any(i => i.IsAbnormal);
-        var mode = abnormal || dto.ReleaseMode == "appointment" ? "appointment" : "results";
-        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+        var mode = string.Equals(dto.ReleaseMode, "appointment", StringComparison.OrdinalIgnoreCase)
+            ? "appointment"
+            : "results";
+        var postedSelection = (dto.RequestItemIds ?? new List<int>()).Count > 0;
+        var selectionHasAbnormal = chosen.Any(i => i.IsAbnormal);
+        var selectionHasNormal = chosen.Any(i => !i.IsAbnormal);
+        if (postedSelection && mode == "results" && selectionHasAbnormal && selectionHasNormal)
+            return RequestOfForDoctor(entity.TestRequestId);
+        if (postedSelection && mode == "appointment" && selectionHasAbnormal && !dto.ConsultationConfirmed)
+            return RequestOfForDoctor(entity.TestRequestId);
 
-        entity.RequestStatusId = StatusMapper.RequestReleased;
-        entity.ReleasedAt = now;
-        entity.ReleaseMode = mode;
+        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+        var names = string.Join(", ", chosen.Select(i => i.TestType?.TestName ?? "Test"));
+
         entity.ReleaseNote = note;
-        entity.AppointmentAt = mode == "appointment" ? (dto.AppointmentAt ?? now) : null;
         entity.UpdatedAt = now;
 
-        // PatientTestResults FK PatientProfiles - create a profile if an older row is missing one.
         EnsurePatientProfile(entity.PatientUserId);
 
-        // Only a normal release publishes the numbers. An appointment request leaves them unpublished.
-        if (mode == "results")
+        if (mode == "appointment")
         {
-            foreach (var item in entity.RequestItems)
+            entity.ReleaseMode = "appointment";
+            entity.AppointmentAt = dto.AppointmentAt ?? now;
+            entity.AppointmentRequestedAt ??= now;
+            if (dto.ConsultationConfirmed)
+                entity.ConsultationConfirmedAt ??= now;
+        }
+        else
+        {
+            if (entity.ReleaseMode != "appointment")
+                entity.ReleaseMode = "results";
+            entity.ResultsReleasedAt ??= now;
+            foreach (var item in chosen)
             {
+                item.ReleasedToPatientAt = now;
                 var testName = item.TestType?.TestName ?? "Lab result";
                 var category = item.TestType?.Category?.CategoryName ?? "General";
                 var published = _db.PatientTestResults
@@ -1152,6 +1173,28 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             }
         }
 
+        var stillOpen = entity.RequestItems.Any(i =>
+            i.ProgressStatusId != StatusMapper.ProgressCancelled && i.ReleasedToPatientAt == null);
+        var openItems = entity.RequestItems
+            .Where(i => i.ProgressStatusId != StatusMapper.ProgressCancelled)
+            .ToList();
+        var everyVerified = openItems.Count > 0
+            && openItems.All(i => i.ProgressStatusId == StatusMapper.ProgressVerified);
+        if (everyVerified)
+        {
+            entity.LabCompletedAt ??= openItems
+                .Select(i => i.VerifiedAt)
+                .Where(v => v.HasValue)
+                .Select(v => v!.Value)
+                .DefaultIfEmpty(now)
+                .Max();
+        }
+        if (!stillOpen || (mode == "appointment" && everyVerified))
+        {
+            entity.RequestStatusId = StatusMapper.RequestReleased;
+            entity.ReleasedAt ??= now;
+        }
+
         _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
         {
             TestRequestId = entity.TestRequestId,
@@ -1161,25 +1204,29 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                 : "Patient notified of results",
             ByName = DoctorName,
             Detail = mode == "appointment"
-                ? $"Appointment booked for {entity.AppointmentAt:dd MMM yyyy, HH:mm}."
-                : "Results released to the patient portal."
+                ? $"Appointment booked for {entity.AppointmentAt:dd MMM yyyy, HH:mm}. Result numbers were not included."
+                : $"Sent to the patient: {names}."
         });
 
         _db.SaveChanges();
 
         var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == entity.PatientUserId);
-        if (patient != null && _email != null)
+        var releasedView = RequestOfForDoctor(entity.TestRequestId);
+        if (patient != null && _email != null && releasedView != null)
         {
+            var sentIds = chosen.Select(i => i.RequestItemId).ToHashSet();
+            var mailed = mode == "results"
+                ? CloneForMail(releasedView, sentIds)
+                : releasedView;
             var body = mode == "appointment"
                 ? $"<p>Hello {patient.FirstName},</p><p>Your doctor has booked an appointment with you on <b>{entity.AppointmentAt:dddd d MMMM yyyy}</b> at <b>{entity.AppointmentAt:HH:mm}</b> to discuss your laboratory results for request <b>{entity.RequestNumber}</b>.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note: {System.Net.WebUtility.HtmlEncode(note)}</p>")
-                : $"<p>Hello {patient.FirstName},</p><p>Your laboratory results for request <b>{entity.RequestNumber}</b> are attached and are also available in the patient portal.</p>"
+                : $"<p>Hello {patient.FirstName},</p><p>Laboratory results for <b>{System.Net.WebUtility.HtmlEncode(names)}</b> on request <b>{entity.RequestNumber}</b> are attached and are also available in the patient portal.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note from your doctor: {System.Net.WebUtility.HtmlEncode(note)}</p>");
 
-            var released = RequestOfForDoctor(entity.TestRequestId);
             byte[]? pdf = null;
-            if (mode == "results" && released != null)
-                pdf = DoctorResultPdf.Build(released, PatientOf(released.PatientId), DoctorName, TestTypeOf, note);
+            if (mode == "results")
+                pdf = DoctorResultPdf.Build(mailed, PatientOf(mailed.PatientId), DoctorName, TestTypeOf, note);
 
             _ = _email.SendAsync(
                 patient.Email,
@@ -1187,12 +1234,34 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                     ? $"Appointment booked - {entity.RequestNumber}"
                     : $"Results available - {entity.RequestNumber}",
                 body,
-                pdf == null ? null : DoctorResultPdf.FileName(released!),
+                pdf == null ? null : DoctorResultPdf.FileName(mailed),
                 pdf);
-            return released;
         }
 
-        return RequestOfForDoctor(entity.TestRequestId);
+        return releasedView;
+    }
+
+    private static DocRequest CloneForMail(DocRequest source, HashSet<int> itemIds)
+    {
+        return new DocRequest
+        {
+            RequestId = source.RequestId,
+            RequestNumber = source.RequestNumber,
+            PatientId = source.PatientId,
+            DoctorId = source.DoctorId,
+            RequestDate = source.RequestDate,
+            UpdatedAt = source.UpdatedAt,
+            Status = source.Status,
+            UrgencyLevel = source.UrgencyLevel,
+            ClinicalNotes = source.ClinicalNotes,
+            ReleasedAt = source.ReleasedAt,
+            AppointmentAt = source.AppointmentAt,
+            ReleaseNote = source.ReleaseNote,
+            ReleaseMode = source.ReleaseMode,
+            Samples = source.Samples,
+            Timeline = source.Timeline,
+            Items = source.Items.Where(i => itemIds.Contains(i.RequestItemId)).ToList()
+        };
     }
 
     public void ApplyFlag(DocRequestItem item)
@@ -1253,6 +1322,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                         CategoryName = CategoryNameOf(tt?.CategoryId ?? 0),
                         UrgencyLevel = r.UrgencyLevel,
                         RequestStatusKey = r.Status,
+                        CanNotify = r.CanNotify,
                         TechnicianNotes = string.IsNullOrWhiteSpace(i.TechnicianNotes)
                             ? "-"
                             : i.TechnicianNotes,
@@ -1277,7 +1347,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         return new DashboardStatsDto
         {
             SubmittedToday = mine.Count(r => r.RequestDate.Date == today),
-            AwaitingRelease = mine.Count(r => r.Status == DocRequestStatus.Completed),
+            AwaitingRelease = mine.Count(r => r.CanNotify),
             InLab = mine.Count(r =>
                 r.Status == DocRequestStatus.SamplesReceived ||
                 r.Status == DocRequestStatus.InProgress),
@@ -1510,6 +1580,9 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             CancelledAt = e.CancelledAt,
             CancelledBy = e.CancelledBy,
             ReleasedAt = e.ReleasedAt,
+            LabCompletedAt = e.LabCompletedAt,
+            ResultsReleasedAt = e.ResultsReleasedAt,
+            AppointmentRequestedAt = e.AppointmentRequestedAt,
             AppointmentAt = e.AppointmentAt,
             ReleaseNote = e.ReleaseNote,
             ReleaseMode = e.ReleaseMode,
@@ -1562,7 +1635,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             PerformedBy = i.PerformedBy,
             VerifiedBy = i.VerifiedBy,
             CompletedAt = i.CompletedAt,
-            VerifiedAt = i.VerifiedAt
+            VerifiedAt = i.VerifiedAt,
+            ReleasedToPatientAt = i.ReleasedToPatientAt
         };
     }
 

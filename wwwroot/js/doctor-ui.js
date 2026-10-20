@@ -997,6 +997,7 @@
         bindResultsFilters(root);
         prefillResultsSearch(root);
         bindAppointmentWhen(root);
+        bindReleaseGuards(root);
 
         // Auto-run any inline init scripts shipped with a partial.
         $$("[data-dc-autofocus]", root).forEach(function (n) { n.focus({ preventScroll: true }); });
@@ -1171,6 +1172,42 @@
         runFilter(input);
     }
 
+    function openLinkedResult() {
+        var params = new URLSearchParams(window.location.search);
+        var id = params.get("id");
+        if (!id) {
+            var parts = window.location.pathname.split("/").filter(Boolean);
+            var last = parts[parts.length - 1] || "";
+            if (/^\d+$/.test(last)) id = last;
+        }
+        if (!id) return;
+        var row = document.querySelector('[data-dc-expand-toggle][data-request-id="' + id + '"]');
+        if (!row) return;
+        var scope = row.closest("[data-dc-page-size]");
+        if (scope) {
+            var hits = $$("[data-dc-filter-row]", scope).filter(function (hit) {
+                return hit.getAttribute("data-dc-hit") !== "0";
+            });
+            var index = hits.indexOf(row);
+            var size = parseInt(scope.getAttribute("data-dc-page-size") || "5", 10);
+            if (index >= 0 && size > 0) {
+                scope.dataset.dcPage = String(Math.floor(index / size) + 1);
+                applyPager(scope);
+            }
+        }
+        row.hidden = false;
+        row.classList.add("is-open");
+        row.setAttribute("aria-expanded", "true");
+        syncExpandPanel(row);
+        var item = params.get("item");
+        var panel = row.nextElementSibling;
+        var target = item && panel ? panel.querySelector('[data-item-id="' + item + '"]') : row;
+        if (target) {
+            target.classList.add("is-linked");
+            target.scrollIntoView({ block: "center" });
+        }
+    }
+
     function syncExpandPanel(row) {
         var panel = row.nextElementSibling;
         if (!panel || !panel.classList.contains("dc-expand-panel")) return;
@@ -1325,6 +1362,63 @@
             };
             on(form, "change", function (ev) {
                 if (ev.target && ev.target.name === "releaseMode") sync();
+            });
+            sync();
+        });
+    }
+
+    var mixedEmailMessage = "Abnormal results cannot be sent via automated email. Please deselect abnormal items before continuing.";
+
+    function selectionState(form) {
+        var modeEl = form.querySelector("input[name='releaseMode']:checked");
+        var mode = modeEl ? modeEl.value : "results";
+        var selected = $$("input[name='requestItemIds']:checked", form);
+        var abnormal = 0;
+        selected.forEach(function (box) {
+            if (box.getAttribute("data-abnormal") === "1") abnormal += 1;
+        });
+        return {
+            mode: mode,
+            count: selected.length,
+            abnormal: abnormal,
+            normal: selected.length - abnormal,
+            mixed: mode !== "appointment" && abnormal > 0 && selected.length - abnormal > 0,
+            needsConsult: mode === "appointment" && abnormal > 0
+        };
+    }
+
+    function bindReleaseGuards(root) {
+        $$("form[action*='ReleaseResults']", root).forEach(function (form) {
+            if (form.dataset.releaseReady === "1") return;
+            form.dataset.releaseReady = "1";
+            var sync = function () {
+                var state = selectionState(form);
+                var warn = form.querySelector("[data-mixed-warn]");
+                var consult = form.querySelector("[data-consult]");
+                var confirmBox = form.querySelector("[name='consultationConfirmed']");
+                var email = form.querySelector("input[name='releaseMode'][value='results']");
+                var button = form.querySelector("[data-release-submit]");
+                var label = form.querySelector("[data-release-label]");
+                if (warn) warn.hidden = !state.mixed;
+                if (consult) consult.hidden = !state.needsConsult;
+                if (confirmBox) confirmBox.required = state.needsConsult;
+                if (email) email.disabled = state.mixed;
+                var consultMissing = state.needsConsult && confirmBox && !confirmBox.checked;
+                if (button) button.disabled = state.mixed || consultMissing || state.count === 0;
+                if (label) label.textContent = state.mode === "appointment" ? "Book appointment" : "Release results";
+            };
+            on(form, "change", sync);
+            on(form, "submit", function (ev) {
+                var state = selectionState(form);
+                if (!state.mixed) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                DC.confirm({
+                    title: "Cannot e-mail this selection",
+                    message: mixedEmailMessage,
+                    confirmText: "OK",
+                    cancelText: "Close"
+                });
             });
             sync();
         });
@@ -1642,16 +1736,51 @@
 
         // Notifications popover.
         var notifBtn = $("#notifBtn"), notifPop = $("#notifPopover");
+        var notifReadKey = "dc-notif-read";
+
+        function readNotifIds() {
+            try { return JSON.parse(localStorage.getItem(notifReadKey) || "[]"); }
+            catch (err) { return []; }
+        }
+
+        function applyNotifFilter() {
+            if (!notifPop) return;
+            var filter = ($("[data-notif-filter]", notifPop) || {}).value || "all";
+            var read = readNotifIds();
+            var shown = 0;
+            $$("[data-notif-id]", notifPop).forEach(function (card) {
+                var isRead = read.indexOf(card.getAttribute("data-notif-id")) !== -1;
+                card.classList.toggle("is-read", isRead);
+                var visible = filter === "all" || (filter === "read" ? isRead : !isRead);
+                card.hidden = !visible;
+                if (visible) shown += 1;
+            });
+            var empty = $("[data-notif-filter-empty]", notifPop);
+            if (empty) empty.hidden = shown !== 0 || !$("[data-notif-id]", notifPop);
+        }
 
         if (notifBtn && notifPop) {
+            applyNotifFilter();
+            on($("[data-notif-filter]", notifPop), "change", applyNotifFilter);
             on(notifBtn, "click", function (e) {
                 e.stopPropagation();
                 var open = notifPop.classList.toggle("is-open");
                 notifBtn.setAttribute("aria-expanded", open ? "true" : "false");
             });
 
+            on(notifPop, "click", function (e) {
+                var card = e.target.closest("[data-notif-id]");
+                if (!card) return;
+                var id = card.getAttribute("data-notif-id");
+                var read = readNotifIds();
+                if (read.indexOf(id) === -1) {
+                    read.push(id);
+                    localStorage.setItem(notifReadKey, JSON.stringify(read));
+                }
+            });
+
             on(document, "click", function (e) {
-                if (!notifPop.contains(e.target) && e.target !== notifBtn) {
+                if (!notifPop.contains(e.target) && e.target !== notifBtn && !notifBtn.contains(e.target)) {
                     notifPop.classList.remove("is-open");
                     notifBtn.setAttribute("aria-expanded", "false");
                 }
@@ -1693,6 +1822,7 @@
         initShell();
         initFlash();
         hydrate(document);
+        openLinkedResult();
     }
 
     if (document.readyState === "loading") {

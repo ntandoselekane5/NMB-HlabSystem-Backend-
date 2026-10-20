@@ -64,7 +64,7 @@
                             <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
                             <td class="td-sm">@r.Items.Count</td>
                             <td><span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span></td>
-                            <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span></td>
+                            <td><span class="chip chip--@RequestStatus.Tone(r.Status)">@r.ActionStatus</span></td>
                         </tr>
                     }
                 }

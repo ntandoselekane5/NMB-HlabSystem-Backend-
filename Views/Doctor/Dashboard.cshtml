@@ -220,10 +220,10 @@
                             </div>
                             <button type="button" class="btn btn-sm"
                                     data-dc-modal="@Url.Action("ReleaseForm", new { id = r.RequestId })"
-                                    data-dc-title="@(r.HasAbnormal ? "Book appointment" : "Notify patient")"
+                                    data-dc-title="Notify patient"
                                     data-dc-size="lg"
                                     data-dc-eyebrow="@r.RequestNumber">
-                                @(r.HasAbnormal ? "Book" : "Notify")
+                                Notify
                             </button>
                         </article>
                     }
@@ -270,7 +270,6 @@
                                 <strong>@r.RequestNumber</strong>
                                 <span>@DoctorData.PatientNameOf(r)</span>
                             </div>
-                            <em>@RequestStatus.ShortLabel(r.Status)</em>
                         </article>
                     }
                 </div>

@@ -45,8 +45,41 @@ namespace NMB_HlabSystem_Backend_.Doctor
         /// <summary>Row label. An appointment request is not a release of the result numbers.</summary>
         public static string Outcome(string? status, string? releaseMode) =>
             status == Released && string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase)
-                ? "Appointment requested"
+                ? "Appointment Requested"
                 : ShortLabel(status);
+
+        /// <summary>
+        /// Sequential history of lab completion, result release, and an appointment request.
+        /// Equal times keep completion before release, then the appointment.
+        /// </summary>
+        public static string ActionHistory(
+            string? status,
+            DateTime? labCompletedAt,
+            DateTime? resultsReleasedAt,
+            DateTime? appointmentRequestedAt)
+        {
+            var marks = new List<(DateTime At, int Tie, string Label)>();
+            var doctorPair = resultsReleasedAt.HasValue && appointmentRequestedAt.HasValue;
+            if (labCompletedAt.HasValue && !doctorPair)
+                marks.Add((labCompletedAt.Value, 0, "Completed"));
+            if (resultsReleasedAt.HasValue)
+                marks.Add((resultsReleasedAt.Value, 1, "Released"));
+            if (appointmentRequestedAt.HasValue)
+                marks.Add((appointmentRequestedAt.Value, 2, "Appointment"));
+
+            if (marks.Count >= 2)
+            {
+                return string.Join(" / ", marks
+                    .OrderBy(m => m.At)
+                    .ThenBy(m => m.Tie)
+                    .Select(m => m.Label));
+            }
+
+            if (marks.Count == 1 && marks[0].Label != "Completed")
+                return marks[0].Label;
+
+            return ShortLabel(status);
+        }
 
         public static string Tone(string? status) => status switch
         {
@@ -260,8 +293,13 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string? VerifiedBy { get; set; }
         public DateTime? CompletedAt { get; set; }
         public DateTime? VerifiedAt { get; set; }
+        public DateTime? ReleasedToPatientAt { get; set; }
 
         public bool HasResult => !string.IsNullOrWhiteSpace(ResultValue);
+        public bool ReleasedToPatient => ReleasedToPatientAt.HasValue;
+
+        /// <summary>A verified result the doctor has not e-mailed yet.</summary>
+        public bool CanSend => HasResult && !ReleasedToPatient;
     }
 
     /// <summary>A published result the patient has shared with the current doctor.</summary>
@@ -320,9 +358,15 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string? CancelledBy { get; set; }
 
         public DateTime? ReleasedAt { get; set; }
+        public DateTime? LabCompletedAt { get; set; }
+        public DateTime? ResultsReleasedAt { get; set; }
+        public DateTime? AppointmentRequestedAt { get; set; }
         public DateTime? AppointmentAt { get; set; }
         public string? ReleaseNote { get; set; }
         public string? ReleaseMode { get; set; }
+
+        /// <summary>Status chip that keeps the order of completion, release, and appointment.</summary>
+        public string ActionStatus => RequestStatus.ActionHistory(Status, LabCompletedAt, ResultsReleasedAt, AppointmentRequestedAt);
 
         public bool IsActive { get; set; } = true;
 
@@ -333,6 +377,9 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public bool HasAbnormal => AbnormalCount > 0;
         public int ResultedCount => Items.Count(i => i.HasResult);
         public bool IsInterim => !IsReadOnly && ResultedCount > 0 && ResultedCount < Items.Count;
+
+        /// <summary>At least one verified test can still be e-mailed, even if other tests on the request are still in the lab.</summary>
+        public bool CanNotify => !IsReadOnly && Items.Any(i => i.CanSend);
     }
 
     public class DocAlert
@@ -351,6 +398,7 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string CategoryName { get; set; } = "";
         public string UrgencyLevel { get; set; } = Urgency.Routine;
         public string RequestStatusKey { get; set; } = "";
+        public bool CanNotify { get; set; }
         public DateTime At { get; set; }
         public string PatientSaId { get; set; } = "";
         public string TechnicianNotes { get; set; } = "";

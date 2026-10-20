@@ -36,6 +36,9 @@ namespace NMB_HlabSystem_Backend_
                     await DbInitializer.SeedInitialAdminAsync(db, emailService, config, logger);
                     await DbInitializer.SeedLabWorkflowStatusesAsync(db, logger);
                     await DbInitializer.SeedDemoDataAsync(db, config, logger, forceReseed: reseed);
+
+                    // Validate and repair all seeded data before deployment
+                    await DbInitializer.ValidateAndRepairAsync(db, logger);
                 }
                 Console.WriteLine(reset ? "Database reset and reseeded." : reseed ? "Demo data rebuilt." : "Seed-only completed.");
                 return;
@@ -125,6 +128,9 @@ namespace NMB_HlabSystem_Backend_
                 await DbInitializer.SeedInitialAdminAsync(db, emailService, config, logger);
                 await DbInitializer.SeedLabWorkflowStatusesAsync(db, logger);
                 await DbInitializer.SeedDemoDataAsync(db, config, logger);
+
+                // Validate and repair seeded data for production readiness
+                await DbInitializer.ValidateAndRepairAsync(db, logger);
             }
 
             if (!app.Environment.IsDevelopment())

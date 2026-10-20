@@ -53,7 +53,7 @@
                 }
                 else if (Model.ReleasedAt.HasValue)
                 {
-                    <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Outcome(Model.Status, Model.ReleaseMode)</span>
+                    <span class="chip chip--@RequestStatus.Tone(Model.Status)">@Model.ActionStatus</span>
                 }
                 else
                 {

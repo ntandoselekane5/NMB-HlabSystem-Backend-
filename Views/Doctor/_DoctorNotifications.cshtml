@@ -17,17 +17,23 @@
     <div class="dc-popover" id="notifPopover" role="region" aria-label="Recent alerts">
         <div class="dc-popover__head">
             <h3>Notifications</h3>
-            <span class="chip chip--danger">@bellCount</span>
+            <label class="dc-notif-filter">
+                <span class="dc-visually-hidden">Read and unread notifications</span>
+                <select data-notif-filter aria-label="Read and unread notifications">
+                    <option value="all">All</option>
+                    <option value="unread">Unread</option>
+                    <option value="read">Read</option>
+                </select>
+            </label>
         </div>
 
         <div class="dc-popover__list">
             @foreach (var c in labCancels)
             {
                 var patient = DoctorData.PatientOf(c.PatientId);
-                <button type="button" class="dc-notif"
-                        data-dc-drawer="@Url.Action("RequestDetail", "Doctor", new { id = c.RequestId })"
-                        data-dc-title="@c.RequestNumber"
-                        data-dc-eyebrow="Cancelled by laboratory">
+                <a class="dc-notif"
+                   data-notif-id="cancel-@c.RequestId"
+                   href="@Url.Action("Results", "Doctor", new { id = c.RequestId })">
                     <span class="dc-notif__dot" aria-hidden="true"></span>
                     <span class="dc-notif__body">
                         <span class="dc-notif__title">@c.RequestNumber cancelled by the lab</span>
@@ -35,14 +41,13 @@
                             @patient.FullName · @(c.CancelledBy) · @(c.CancelledAt?.ToString("dd MMM, HH:mm") ?? c.UpdatedAt.ToString("dd MMM, HH:mm"))
                         </span>
                     </span>
-                </button>
+                </a>
             }
             @foreach (var n in notifications)
             {
-                <button type="button" class="dc-notif"
-                        data-dc-drawer="@Url.Action("RequestDetail", "Doctor", new { id = n.RequestId })"
-                        data-dc-title="@n.RequestNumber"
-                        data-dc-eyebrow="Test request">
+                <a class="dc-notif"
+                   data-notif-id="alert-@n.RequestItemId"
+                   href="@Url.Action("Results", "Doctor", new { id = n.RequestId, item = n.RequestItemId })">
                     <span class="dc-notif__dot" aria-hidden="true"></span>
                     <span class="dc-notif__body">
                         <span class="dc-notif__title">@n.TestName @(n.IsCritical ? "- critical" : "- abnormal")</span>
@@ -50,18 +55,17 @@
                             @n.PatientName · @n.Value @n.Unit (ref @n.RefRange) · @n.At.ToString("dd MMM, HH:mm")
                         </span>
                     </span>
-                </button>
+                </a>
             }
             @if (bellCount == 0)
             {
-                <div class="dc-empty dc-empty--sm">
+                <div class="dc-empty dc-empty--sm" data-notif-none>
                     <p style="margin-bottom:0">No abnormal results in the last 5 days.</p>
                 </div>
             }
-        </div>
-
-        <div class="dc-popover__foot">
-            <a asp-controller="Doctor" asp-action="Alerts">View all alerts →</a>
+            <div class="dc-empty dc-empty--sm" data-notif-filter-empty hidden>
+                <p style="margin-bottom:0">No notifications in this filter.</p>
+            </div>
         </div>
     </div>
 </div>

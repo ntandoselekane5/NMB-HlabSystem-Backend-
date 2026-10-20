@@ -63,7 +63,7 @@
                         </td>
 
                         <td>
-                            <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.ShortLabel(r.Status)</span>
+                            <span class="chip chip--@RequestStatus.Tone(r.Status)">@r.ActionStatus</span>
                             @if (r.IsReadOnly)
                             {
                                 <span class="chip chip--muted" title="Cancelled requests are kept as read-only records">Inactive</span>
@@ -81,14 +81,14 @@
                                     @(r.IsReadOnly ? "View" : "Open")
                                 </button>
 
-                                @if (RequestStatus.CanRelease(r.Status))
+                                @if (r.CanNotify)
                                 {
                                     <button type="button" class="btn btn-sm"
                                             data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = r.RequestId })"
-                                            data-dc-title="@(r.HasAbnormal ? "Book appointment" : "Notify patient")"
+                                            data-dc-title="Notify patient"
                                             data-dc-eyebrow="@r.RequestNumber"
                                             data-dc-size="lg">
-                                        @(r.HasAbnormal ? "Book appointment" : "Notify")
+                                        Notify
                                     </button>
                                 }
                                 else if (RequestStatus.CanCancel(r.Status))

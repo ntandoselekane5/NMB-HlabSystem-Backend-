@@ -195,7 +195,10 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         else
             status = StatusNames.SamplesReceived;
 
-        request.RequestStatusId = StatusMapper.RequestStatusId(status);
+        var newStatusId = StatusMapper.RequestStatusId(status);
+        if (newStatusId == StatusMapper.RequestCompleted)
+            request.LabCompletedAt ??= DateTime.Now;
+        request.RequestStatusId = newStatusId;
         request.UpdatedAt = DateTime.Now;
         _db.SaveChanges();
     }

@@ -124,6 +124,7 @@ else
                                     : "";
 
                         <tr class="dc-expand-row @edgeClass"
+                            data-request-id="@r.RequestId"
                             data-dc-expand-toggle
                             data-dc-filter-row
                             data-dc-filter-text="@searchText"
@@ -149,7 +150,7 @@ else
                                 <span class="chip chip--@Urgency.Tone(r.UrgencyLevel)">@Urgency.Label(r.UrgencyLevel)</span>
                             </td>
                             <td>
-                                <span class="chip chip--@RequestStatus.Tone(r.Status)">@RequestStatus.Outcome(r.Status, r.ReleaseMode)</span>
+                                <span class="chip chip--@RequestStatus.Tone(r.Status)">@r.ActionStatus</span>
                             </td>
                             <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
                             <td>

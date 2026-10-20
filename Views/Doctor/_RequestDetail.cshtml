@@ -52,10 +52,10 @@
         </div>
         <div><dt>Age / ID</dt><dd>@patient.Age yrs · <span class="mono">@patient.SaIdNumber</span></dd></div>
         <div><dt>Requested</dt><dd>@Model.RequestDate.ToString("dd MMM yyyy, HH:mm")</dd></div>
-        <div>
+        <div class="kv-span">
             <dt>Status</dt>
             <dd>
-                <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Outcome(Model.Status, Model.ReleaseMode)</span>
+                <span class="chip chip--@RequestStatus.Tone(Model.Status)">@Model.ActionStatus</span>
                 @if (Model.IsReadOnly)
                 {
                     <span class="chip chip--muted">Inactive</span>
@@ -241,15 +241,15 @@
             </li>
         }
 
-        @if (Model.Status != RequestStatus.Cancelled && Model.Status != RequestStatus.Released)
+        @if (Model.Status != RequestStatus.Cancelled && (Model.Status != RequestStatus.Released || Model.CanNotify))
         {
             <li class="timeline-step is-future">
                 <span class="timeline-dot" aria-hidden="true"></span>
                 <div class="timeline-step-title">
-                    @(Model.Status == RequestStatus.Completed ? (Model.HasAbnormal ? "Book an appointment" : "Notify patient") : "Awaiting the laboratory")
+                    @(Model.CanNotify ? "Notify patient" : "Awaiting the laboratory")
                 </div>
                 <div class="timeline-step-time">
-                    @(Model.Status == RequestStatus.Completed ? "Waiting on you" : "Next step")
+                    @(Model.CanNotify ? "Waiting on you" : "Next step")
                 </div>
             </li>
         }
@@ -299,15 +299,15 @@
         </button>
     }
 
-    @if (RequestStatus.CanRelease(Model.Status))
+    @if (Model.CanNotify)
     {
         <button type="button" class="btn"
                 data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"
-                data-dc-title="@(Model.HasAbnormal ? "Book appointment" : "Notify patient")"
+                data-dc-title="Notify patient"
                 data-dc-size="lg"
                 data-dc-eyebrow="@Model.RequestNumber">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-            @(Model.HasAbnormal ? "Book appointment" : "Notify")
+            Notify
         </button>
     }
     else

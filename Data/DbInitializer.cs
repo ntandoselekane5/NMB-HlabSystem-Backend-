@@ -279,7 +279,7 @@ namespace NMB_HlabSystem_Backend_.Data
             if (db.ChangeTracker.HasChanges())
             {
                 await db.SaveChangesAsync();
-                logger?.LogInformation("Seeded lab workflow status lookup tables.");
+                logger?.LogInformation("✓ Seeded lab workflow status lookup tables.");
             }
         }
 
@@ -481,6 +481,92 @@ namespace NMB_HlabSystem_Backend_.Data
             template.PasswordHash = hasher.HashPassword(template, password);
             db.Users.Add(template);
             await db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Runs comprehensive post-seeding validation and repair.
+        /// Ensures all data is properly linked and ready for IIS publishing.
+        /// Call this after all seeding operations are complete.
+        /// </summary>
+        public static async Task ValidateAndRepairAsync(ApplicationDbContext db, ILogger logger)
+        {
+            logger.LogInformation("=== Starting post-seeding validation and repair ===");
+
+            try
+            {
+                // Step 1: Ensure all status lookups exist
+                logger.LogInformation("Step 1/5: Ensuring workflow statuses...");
+                await IisSafeSeeder.EnsureWorkflowStatusesExistAsync(db, logger);
+
+                // Step 2: Repair user profiles
+                logger.LogInformation("Step 2/5: Repairing user profiles...");
+                await IisSafeSeeder.RepairUserProfilesAsync(db, logger);
+
+                // Step 3: Repair lab workflow references
+                logger.LogInformation("Step 3/5: Repairing lab workflow references...");
+                await IisSafeSeeder.RepairLabWorkflowReferencesAsync(db, logger);
+
+                // Step 4: Run comprehensive validation
+                logger.LogInformation("Step 4/5: Running comprehensive validation...");
+                var report = await SeedingDataValidator.ValidateAsync(db, logger);
+
+                if (!report.IsValid)
+                {
+                    logger.LogWarning("Validation found {Count} issue(s)", report.Errors.Count);
+                    foreach (var error in report.Errors)
+                    {
+                        logger.LogWarning("  [{Category}] {Message}", error.Category, error.Message);
+                    }
+                    logger.LogWarning("Review warnings above before deploying to production!");
+                }
+                else
+                {
+                    logger.LogInformation("✓ All validation checks passed - database is ready for IIS publishing");
+                }
+
+                // Step 5: Summary
+                logger.LogInformation("Step 5/5: Generating summary...");
+                var summary = new
+                {
+                    Users = await db.Users.CountAsync(),
+                    AdminProfiles = await db.AdminProfiles.CountAsync(),
+                    DoctorProfiles = await db.DoctorProfiles.CountAsync(),
+                    PatientProfiles = await db.PatientProfiles.CountAsync(),
+                    LabTechnicianProfiles = await db.LabTechnicianProfiles.CountAsync(),
+                    LabManagerProfiles = await db.LabManagerProfiles.CountAsync(),
+                    TestTypes = await db.TestTypes.CountAsync(),
+                    TestCategories = await db.TestCategories.CountAsync(),
+                    SampleTypes = await db.SampleTypes.CountAsync(),
+                    Consumables = await db.Consumables.CountAsync(),
+                    Suppliers = await db.Suppliers.CountAsync(),
+                    LabTestRequests = await db.LabTestRequests.CountAsync(),
+                    LabTestResults = await db.LabTestResults.CountAsync(),
+                    Orders = await db.Orders.CountAsync(),
+                    ConditionCategories = await db.ConditionCategories.CountAsync(),
+                    AllergyCategories = await db.AllergyCategories.CountAsync(),
+                    MedicationCategories = await db.MedicationCategories.CountAsync()
+                };
+
+                logger.LogInformation("=== Seeding Summary ===");
+                logger.LogInformation("Users: {Users} | Profiles: A:{AdminProfiles} D:{DoctorProfiles} P:{PatientProfiles} T:{LabTechnicianProfiles} M:{LabManagerProfiles}",
+                    summary.Users, summary.AdminProfiles, summary.DoctorProfiles, summary.PatientProfiles,
+                    summary.LabTechnicianProfiles, summary.LabManagerProfiles);
+                logger.LogInformation("Lab: {TestTypes} tests | {TestCategories} categories | {SampleTypes} sample types",
+                    summary.TestTypes, summary.TestCategories, summary.SampleTypes);
+                logger.LogInformation("Catalog: {Consumables} consumables | {Suppliers} suppliers | {Orders} orders",
+                    summary.Consumables, summary.Suppliers, summary.Orders);
+                logger.LogInformation("Workflow: {LabTestRequests} requests | {LabTestResults} results",
+                    summary.LabTestRequests, summary.LabTestResults);
+                logger.LogInformation("Clinical: {ConditionCategories} condition cats | {AllergyCategories} allergy cats | {MedicationCategories} medication cats",
+                    summary.ConditionCategories, summary.AllergyCategories, summary.MedicationCategories);
+
+                logger.LogInformation("=== Validation and repair complete ===");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Validation and repair failed!");
+                throw;
+            }
         }
 
         private static string GenerateUniqueSaId(ApplicationDbContext db, UserRole role)

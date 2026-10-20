@@ -108,7 +108,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             // "Needs you" is the whole point of the dashboard: results the doctor
             // must review and release, urgent work first.
             ViewBag.NeedsYou = mine
-                .Where(r => r.Status == RequestStatus.Completed)
+                .Where(r => r.CanNotify)
                 .OrderByDescending(r => r.HasAbnormal)
                 .ThenBy(r =>
                     r.UrgencyLevel == Urgency.Stat ? 0 :
@@ -1164,16 +1164,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 ViewBag.BlockedMessage = ReadOnlyMessage(request);
             }
-            else if (request.Status == RequestStatus.Released)
+            else if (!request.CanNotify)
             {
-                ViewBag.BlockedMessage = request.ReleaseMode == "appointment"
-                    ? $"{request.RequestNumber} already has an appointment with the patient on {(request.AppointmentAt ?? request.ReleasedAt):dd MMM yyyy, HH:mm}."
-                    : $"{request.RequestNumber} was already released to the patient on {request.ReleasedAt:dd MMM yyyy, HH:mm}.";
-            }
-            else if (!RequestStatus.CanRelease(request.Status))
-            {
-                ViewBag.BlockedMessage =
-                    $"{request.RequestNumber} is {RequestStatus.Label(request.Status).ToLowerInvariant()} and is not ready yet. Only a completed request can be sent to the patient or used to book an appointment.";
+                ViewBag.BlockedMessage = request.Status == RequestStatus.Released
+                    ? $"{request.RequestNumber} was already sent to the patient on {request.ReleasedAt:dd MMM yyyy, HH:mm}."
+                    : $"{request.RequestNumber} has no verified results to send yet. Each test can be e-mailed once the laboratory has verified it.";
             }
 
             return PartialView(
@@ -1187,7 +1182,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             int requestId,
             string? releaseMode,
             string? note,
-            string? appointmentAt)
+            string? appointmentAt,
+            List<int>? requestItemIds,
+            bool consultationConfirmed = false)
         {
             var request = OwnedRequest(requestId);
 
@@ -1199,11 +1196,22 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (request.IsReadOnly)
                 return Envelope(false, ReadOnlyMessage(request));
 
-            if (!RequestStatus.CanRelease(request.Status))
+            if (!request.CanNotify)
             {
                 return Envelope(
                     false,
-                    $"Only completed requests can be notified. {request.RequestNumber} is currently {RequestStatus.Label(request.Status).ToLowerInvariant()}.");
+                    $"{request.RequestNumber} has no verified results left to send.");
+            }
+
+            var picked = (requestItemIds ?? new List<int>())
+                .Where(id => request.Items.Any(i => i.RequestItemId == id && i.CanSend))
+                .Distinct()
+                .ToList();
+            if (picked.Count == 0)
+            {
+                return Envelope(
+                    false,
+                    "Choose at least one test that has a result.");
             }
 
             var releaseNote =
@@ -1226,8 +1234,23 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 });
             }
 
-            var booksAppointment = request.HasAbnormal
-                || string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase);
+            var chosenItems = request.Items.Where(i => picked.Contains(i.RequestItemId)).ToList();
+            var hasAbnormal = chosenItems.Any(i => i.IsAbnormal);
+            var hasNormal = chosenItems.Any(i => !i.IsAbnormal);
+            var booksAppointment = string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase);
+            if (!booksAppointment && hasAbnormal && hasNormal)
+            {
+                return Envelope(
+                    false,
+                    "Abnormal results cannot be sent via automated email. Please deselect abnormal items before continuing.");
+            }
+
+            if (booksAppointment && hasAbnormal && !consultationConfirmed)
+            {
+                return Envelope(
+                    false,
+                    "Confirm that you discussed these results directly with the patient before booking the appointment.");
+            }
             DateTime? bookedFor = null;
             if (booksAppointment)
             {
@@ -1252,26 +1275,36 @@ namespace NMB_HlabSystem_Backend_.Controllers
             request = _doctor.ReleaseResults(new ReleaseResultsDto
             {
                 RequestId = requestId,
-                ReleaseMode = releaseMode,
+                ReleaseMode = booksAppointment ? "appointment" : "results",
                 Note = releaseNote,
-                AppointmentAt = bookedFor
+                AppointmentAt = bookedFor,
+                ConsultationConfirmed = consultationConfirmed,
+                RequestItemIds = picked
             });
 
             if (request == null)
                 return Envelope(false, "That request no longer exists.");
 
-            if (request.Status != RequestStatus.Released)
-                return Envelope(
-                    false,
-                    $"{request.RequestNumber} cannot be released yet - every test must be verified by the lab first.");
-
             var patient =
                 _doctor.PatientOf(request.PatientId);
+            var sent = request.Items
+                .Where(i => picked.Contains(i.RequestItemId) && i.ReleasedToPatient)
+                .Select(i => _doctor.TestTypeOf(i.TestTypeId)?.TestName ?? "Test")
+                .ToList();
 
-            var message =
-                request.ReleaseMode == "appointment"
-                    ? $"{patient.FullName} is booked for {request.AppointmentAt:ddd d MMM yyyy, HH:mm}. The result numbers were not sent."
-                    : $"Results for {request.RequestNumber} were e-mailed to {patient.Email}.";
+            if (booksAppointment)
+            {
+                if (request.AppointmentAt == null)
+                    return Envelope(false, "The appointment could not be saved.");
+            }
+            else if (sent.Count == 0)
+            {
+                return Envelope(false, "Choose at least one test that has a result.");
+            }
+
+            var message = booksAppointment
+                ? $"{patient.FullName} is booked for {request.AppointmentAt:ddd d MMM yyyy, HH:mm}. The result numbers were not sent."
+                : $"E-mailed {string.Join(", ", sent)} on {request.RequestNumber} to {patient.Email}.";
 
             return Envelope(
                 true,
@@ -1287,6 +1320,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var reviewable = _doctor
                 .ForDoctor()
                 .Where(r =>
+                    r.CanNotify ||
                     r.Status == RequestStatus.Completed ||
                     r.Status == RequestStatus.Released)
                 .OrderByDescending(r => r.UpdatedAt)
@@ -1318,6 +1352,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (request == null ||
                 (request.Status != RequestStatus.Completed &&
                  request.Status != RequestStatus.Released &&
+                 !request.CanNotify &&
                  !request.IsInterim))
             {
                 return PartialView(
