@@ -412,6 +412,33 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("LabTechnicianTestAssignments");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.DoctorAlertRead", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AlertKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("DoctorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorUserId", "AlertKey")
+                        .IsUnique();
+
+                    b.ToTable("DoctorAlertReads");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRejectionLog", b =>
                 {
                     b.Property<int>("RejectionLogId")
@@ -743,6 +770,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<DateTime?>("ConsultationConfirmedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("ConsultationConfirmedByUserId")
+                        .HasColumnType("int");
 
                     b.Property<int>("DoctorUserId")
                         .HasColumnType("int");

@@ -1587,6 +1587,7 @@ input[readonly].is-readonly {
     transition: all var(--transition);
 }
 .radio-card input { width: auto; margin: 0; accent-color: var(--red); }
+.radio-card:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
 .check-row { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; font-weight: 600; }
 .check-row input { width: auto; margin-top: 3px; accent-color: var(--red); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }

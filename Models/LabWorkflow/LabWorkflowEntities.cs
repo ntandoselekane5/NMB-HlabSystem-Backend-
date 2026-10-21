@@ -55,6 +55,9 @@ namespace NMB_HlabSystem_Backend_.Models.LabWorkflow
         /// <summary>When the doctor confirmed they discussed abnormal findings with the patient.</summary>
         public DateTime? ConsultationConfirmedAt { get; set; }
 
+        /// <summary>Doctor user id recorded with <see cref="ConsultationConfirmedAt"/>.</summary>
+        public int? ConsultationConfirmedByUserId { get; set; }
+
         /// <summary>When the doctor booked the patient in. Set only for an appointment release.</summary>
         public DateTime? AppointmentAt { get; set; }
 
@@ -312,6 +315,21 @@ namespace NMB_HlabSystem_Backend_.Models.LabWorkflow
 
         [ForeignKey(nameof(LabTechnicianUserId))]
         public LabTechnicianProfile LabTechnician { get; set; } = null!;
+    }
+
+    /// <summary>A doctor notification the signed-in doctor has already checked.</summary>
+    [Table("DoctorAlertReads")]
+    public class DoctorAlertRead
+    {
+        [Key]
+        public int Id { get; set; }
+
+        public int DoctorUserId { get; set; }
+
+        [Required, MaxLength(40)]
+        public string AlertKey { get; set; } = string.Empty;
+
+        public DateTime ReadAt { get; set; }
     }
 
     [Table("ResultDeliveries")]

@@ -149,6 +149,10 @@
         <div class="sample-row">
             <span class="barcode">@s.Barcode</span>
             <span class="type">@s.SampleType</span>
+            @if (!string.IsNullOrWhiteSpace(s.StorageZone))
+            {
+                <span class="chip chip--@SpecimenStorage.Tone(s.StorageZone) no-dot">@s.StorageZone</span>
+            }
             @if (s.ReceivedAt.HasValue)
             {
                 <span class="chip chip--ok">Received @s.ReceivedAt.Value.ToString("dd MMM HH:mm")</span>

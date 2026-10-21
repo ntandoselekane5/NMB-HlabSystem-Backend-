@@ -49,8 +49,9 @@ namespace NMB_HlabSystem_Backend_.Doctor
                 : ShortLabel(status);
 
         /// <summary>
-        /// Sequential history of lab completion, result release, and an appointment request.
-        /// Equal times keep completion before release, then the appointment.
+        /// Completed is only the state when results have just arrived from the technician.
+        /// After a clinical action the chip lists those actions in the order they happened,
+        /// and Completed is not combined with them.
         /// </summary>
         public static string ActionHistory(
             string? status,
@@ -58,27 +59,20 @@ namespace NMB_HlabSystem_Backend_.Doctor
             DateTime? resultsReleasedAt,
             DateTime? appointmentRequestedAt)
         {
+            _ = labCompletedAt;
             var marks = new List<(DateTime At, int Tie, string Label)>();
-            var doctorPair = resultsReleasedAt.HasValue && appointmentRequestedAt.HasValue;
-            if (labCompletedAt.HasValue && !doctorPair)
-                marks.Add((labCompletedAt.Value, 0, "Completed"));
             if (resultsReleasedAt.HasValue)
                 marks.Add((resultsReleasedAt.Value, 1, "Released"));
             if (appointmentRequestedAt.HasValue)
-                marks.Add((appointmentRequestedAt.Value, 2, "Appointment"));
+                marks.Add((appointmentRequestedAt.Value, 2, "Appointment Requested"));
 
-            if (marks.Count >= 2)
-            {
-                return string.Join(" / ", marks
-                    .OrderBy(m => m.At)
-                    .ThenBy(m => m.Tie)
-                    .Select(m => m.Label));
-            }
+            if (marks.Count == 0)
+                return ShortLabel(status);
 
-            if (marks.Count == 1 && marks[0].Label != "Completed")
-                return marks[0].Label;
-
-            return ShortLabel(status);
+            return string.Join(" / ", marks
+                .OrderBy(m => m.At)
+                .ThenBy(m => m.Tie)
+                .Select(m => m.Label));
         }
 
         public static string Tone(string? status) => status switch
@@ -275,6 +269,7 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string Barcode { get; set; } = "";
         public string SampleType { get; set; } = "";
         public string TubeColour { get; set; } = "";
+        public string StorageZone { get; set; } = "";
         public DateTime? ReceivedAt { get; set; }
     }
 
@@ -403,5 +398,25 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string PatientSaId { get; set; } = "";
         public string TechnicianNotes { get; set; } = "";
         public bool IsCritical => Flag == "Critical";
+    }
+
+    /// <summary>One row in the doctor notification bell. Unread rows drive the badge.</summary>
+    public class DocNotice
+    {
+        public string Key { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Meta { get; set; } = "";
+        public int RequestId { get; set; }
+        public int? RequestItemId { get; set; }
+        public bool IsAbnormal { get; set; }
+        public bool IsRead { get; set; }
+        public DateTime At { get; set; }
+    }
+
+    public class DocNotificationSnapshot
+    {
+        public List<DocNotice> Notices { get; set; } = new();
+        public int UnreadCount { get; set; }
+        public int AbnormalUnreadCount { get; set; }
     }
 }

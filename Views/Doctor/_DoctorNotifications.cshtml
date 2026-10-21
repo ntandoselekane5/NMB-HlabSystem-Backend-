@@ -1,17 +1,18 @@
 @{
-    var notifications = ViewData["Notifications"] as List<DocAlert> ?? new List<DocAlert>();
-    var labCancels = ViewData["LabCancellations"] as List<DocRequest> ?? new List<DocRequest>();
-    var bellCount = notifications.Count + labCancels.Count;
+    var notifications = ViewData["Notifications"] as List<DocNotice> ?? new List<DocNotice>();
+    var unread = ViewData["UnreadNoticeCount"] as int? ?? notifications.Count(n => !n.IsRead);
 }
-@* doctor-ui.js wires #notifBtn / #notifPopover. *@
+@* doctor-ui.js wires #notifBtn / #notifPopover and keeps the badge in step with checks. *@
+<form id="dcNotifAck" hidden>
+    @Html.AntiForgeryToken()
+</form>
 <div class="dc-popover-wrap">
     <button type="button" class="app-icon-btn" id="notifBtn" title="Notifications"
-            aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="notifPopover">
+            aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="notifPopover"
+            data-ack-url="@Url.Action("AcknowledgeAlerts", "Doctor")"
+            data-count-url="@Url.Action("NotificationCounts", "Doctor")">
         <i class="bi bi-bell"></i>
-        @if (bellCount > 0)
-        {
-            <span class="app-notif-count">@bellCount</span>
-        }
+        <span class="app-notif-count" data-notif-count @(unread == 0 ? "hidden" : null)>@unread</span>
     </button>
 
     <div class="dc-popover" id="notifPopover" role="region" aria-label="Recent alerts">
@@ -28,39 +29,23 @@
         </div>
 
         <div class="dc-popover__list">
-            @foreach (var c in labCancels)
-            {
-                var patient = DoctorData.PatientOf(c.PatientId);
-                <a class="dc-notif"
-                   data-notif-id="cancel-@c.RequestId"
-                   href="@Url.Action("Results", "Doctor", new { id = c.RequestId })">
-                    <span class="dc-notif__dot" aria-hidden="true"></span>
-                    <span class="dc-notif__body">
-                        <span class="dc-notif__title">@c.RequestNumber cancelled by the lab</span>
-                        <span class="dc-notif__meta">
-                            @patient.FullName · @(c.CancelledBy) · @(c.CancelledAt?.ToString("dd MMM, HH:mm") ?? c.UpdatedAt.ToString("dd MMM, HH:mm"))
-                        </span>
-                    </span>
-                </a>
-            }
             @foreach (var n in notifications)
             {
-                <a class="dc-notif"
-                   data-notif-id="alert-@n.RequestItemId"
+                <a class="dc-notif @(n.IsRead ? "is-read" : "")"
+                   data-notif-id="@n.Key"
+                   data-abnormal="@(n.IsAbnormal ? "1" : "0")"
                    href="@Url.Action("Results", "Doctor", new { id = n.RequestId, item = n.RequestItemId })">
                     <span class="dc-notif__dot" aria-hidden="true"></span>
                     <span class="dc-notif__body">
-                        <span class="dc-notif__title">@n.TestName @(n.IsCritical ? "- critical" : "- abnormal")</span>
-                        <span class="dc-notif__meta">
-                            @n.PatientName · @n.Value @n.Unit (ref @n.RefRange) · @n.At.ToString("dd MMM, HH:mm")
-                        </span>
+                        <span class="dc-notif__title">@n.Title</span>
+                        <span class="dc-notif__meta">@n.Meta</span>
                     </span>
                 </a>
             }
-            @if (bellCount == 0)
+            @if (!notifications.Any())
             {
                 <div class="dc-empty dc-empty--sm" data-notif-none>
-                    <p style="margin-bottom:0">No abnormal results in the last 5 days.</p>
+                    <p style="margin-bottom:0">No new results in the last 5 days.</p>
                 </div>
             }
             <div class="dc-empty dc-empty--sm" data-notif-filter-empty hidden>
