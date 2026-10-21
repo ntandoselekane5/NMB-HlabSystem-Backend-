@@ -51,9 +51,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    Name = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Purpose = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    ImageFileName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    Purpose = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
+                    ImageFileName = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>
@@ -74,6 +74,21 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_ConditionCategories", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "DoctorAlertReads",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    DoctorUserId = table.Column<int>(type: "int", nullable: false),
+                    AlertKey = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    ReadAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DoctorAlertReads", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -133,8 +148,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    Name = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    Description = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     TubeColour = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
                     SpecimenViabilityMinutes = table.Column<int>(type: "int", nullable: false),
@@ -151,9 +166,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    SupplierName = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    ContactPerson = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    EmailAddress = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    SupplierName = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    ContactPerson = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    EmailAddress = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>
@@ -167,8 +182,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    CategoryName = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    CategoryName = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    Description = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>
@@ -281,7 +296,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    ConsumableName = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    ConsumableName = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     ReorderLevel = table.Column<int>(type: "int", nullable: false),
                     QuantityOnHand = table.Column<int>(type: "int", nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
@@ -304,11 +319,11 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    OrderNumber = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    OrderNumber = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     SupplierId = table.Column<int>(type: "int", nullable: false),
                     OrderDate = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    Status = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    CancellationReason = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Status = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
+                    CancellationReason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     DateCancelled = table.Column<DateTime>(type: "datetime2", nullable: true),
                     DateCompleted = table.Column<DateTime>(type: "datetime2", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: false)
@@ -330,10 +345,10 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    TestName = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    TestName = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     CategoryId = table.Column<int>(type: "int", nullable: false),
                     SampleTypeId = table.Column<int>(type: "int", nullable: false),
-                    UnitOfMeasurement = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    UnitOfMeasurement = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     NormalRangeMin = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false),
                     NormalRangeMax = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false),
                     TurnaroundTimeMinutes = table.Column<int>(type: "int", nullable: false),
@@ -488,6 +503,7 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     ResultsReleasedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     AppointmentRequestedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     ConsultationConfirmedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ConsultationConfirmedByUserId = table.Column<int>(type: "int", nullable: true),
                     AppointmentAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     ReleaseNote = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     ReleaseMode = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true)
@@ -524,8 +540,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     OrderId = table.Column<int>(type: "int", nullable: false),
                     ConsumableId = table.Column<int>(type: "int", nullable: false),
                     QuantityOrdered = table.Column<int>(type: "int", nullable: false),
-                    Status = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    CancellationReason = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Status = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
+                    CancellationReason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     DateReceived = table.Column<DateTime>(type: "datetime2", nullable: true),
                     DateCancelled = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
@@ -1109,6 +1125,12 @@ namespace NMB_HlabSystem_Backend_.Migrations
                 column: "TestTypesId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_DoctorAlertReads_DoctorUserId_AlertKey",
+                table: "DoctorAlertReads",
+                columns: new[] { "DoctorUserId", "AlertKey" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_DoctorPatientCares_PatientUserId",
                 table: "DoctorPatientCares",
                 column: "PatientUserId");
@@ -1395,6 +1417,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
             migrationBuilder.DropTable(
                 name: "ConsumableTestType");
+
+            migrationBuilder.DropTable(
+                name: "DoctorAlertReads");
 
             migrationBuilder.DropTable(
                 name: "DoctorPatientCares");

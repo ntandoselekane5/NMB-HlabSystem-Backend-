@@ -473,11 +473,24 @@ namespace NMB_HlabSystem_Backend_.Data
 
         private static void Release(Ctx c, string doctorEmail, LabTestRequest req, string? note, bool appointment = false)
         {
+            // Check if there are any abnormal results that need appointment mode
+            var abnormalExists = c.Db.LabRequestItems
+                .Where(i => i.TestRequestId == req.TestRequestId 
+                         && i.IsAbnormal 
+                         && i.ProgressStatusId == StatusMapper.ProgressVerified
+                         && i.ReleasedToPatientAt == null)
+                .Any();
+
+            // Force appointment mode if abnormal results exist and not already in appointment mode
+            var releaseMode = (abnormalExists && !appointment) ? "appointment" : (appointment ? "appointment" : "results");
+            var consultationConfirmed = abnormalExists && releaseMode == "appointment";
+
             var doc = DoctorService(c, doctorEmail).ReleaseResults(new ReleaseResultsDto
             {
                 RequestId = req.TestRequestId,
-                ReleaseMode = appointment ? "appointment" : "results",
+                ReleaseMode = releaseMode,
                 Note = note,
+                ConsultationConfirmed = consultationConfirmed,
             });
             if (doc == null || c.Db.LabTestRequests.AsNoTracking().First(r => r.TestRequestId == req.TestRequestId).RequestStatusId != StatusMapper.RequestReleased)
                 throw new InvalidOperationException($"Demo seed could not release {req.RequestNumber}.");
