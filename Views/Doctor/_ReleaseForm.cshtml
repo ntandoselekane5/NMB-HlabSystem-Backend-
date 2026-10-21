@@ -33,7 +33,7 @@ else
     {
         <div class="info-strip info-strip--warn" style="margin-bottom:18px">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
-            <span>@(abnormal.Count == 1 ? "1 result is" : $"{abnormal.Count} results are") out of range. You can select any combination. An e-mail can include normal results only. Book an appointment to discuss the out-of-range ones.</span>
+            <span>@(abnormal.Count == 1 ? "1 result is" : $"{abnormal.Count} results are") out of range. Direct e-mail is turned off for those. Book an appointment, then confirm you discussed them with the patient.</span>
         </div>
     }
     else if (awaiting == 0)
@@ -128,7 +128,7 @@ else
             <input type="radio" name="releaseMode" value="results" checked />
             <span class="radio-card__label">
                 E-mail the results
-                <span class="radio-card__hint">PDF of the selected tests to @patient.Email</span>
+                <span class="radio-card__hint">Normal results only. Out-of-range results are not e-mailed directly.</span>
             </span>
         </label>
         <label class="radio-card">
@@ -154,7 +154,7 @@ else
 
     <div class="info-strip info-strip--warn" data-mixed-warn hidden style="margin-bottom:18px">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
-        <span>Abnormal results cannot be sent via automated email. Please deselect abnormal items before continuing.</span>
+        <span>Abnormal results cannot be e-mailed directly. Confirm the discussion, then book the appointment.</span>
     </div>
 
     <div class="form-group" data-consult hidden>
@@ -172,7 +172,7 @@ else
         </label>
         <textarea id="releaseNote" name="note" rows="3" required minlength="5"
                   placeholder="@(abnormal.Any() ? "e.g. Please review these results. We can discuss them if you would like." : "e.g. All your results are within the normal range.")">@(abnormal.Any() ? "Please review these results. We can discuss them if you would like." : "All your results are within the normal range. No further action is needed at this stage.")</textarea>
-        <span class="field-help">Release results e-mails the selected normal numbers. A mix of normal and abnormal results cannot be e-mailed together. Asking for an appointment does not include the numbers.</span>
+        <span class="field-help">E-mail sends normal numbers only. Booking an appointment does not include the numbers, and an out-of-range result stays locked until you confirm the discussion.</span>
     </div>
 
     <div class="dc-panel__foot">

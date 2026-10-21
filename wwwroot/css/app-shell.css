@@ -143,6 +143,9 @@ body.app-body {
         font-weight: 600;
     }
 
+.app-notif-count[hidden],
+.app-nav-badge[hidden] { display: none !important; }
+
 .app-nav-badge {
     margin-left: auto;
     min-width: 20px;

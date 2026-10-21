@@ -129,7 +129,7 @@
                         }
                     }
 
-                    <tr class="@rowClass" data-abnormal="@abnormalKey" data-item-id="@item.RequestItemId">
+                    <tr class="@rowClass" data-abnormal="@abnormalKey" data-item-id="@item.RequestItemId" @(item.HasResult ? Html.Raw($"data-notif-id=\"item-{item.RequestItemId}\"") : null)>
                         <td class="rs-col-status">
                             <div class="rs-status rs-status--@statusTone">
                                 <span class="rs-status__badge">@statusLabel</span>

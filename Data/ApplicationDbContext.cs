@@ -58,6 +58,7 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<LabRejectionLog> LabRejectionLogs => Set<LabRejectionLog>();
         public DbSet<LabRequestTimelineEvent> LabRequestTimelineEvents => Set<LabRequestTimelineEvent>();
         public DbSet<LabTechnicianNotification> LabTechnicianNotifications => Set<LabTechnicianNotification>();
+        public DbSet<DoctorAlertRead> DoctorAlertReads => Set<DoctorAlertRead>();
         public DbSet<LabResultDelivery> LabResultDeliveries => Set<LabResultDelivery>();
         public DbSet<LabTechnicianTestAssignment> LabTechnicianTestAssignments => Set<LabTechnicianTestAssignment>();
 
@@ -494,6 +495,11 @@ namespace NMB_HlabSystem_Backend_.Data
                     .WithMany()
                     .HasForeignKey(x => x.LabTechnicianUserId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<DoctorAlertRead>(e =>
+            {
+                e.HasIndex(x => new { x.DoctorUserId, x.AlertKey }).IsUnique();
             });
 
             modelBuilder.Entity<LabResultDelivery>(e =>
