@@ -158,6 +158,7 @@
                         <label class="option-card" data-rf-test-cat="@group.Key">
                             <input type="checkbox" value="@t.TestTypeId" data-rf-test
                                    data-sample="@t.SampleType" data-tube="@t.TubeColour"
+                                   data-zone="@SpecimenStorage.ZoneFor(t.TestName, DoctorData.CategoryNameOf(t.CategoryId))"
                                    data-category="@group.Key" />
                             <span class="option-card__body">
                                 <span class="option-card__name">@t.TestName</span>
@@ -178,7 +179,7 @@
         <p class="form-section-title">Sample barcodes</p>
         <div data-rf-barcode-table>
             <div class="dc-empty dc-empty--sm">
-                <p style="margin-bottom:0">Select test types above to enter a barcode for each one.</p>
+                <p style="margin-bottom:0">Select test types above. Each specimen line needs its own barcode.</p>
             </div>
         </div>
 
@@ -234,9 +235,27 @@
                 id: c.value,
                 name: nameEl ? nameEl.textContent.trim() : "Test",
                 sample: c.dataset.sample || "",
-                tube: c.dataset.tube || ""
+                tube: c.dataset.tube || "",
+                zone: c.dataset.zone || "Ambient (18°C–25°C)"
             };
         });
+    }
+
+    function specimenLines() {
+        var groups = {};
+        var order = [];
+        selectedTestRows().forEach(function (t) {
+            var key = t.zone + "||" + t.sample + "||" + t.tube;
+            if (!groups[key]) {
+                groups[key] = { key: key, zone: t.zone, sample: t.sample, tube: t.tube, names: [] };
+                order.push(groups[key]);
+            }
+            groups[key].names.push(t.name);
+        });
+        order.sort(function (a, b) {
+            return (a.zone + a.sample + a.tube).localeCompare(b.zone + b.sample + b.tube);
+        });
+        return order;
     }
 
     function barcodeValues() {
@@ -493,29 +512,31 @@
     var barcodeTable = root.querySelector("[data-rf-barcode-table]");
 
     function renderBarcodeTable() {
-        var tests = selectedTestRows();
+        var lines = specimenLines();
         var previous = {};
         Array.prototype.forEach.call(root.querySelectorAll("[data-rf-tube-input]"), function (input) {
             previous[input.getAttribute("data-rf-tube-input")] = input.value;
         });
 
-        if (!tests.length) {
+        if (!lines.length) {
             barcodeTable.innerHTML =
-                '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">Select test types above to enter a barcode for each one.</p></div>';
+                '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">Select test types above. Each specimen line needs its own barcode.</p></div>';
             syncBarcodeField();
             return;
         }
 
-        var rows = tests.map(function (t, i) {
-            var label = TUBE_LABEL[t.tube] || t.tube;
-            var existing = previous[t.id] || "";
+        var rows = lines.map(function (line, i) {
+            var label = TUBE_LABEL[line.tube] || line.tube;
+            var existing = previous[line.key] || "";
             return "<tr>" +
-                "<td><span class=\"cell-stack\"><span class=\"primary\">" + DC.escapeHtml(t.name) +
-                "</span><span class=\"secondary\">" + DC.escapeHtml(t.sample) + "</span></span></td>" +
-                "<td><span class=\"tube-dot tube-" + DC.escapeHtml(t.tube) + "\" aria-hidden=\"true\"></span> " +
+                "<td><span class=\"cell-stack\"><span class=\"primary\">" + DC.escapeHtml(line.names.join(", ")) +
+                "</span><span class=\"secondary\">" + DC.escapeHtml(line.zone) + " · " + DC.escapeHtml(line.sample) +
+                "</span></span></td>" +
+                "<td><span class=\"tube-dot tube-" + DC.escapeHtml(line.tube) + "\" aria-hidden=\"true\"></span> " +
                 DC.escapeHtml(label) + "</td>" +
-                "<td><input type=\"text\" name=\"TestBarcodes[" + DC.escapeHtml(t.id) + "]\" value=\"" +
-                DC.escapeHtml(existing) + "\" data-rf-tube-input=\"" + DC.escapeHtml(t.id) +
+                "<td><input type=\"hidden\" name=\"specimenKey\" value=\"" + DC.escapeHtml(line.key) + "\" />" +
+                "<input type=\"text\" name=\"specimenBarcode\" value=\"" +
+                DC.escapeHtml(existing) + "\" data-rf-tube-input=\"" + DC.escapeHtml(line.key) +
                 "\" data-dc-no-enter-submit=\"true\" placeholder=\"e.g. BC-2026-" + String(i + 1).padStart(5, "0") +
                 "\" autocomplete=\"off\" /></td>" +
                 "</tr>";
@@ -523,7 +544,7 @@
 
         barcodeTable.innerHTML =
             '<div class="table-scroll"><table><thead><tr>' +
-            "<th scope=\"col\">Test</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
+            "<th scope=\"col\">Specimen</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
             "</tr></thead><tbody>" + rows + "</tbody></table></div>";
         syncBarcodeField();
     }
@@ -576,7 +597,7 @@
             if (saidInput) saidInput.focus();
             return;
         }
-        var needed = selectedTestRows().length;
+        var needed = specimenLines().length;
         var filled = barcodeValues();
         var unique = filled.filter(function (code, index) { return filled.indexOf(code) === index; });
         if (!needed || filled.length < needed || unique.length !== filled.length) {
@@ -585,8 +606,8 @@
             var msg = !needed
                 ? "Select at least one test type."
                 : unique.length !== filled.length
-                    ? "Each test needs its own barcode. Two tests cannot share one."
-                    : "Record a unique barcode for each test (" + needed + " needed, " + filled.length + " entered).";
+                    ? "Each specimen line needs its own barcode."
+                    : "Record a unique barcode for each specimen line (" + needed + " needed, " + filled.length + " entered).";
             DC.toast(msg, "error");
         }
     }, true);

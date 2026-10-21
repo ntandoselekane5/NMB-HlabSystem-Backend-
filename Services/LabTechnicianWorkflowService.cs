@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
+using NMB_HlabSystem_Backend_.Doctor;
 using NMB_HlabSystem_Backend_.DTOs;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Models.LabWorkflow;
@@ -1273,7 +1274,10 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             PatientGender = GenderFromSaId(patientUser?.SAIdNumber),
             SampleBarcode = sample?.Barcode ?? "",
             SampleTypeName = sample?.SampleTypeName ?? testType?.SampleType?.Name ?? "",
-            StorageLocation = sample?.StorageLocation ?? "",
+            StorageLocation = SpecimenStorage.Resolve(
+                sample?.StorageLocation,
+                testType?.TestName,
+                testType?.Category?.CategoryName),
             SampleReceivedAt = sample?.ReceivedAt,
             SampleReceivedBy = sample?.ReceivedBy ?? "",
             SelectedAt = item.SelectedAt,
@@ -1356,13 +1360,15 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
         var testType = item.TestType ?? _db.TestTypes
             .Include(t => t.SampleType)
+            .Include(t => t.Category)
             .FirstOrDefault(t => t.Id == item.TestTypeId);
 
         var created = new LabSample
         {
             TestRequestId = request.TestRequestId,
             SampleTypeName = testType?.SampleType?.Name ?? "Whole Blood",
-            TubeColour = testType?.SampleType?.TubeColour
+            TubeColour = testType?.SampleType?.TubeColour,
+            StorageLocation = SpecimenStorage.ZoneFor(testType?.TestName, testType?.Category?.CategoryName)
         };
 
         _db.LabSamples.Add(created);
@@ -1433,7 +1439,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         SpecimenViabilityMinutes = t.SpecimenViabilityMinutes ?? t.SampleType?.SpecimenViabilityMinutes ?? 0,
         RefrigeratedStabilityMinutes = t.RefrigeratedStabilityMinutes ?? t.SampleType?.RefrigeratedStabilityMinutes ?? 0,
         SampleTypeName = t.SampleType?.Name ?? "",
-        StorageLocation = "",
+        StorageLocation = SpecimenStorage.ZoneFor(t.TestName, t.Category?.CategoryName),
         TestCategory = t.Category == null ? null : new StubTestCategory
         {
             TestCategoryId = t.Category.Id,

@@ -60,7 +60,10 @@ public interface IDoctorWorkflowService
     DocRequest RegisterRequest(DocRequest r);
     DocRequest RegisterRequest(SubmitRequestDto dto);
     List<(string SampleType, string TubeColour, List<string> Tests)> RequiredSamples(IEnumerable<int> testTypeIds);
+    List<SpecimenAllocation> AllocateSpecimens(IEnumerable<int> testTypeIds);
     List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)> SamplesPerTest(IEnumerable<int> testTypeIds);
+    DocNotificationSnapshot GetNotificationSnapshot(DateTime? from = null, DateTime? to = null);
+    void AcknowledgeAlerts(IEnumerable<string>? keys);
     DocRequest? LatestRequestForPatient(int patientId);
     HashSet<int> RecentTestTypeIds(int patientId);
     List<string> SuggestTests(DocPatient patient);

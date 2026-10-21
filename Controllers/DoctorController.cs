@@ -45,17 +45,19 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewData["DoctorInitials"] = _doctor.DoctorInitials;
             ViewData["DoctorRoleSubtitle"] = _doctor.DoctorRole;
 
-            var recentAlerts = _doctor.Alerts(DateTime.Now.AddDays(-5), DateTime.Now);
-            var labCancels = _doctor.LabCancellations().ToList();
+            var itemQuery = context.HttpContext.Request.Query["item"].ToString();
+            if (int.TryParse(itemQuery, out var openedItem) && openedItem > 0)
+                _doctor.AcknowledgeAlerts(new[] { "item-" + openedItem });
 
-            ViewData["AlertCount"] = recentAlerts.Count;
-            ViewData["LabCancelCount"] = labCancels.Count;
+            var notices = _doctor.GetNotificationSnapshot();
+
+            ViewData["AlertCount"] = notices.AbnormalUnreadCount;
+            ViewData["UnreadNoticeCount"] = notices.UnreadCount;
 
             ViewData["ActionNeededCount"] =
                 _doctor.ForDoctor().Count(r => r.Status == RequestStatus.Completed);
 
-            ViewData["Notifications"] = recentAlerts.Take(5).ToList();
-            ViewData["LabCancellations"] = labCancels;
+            ViewData["Notifications"] = notices.Notices;
 
             base.OnActionExecuting(context);
         }
@@ -637,7 +639,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var ids = ParseIds(testTypeIds);
             return PartialView(
                 "_SampleChecklist",
-                _doctor.SamplesPerTest(ids));
+                _doctor.AllocateSpecimens(ids));
         }
 
         /// <summary>Lookup any patient by SA ID (practice panel + hospital registry).</summary>
@@ -777,30 +779,33 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var errors = new Dictionary<string, string>();
 
             var tests = ParseIds(testTypeIds);
-            var perTest = tests.Any()
-                ? _doctor.SamplesPerTest(tests)
-                : new List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)>();
+            var allocations = tests.Any()
+                ? _doctor.AllocateSpecimens(tests)
+                : new List<SpecimenAllocation>();
 
-            var coded = new List<(int TestTypeId, string TestName, string SampleType, string TubeColour, string Code)>();
-            foreach (var sample in perTest)
+            var postedKeys = Request.Form["specimenKey"];
+            var postedCodes = Request.Form["specimenBarcode"];
+            var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            var pairCount = Math.Min(postedKeys.Count, postedCodes.Count);
+            for (var i = 0; i < pairCount; i++)
             {
-                var code = (Request.Form[$"TestBarcodes[{sample.TestTypeId}]"].ToString() ?? "")
-                    .Trim()
-                    .ToUpperInvariant();
-                coded.Add((sample.TestTypeId, sample.TestName, sample.SampleType, sample.TubeColour, code));
+                var key = postedKeys[i]?.Trim() ?? "";
+                var code = (postedCodes[i] ?? "").Trim().ToUpperInvariant();
+                if (key.Length > 0 && code.Length > 0)
+                    byKey[key] = code;
             }
 
-            if (coded.All(c => c.Code.Length == 0))
+            if (byKey.Count == 0)
             {
                 var fallback = SplitList(barcodes).Select(b => b.ToUpperInvariant()).ToList();
-                for (var i = 0; i < coded.Count && i < fallback.Count; i++)
-                {
-                    var row = coded[i];
-                    coded[i] = (row.TestTypeId, row.TestName, row.SampleType, row.TubeColour, fallback[i]);
-                }
+                for (var i = 0; i < allocations.Count && i < fallback.Count; i++)
+                    byKey[allocations[i].Key] = fallback[i];
             }
 
-            var codes = coded.Where(c => c.Code.Length > 0).Select(c => c.Code).ToList();
+            var codes = allocations
+                .Select(a => byKey.TryGetValue(a.Key, out var code) ? code : "")
+                .Where(c => c.Length > 0)
+                .ToList();
 
             var patient = _doctor.PatientOf(patientId);
             if (patient.PatientId <= 0)
@@ -834,9 +839,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (!codes.Any())
                 errors["barcodes"] =
                     "A request must contain at least one sample barcode.";
-            else if (perTest.Count > 0 && codes.Count < perTest.Count)
+            else if (allocations.Count > 0 && codes.Count < allocations.Count)
                 errors["barcodes"] =
-                    $"Record a barcode for each test ({perTest.Count} needed, {codes.Count} entered).";
+                    $"Record a barcode for each specimen ({allocations.Count} needed, {codes.Count} entered).";
             else if (codes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Count)
                 errors["barcodes"] =
                     "Each sample barcode on a request must be unique.";
@@ -874,21 +879,26 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     string.IsNullOrWhiteSpace(clinicalNotes)
                         ? null
                         : clinicalNotes.Trim(),
-                Items = coded
-                    .Select((row, i) => new DocRequestItem
+                Items = tests
+                    .Select(id =>
                     {
-                        TestTypeId = row.TestTypeId,
-                        SampleId = i + 1,
-                        Status = ItemStatus.Submitted
+                        var index = allocations.FindIndex(a => a.TestTypeIds.Contains(id));
+                        return new DocRequestItem
+                        {
+                            TestTypeId = id,
+                            SampleId = index >= 0 ? index + 1 : null,
+                            Status = ItemStatus.Submitted
+                        };
                     })
                     .ToList(),
-                Samples = coded
+                Samples = allocations
                     .Select((row, i) => new DocSample
                     {
                         SampleId = i + 1,
-                        Barcode = row.Code,
+                        Barcode = byKey.TryGetValue(row.Key, out var code) ? code : "",
                         SampleType = string.IsNullOrWhiteSpace(row.SampleType) ? "EDTA whole blood" : row.SampleType,
-                        TubeColour = row.TubeColour
+                        TubeColour = row.TubeColour,
+                        StorageZone = row.StorageZone
                     })
                     .ToList()
             };
@@ -1236,13 +1246,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var chosenItems = request.Items.Where(i => picked.Contains(i.RequestItemId)).ToList();
             var hasAbnormal = chosenItems.Any(i => i.IsAbnormal);
-            var hasNormal = chosenItems.Any(i => !i.IsAbnormal);
             var booksAppointment = string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase);
-            if (!booksAppointment && hasAbnormal && hasNormal)
+            if (!booksAppointment && hasAbnormal)
             {
                 return Envelope(
                     false,
-                    "Abnormal results cannot be sent via automated email. Please deselect abnormal items before continuing.");
+                    "Abnormal results cannot be e-mailed directly. Book an appointment and confirm you discussed them with the patient.");
             }
 
             if (booksAppointment && hasAbnormal && !consultationConfirmed)
@@ -1495,6 +1504,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 true,
                 $"The result update for {request.RequestNumber} was e-mailed to {patient.Email}.",
                 new { close = true });
+        }
+
+        // ════════════════════════════════════════════════════
+        //  NOTIFICATIONS
+        // ════════════════════════════════════════════════════
+        [HttpGet]
+        public IActionResult NotificationCounts()
+        {
+            var snap = _doctor.GetNotificationSnapshot();
+            return Json(new { unread = snap.UnreadCount, abnormalUnread = snap.AbnormalUnreadCount });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult AcknowledgeAlerts(List<string>? keys)
+        {
+            _doctor.AcknowledgeAlerts(keys);
+            var snap = _doctor.GetNotificationSnapshot();
+            return Json(new { ok = true, unread = snap.UnreadCount, abnormalUnread = snap.AbnormalUnreadCount });
         }
 
         // ════════════════════════════════════════════════════

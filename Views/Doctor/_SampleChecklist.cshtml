@@ -1,7 +1,7 @@
-@model List<(int TestTypeId, string TestName, string Category, string SampleType, string TubeColour)>
+@model List<SpecimenAllocation>
 @*
-    One row per selected test. Tests that share a tube or category still
-    each need their own barcode.
+    One specimen line per storage zone and tube. Tests that must be kept at
+    different temperatures are split onto their own line.
 *@
 
 @if (Model == null || !Model.Any())
@@ -12,26 +12,25 @@
 }
 else
 {
-    <div class="info-strip info-strip--warn" style="margin-bottom:12px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
+    <div class="info-strip" style="margin-bottom:12px">
         <span>
-            <strong>@Model.Count sample@(Model.Count == 1 ? "" : "s")</strong> -
-            each test gets its own barcode, even when the tube or category is the same.
+            <strong>@Model.Count specimen line@(Model.Count == 1 ? "" : "s")</strong>.
+            Tests that share a tube and a storage zone stay together. A different temperature is split onto its own line.
         </span>
     </div>
     <span data-rf-required="@Model.Count" hidden></span>
 
-    foreach (var test in Model)
+    foreach (var line in Model)
     {
         <div class="sample-row" style="align-items:flex-start">
-            <span class="tube-dot tube-@test.TubeColour" title="@test.TubeColour top" aria-hidden="true" style="margin-top:3px"></span>
+            <span class="tube-dot tube-@line.TubeColour" title="@line.TubeColour top" aria-hidden="true" style="margin-top:3px"></span>
             <span style="min-width:0">
                 <span class="cell-stack">
-                    <span class="primary">@test.TestName</span>
-                    <span class="secondary">@test.Category · @test.SampleType · @DoctorData.TubeColourLabel(test.TubeColour)</span>
+                    <span class="primary">@string.Join(", ", line.TestNames)</span>
+                    <span class="secondary">@line.SampleType · @DoctorData.TubeColourLabel(line.TubeColour)</span>
                 </span>
             </span>
-            <span class="chip chip--info">1 barcode</span>
+            <span class="chip chip--@SpecimenStorage.Tone(line.StorageZone) no-dot" title="@line.StorageZone">@line.StorageZone</span>
         </div>
     }
 }
