@@ -1,4 +1,4 @@
-﻿namespace NMB_HlabSystem_Backend_.Models
+namespace NMB_HlabSystem_Backend_.Models
 {
     public enum UserRole
     {
