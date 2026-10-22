@@ -277,15 +277,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 new ClaimsPrincipal(identity),
                 new AuthenticationProperties { IsPersistent = true });
 
-            HttpContext.Response.Cookies.Append(UserNotice.LoginCookie, "1", new CookieOptions
-            {
-                HttpOnly = true,
-                IsEssential = true,
-                SameSite = SameSiteMode.Lax,
-                Secure = HttpContext.Request.IsHttps,
-                MaxAge = TimeSpan.FromHours(12),
-                Path = HttpContext.Request.PathBase.HasValue ? HttpContext.Request.PathBase.Value! : "/"
-            });
+            // Survives the redirect onto the first page, then is gone. A long-lived
+            // cookie was still present on later pages when IIS did not drop it.
+            TempData[UserNotice.LoginCookie] = "1";
         }
     }
 

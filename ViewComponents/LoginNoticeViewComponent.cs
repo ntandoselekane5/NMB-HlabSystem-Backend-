@@ -14,8 +14,8 @@ using NMB_HlabSystem_Backend_.Services;
 namespace NMB_HlabSystem_Backend_.ViewComponents
 {
     /// <summary>
-    /// One small banner on the first page after sign-in. The count is the
-    /// unread work that belongs to the signed-in role.
+    /// One small banner on the first page after sign-in. Later pages do not
+    /// show it. The count is the unread work for the signed-in role.
     /// </summary>
     public class LoginNoticeViewComponent : ViewComponent
     {
@@ -26,18 +26,41 @@ namespace NMB_HlabSystem_Backend_.ViewComponents
         public async Task<IViewComponentResult> InvokeAsync()
         {
             var http = ViewContext.HttpContext;
-            if (http.Request.Cookies[UserNotice.LoginCookie] != "1")
+            ClearLegacyCookie(http);
+
+            // Reading TempData consumes it, so the banner is only on the first page after sign-in.
+            if (ViewContext.TempData[UserNotice.LoginCookie] as string != "1")
                 return Content(string.Empty);
 
             var count = await CountAsync(http.User);
-            var cookiePath = http.Request.PathBase.HasValue ? http.Request.PathBase.Value! : "/";
-            http.Response.Cookies.Delete(UserNotice.LoginCookie, new CookieOptions { Path = cookiePath });
-            if (cookiePath != "/")
-                http.Response.Cookies.Delete(UserNotice.LoginCookie, new CookieOptions { Path = "/" });
             if (count <= 0)
                 return Content(string.Empty);
 
             return View(count);
+        }
+
+        /// <summary>
+        /// Older builds stored the notice in a cookie for up to 12 hours. Drop it
+        /// so it cannot pop up again on every page.
+        /// </summary>
+        private static void ClearLegacyCookie(HttpContext http)
+        {
+            if (!http.Request.Cookies.ContainsKey(UserNotice.LoginCookie))
+                return;
+
+            var path = http.Request.PathBase.HasValue ? http.Request.PathBase.Value! : "/";
+            void Drop(string cookiePath) => http.Response.Cookies.Delete(UserNotice.LoginCookie, new CookieOptions
+            {
+                Path = cookiePath,
+                HttpOnly = true,
+                Secure = http.Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true
+            });
+
+            Drop(path);
+            if (path != "/")
+                Drop("/");
         }
 
         private async Task<int> CountAsync(ClaimsPrincipal user)
