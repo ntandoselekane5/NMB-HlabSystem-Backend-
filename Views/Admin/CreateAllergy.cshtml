@@ -32,7 +32,7 @@
                 @foreach (var severity in new[] { "Mild", "Moderate", "Severe" }) { <option value="@severity">@severity</option> }
             </select><span asp-validation-for="Severity" class="allergy-error"></span></div>
         </div>
-        <div class="allergy-field"><label asp-for="CommonReaction">Common Reaction / Notes</label><textarea asp-for="CommonReaction" maxlength="1000"></textarea><span asp-validation-for="CommonReaction" class="allergy-error"></span></div>
+        <div class="allergy-field"><label asp-for="CommonReaction">Common Reaction / Notes</label><textarea asp-for="CommonReaction" maxlength="200" data-char-count></textarea><span asp-validation-for="CommonReaction" class="allergy-error"></span></div>
         <div class="allergy-actions"><button class="allergy-save" type="submit">Add Allergy</button><a class="allergy-cancel" asp-action="Allergies">Cancel</a></div>
     </form>
 </div>

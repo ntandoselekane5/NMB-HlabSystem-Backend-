@@ -16,10 +16,10 @@
 }
 
 <div class="print-actions">
-    <button type="button" class="btn" onclick="window.print()">
+    <a class="btn" href="@Url.Action("ResultPdf", "Doctor", new { id = Model.RequestId })">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" /><rect x="6" y="14" width="12" height="8" rx="1" /></svg>
-        Print / save as PDF
-    </button>
+        Download PDF
+    </a>
     <button type="button" class="btn btn-ghost"
             data-dc-modal="@Url.Action("EmailForm", "Doctor", new { id = Model.RequestId })"
             data-dc-title="E-mail interim PDF"

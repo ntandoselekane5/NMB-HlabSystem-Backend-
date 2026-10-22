@@ -34,37 +34,79 @@ namespace NMB_HlabSystem_Backend_.Controllers
         // GET: /Admin/Dashboard
         public async Task<IActionResult> Dashboard()
         {
-            var users = await _db.Users.AsNoTracking()
-                .OrderByDescending(u => u.CreatedAt)
-                .ThenByDescending(u => u.Id)
-                .ToListAsync();
-
-            ViewBag.TotalUsers = users.Count;
-            ViewBag.DoctorCount = users.Count(u => u.Role == UserRole.Doctor);
-            ViewBag.TechCount = users.Count(u => u.Role == UserRole.LabTechnician);
-            ViewBag.PatientCount = users.Count(u => u.Role == UserRole.Patient);
-            ViewBag.ManagerCount = users.Count(u => u.Role == UserRole.LabManager);
-            ViewBag.AdminCount = users.Count(u => u.Role == UserRole.Admin);
-            ViewBag.PendingRequests = await _db.LabTestRequests.AsNoTracking()
-                .CountAsync(r => r.RequestStatusId == StatusMapper.RequestPending);
-            ViewBag.CategoryCount = await _db.TestCategories.AsNoTracking().CountAsync(c => c.IsActive);
-            ViewBag.MedicationCount = await _db.Medications.AsNoTracking().CountAsync(m => !m.IsArchived);
-            ViewBag.ConditionCount = await _db.MedicalConditions.AsNoTracking().CountAsync(c => !c.IsArchived);
-            ViewBag.AllergyCount = await _db.Allergies.AsNoTracking().CountAsync(a => !a.IsArchived);
-            ViewBag.RecentUsers = users.Take(8).ToList();
-            ViewBag.RecentActivity = await _db.AuditEntries.AsNoTracking()
-                .OrderByDescending(a => a.OccurredAtUtc)
-                .Take(8)
-                .ToListAsync();
-
+            var data = await LoadDashboard();
+            ViewBag.TotalUsers = data.TotalUsers;
+            ViewBag.PendingRequests = data.PendingRequests;
+            ViewBag.CategoryCount = data.CategoryCount;
+            ViewBag.MedicationCount = data.MedicationCount;
+            ViewBag.ConditionCount = data.ConditionCount;
+            ViewBag.AllergyCount = data.AllergyCount;
+            ViewBag.RecentUsers = data.Users;
+            ViewBag.RecentActivity = data.Activity;
             return View();
         }
+
+        // Polled by the dashboard so counts, the user preview and recent activity follow the database.
+        [HttpGet]
+        public async Task<IActionResult> DashboardFeed()
+        {
+            Response.Headers.CacheControl = "no-store";
+            var data = await LoadDashboard();
+            return Json(new
+            {
+                totalUsers = data.TotalUsers,
+                pendingRequests = data.PendingRequests,
+                categoryCount = data.CategoryCount,
+                medicationCount = data.MedicationCount,
+                conditionCount = data.ConditionCount,
+                allergyCount = data.AllergyCount,
+                users = data.Users.Select(u => new
+                {
+                    name = u.FirstName + " " + u.Surname,
+                    email = u.Email,
+                    roleKey = RoleKey(u.Role),
+                    roleLabel = RoleLabel(u.Role),
+                    tone = StatusPills.Tone(RoleLabel(u.Role))
+                }),
+                activity = data.Activity.Select(a => new
+                {
+                    actor = a.Actor,
+                    description = a.Description,
+                    time = a.OccurredAtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                })
+            });
+        }
+
+        private async Task<DashboardSnapshot> LoadDashboard()
+        {
+            var activeUsers = _db.Users.AsNoTracking().Where(u => u.IsActive);
+            return new DashboardSnapshot(
+                await activeUsers.CountAsync(),
+                await _db.LabTestRequests.AsNoTracking().CountAsync(r => r.RequestStatusId == StatusMapper.RequestPending),
+                await _db.ConditionCategories.AsNoTracking().CountAsync(c => !c.IsArchived)
+                    + await _db.AllergyCategories.AsNoTracking().CountAsync(c => !c.IsArchived)
+                    + await _db.MedicationCategories.AsNoTracking().CountAsync(c => !c.IsArchived),
+                await _db.Medications.AsNoTracking().CountAsync(m => !m.IsArchived),
+                await _db.MedicalConditions.AsNoTracking().CountAsync(c => !c.IsArchived),
+                await _db.Allergies.AsNoTracking().CountAsync(a => !a.IsArchived),
+                await activeUsers.OrderBy(u => u.Surname).ThenBy(u => u.FirstName).Take(5).ToListAsync(),
+                await _db.AuditEntries.AsNoTracking().OrderByDescending(a => a.OccurredAtUtc).Take(5).ToListAsync());
+        }
+
+        private sealed record DashboardSnapshot(
+            int TotalUsers,
+            int PendingRequests,
+            int CategoryCount,
+            int MedicationCount,
+            int ConditionCount,
+            int AllergyCount,
+            List<User> Users,
+            List<AuditEntry> Activity);
         public async Task<IActionResult> Users()
         {
             var users = await _db.Users
                 .AsNoTracking()
-                .OrderByDescending(u => u.CreatedAt)
-                .ThenByDescending(u => u.Id)
+                .OrderBy(u => u.Surname).ThenBy(u => u.FirstName)
                 .ToListAsync();
             return View(users);
         }
@@ -357,6 +399,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
             _ => role.ToString()
         };
 
+        private static string RoleKey(UserRole role) => role switch
+        {
+            UserRole.Doctor => "doctor",
+            UserRole.LabTechnician => "technician",
+            UserRole.Patient => "patient",
+            UserRole.LabManager => "manager",
+            _ => "admin"
+        };
+
         [HttpGet]
         public async Task<IActionResult> EditUser(int id)
         {
@@ -522,7 +573,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
 
             var rows = await query
-                .OrderByDescending(r => r.RequestDate)
+                .OrderBy(r => r.PatientUser.Surname).ThenBy(r => r.PatientUser.FirstName)
+                .ThenBy(r => r.RequestNumber)
                 .Select(r => new AdminRequestRow(
                     r.TestRequestId,
                     r.RequestNumber,
@@ -535,13 +587,14 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     r.RequestItems.Count(i => i.ProgressStatusId == StatusMapper.ProgressVerified)))
                 .ToListAsync();
 
+            MarkLive("requests", await RequestLiveStamp());
             return View(new AdminTestRequestsViewModel
             {
                 Status = status,
                 Search = q,
                 Statuses = await _db.RequestStatuses.AsNoTracking()
                     .Where(s => s.Id != StatusMapper.RequestCancelled)
-                    .OrderBy(s => s.Id).Select(s => s.StatusName).ToListAsync(),
+                    .OrderBy(s => s.StatusName).Select(s => s.StatusName).ToListAsync(),
                 Rows = rows
             });
         }
@@ -556,7 +609,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var medicationCategories = await _db.MedicationCategories.AsNoTracking()
                 .Select(c => new CategoryListItem { Id = c.Id, Type = "Medication", Name = c.Name, Code = c.Code, IsArchived = c.IsArchived }).ToListAsync();
             var categories = conditionCategories.Concat(allergyCategories).Concat(medicationCategories)
-                .OrderBy(c => c.Type).ThenBy(c => c.Name).ToList();
+                .OrderBy(c => c.Name).ThenBy(c => c.Type).ToList();
             return View(categories);
         }
 
@@ -728,13 +781,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public async Task<IActionResult> TestCategories()
         {
             var categories = await _db.TestCategories.AsNoTracking()
-                .OrderByDescending(c => c.IsActive).ThenBy(c => c.CategoryName)
+                .OrderBy(c => c.CategoryName)
                 .Select(c => new AdminCatalogueCategory(
                     c.CategoryName,
                     c.Description,
                     c.IsActive,
                     c.TestTypes
-                        .OrderByDescending(t => t.IsActive).ThenBy(t => t.TestName)
+                        .OrderBy(t => t.TestName)
                         .Select(t => new AdminCatalogueTest(
                             t.TestName,
                             t.SampleType.Name,
@@ -746,6 +799,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                             t.IsActive))
                         .ToList()))
                 .ToListAsync();
+            MarkLive("catalogue", await CatalogueLiveStamp());
             return View(categories);
         }
 
@@ -1109,48 +1163,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [HttpGet]
         public async Task<IActionResult> Notifications()
         {
-            var now = DateTime.Now;
-            var alerts = new List<AdminAlert>();
-
-            var overdue = await _db.LabRequestItems.AsNoTracking().CountAsync(i =>
-                i.DueDate != null && i.DueDate < now
-                && i.ProgressStatusId != StatusMapper.ProgressVerified
-                && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled);
-            if (overdue > 0)
-                alerts.Add(new AdminAlert("danger", "bi-alarm", $"{overdue} test(s) past their turnaround time",
-                    "Unverified tests whose due time has passed. The lab team has been notified in their queues.", nameof(TestRequests)));
-
-            var lowStock = await _db.Consumables.AsNoTracking().CountAsync(c => c.IsActive && c.QuantityOnHand <= c.ReorderLevel);
-            if (lowStock > 0)
-                alerts.Add(new AdminAlert("warning", "bi-box-seam", $"{lowStock} consumable(s) at or below reorder level",
-                    "The Lab Manager should place a supplier order.", null));
-
-            var awaitingRelease = await _db.LabTestRequests.AsNoTracking().CountAsync(r =>
-                r.RequestStatusId == StatusMapper.RequestCompleted
-                && r.RequestItems.All(i => i.ProgressStatusId == StatusMapper.ProgressVerified));
-            if (awaitingRelease > 0)
-                alerts.Add(new AdminAlert("info", "bi-send-check", $"{awaitingRelease} verified request(s) awaiting doctor release",
-                    "Results are verified but not yet released to patients.", nameof(TestRequests)));
-
-            var pendingPasswords = await _db.Users.AsNoTracking().CountAsync(u => u.IsActive && u.MustChangePassword);
-            if (pendingPasswords > 0)
-                alerts.Add(new AdminAlert("info", "bi-key", $"{pendingPasswords} account(s) have not set their own password yet",
-                    "These users must change their temporary password at next sign-in.", nameof(Users)));
-
-            var pendingConsent = await _db.ConsentAccessRequests.AsNoTracking().CountAsync(c => c.Status == "Pending");
-            if (pendingConsent > 0)
-                alerts.Add(new AdminAlert("info", "bi-shield-lock", $"{pendingConsent} consent request(s) awaiting a patient response",
-                    "Doctors have asked patients for access to their results.", null));
-
-            var since = DateTime.UtcNow.AddDays(-14);
-            var activity = await _db.AuditEntries.AsNoTracking()
-                .Where(a => a.OccurredAtUtc >= since && a.Action != "Login" && a.Action != "Logout")
-                .OrderByDescending(a => a.OccurredAtUtc)
-                .Take(40)
-                .Select(a => new AdminActivity(a.OccurredAtUtc, a.Actor, a.Role, a.Action, a.Description))
-                .ToListAsync();
-
-            return View(new AdminNotificationsViewModel { Alerts = alerts, Activity = activity });
+            var model = await BuildNotificationModel();
+            MarkLive("notifications", await NotificationLiveStamp(model));
+            return View(model);
         }
 
         // There are no system-wide settings persisted; account settings live on Profile Settings.
@@ -1158,6 +1173,89 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         [HttpGet]
         public async Task<IActionResult> Reports(DateTime? from, DateTime? to)
+        {
+            var model = await BuildActivityReport(from, to);
+            MarkLive("reports", FingerprintReport(model), model.From, model.To);
+            return View(model);
+        }
+
+        // Lets the laboratory pages and system reports refresh themselves while they are open.
+        [HttpGet]
+        public async Task<IActionResult> LiveStamp(string? page, DateTime? from, DateTime? to)
+        {
+            Response.Headers.CacheControl = "no-store";
+            var stamp = page switch
+            {
+                "requests" => await RequestLiveStamp(),
+                "catalogue" => await CatalogueLiveStamp(),
+                "reports" => FingerprintReport(await BuildActivityReport(from, to)),
+                "notifications" => await NotificationLiveStamp(null),
+                _ => ""
+            };
+            return Json(new { stamp });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> ReportPdf(DateTime? from, DateTime? to)
+        {
+            var model = await BuildActivityReport(from, to);
+            var pdf = new PdfBuilder(
+                "Laboratory Activity Report",
+                $"NMB Health Laboratory  |  {model.From:d MMMM yyyy} - {model.To:d MMMM yyyy}");
+
+            pdf.SubHeading("Report details");
+            pdf.Text($"Period: {model.From:d MMMM yyyy} - {model.To:d MMMM yyyy}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+            pdf.Text("Filters: requests created, tests verified, releases, cancellations and audit activity in this period.");
+
+            var activity = model.RequestsCreated + model.TestsVerified + model.ResultsReleased
+                + model.RequestsCancelled + model.Rejections;
+            if (activity == 0 && model.ActivityByAction.Count == 0)
+            {
+                pdf.Space();
+                pdf.Text("No records found for the selected date range.");
+            }
+            else
+            {
+                pdf.Heading("Summary");
+                pdf.Text($"Requests created: {model.RequestsCreated}");
+                pdf.Text($"Tests verified: {model.TestsVerified}");
+                pdf.Text($"Requests released: {model.ResultsReleased}");
+                pdf.Text($"Requests cancelled: {model.RequestsCancelled}");
+                pdf.Text($"Results returned for review: {model.Rejections}");
+                pdf.Text(model.AverageTurnaroundHours == null
+                    ? "Average hours from request to release: not available"
+                    : $"Average hours from request to release: {model.AverageTurnaroundHours:0.0}");
+
+                CountSection(pdf, "Requests by status", model.RequestsByStatus);
+                CountSection(pdf, "Verified tests by category", model.TestsByCategory);
+                CountSection(pdf, "Audit activity", model.ActivityByAction);
+            }
+
+            if (model.ActiveUsersByRole.Count > 0)
+                CountSection(pdf, "Active users by role", model.ActiveUsersByRole);
+
+            return File(pdf.Build(), "application/pdf",
+                $"laboratory-activity-{model.From:yyyyMMdd}-{model.To:yyyyMMdd}.pdf");
+        }
+
+        private static void CountSection(PdfBuilder pdf, string title, IReadOnlyList<AdminCountRow> rows)
+        {
+            pdf.Heading(title);
+            if (rows.Count == 0)
+            {
+                pdf.Text("No records in this section for the selected date range.");
+                return;
+            }
+
+            float[] widths = { 360, 139 };
+            pdf.TableHeader(new[] { "Item", "Count" }, widths);
+            foreach (var row in rows.OrderBy(r => r.Label, StringComparer.OrdinalIgnoreCase))
+                pdf.Row(new[] { row.Label, row.Count.ToString() }, widths);
+            pdf.Text($"Total: {rows.Sum(r => r.Count)}", bold: true);
+        }
+
+        private async Task<AdminReportsViewModel> BuildActivityReport(DateTime? from, DateTime? to)
         {
             var end = (to ?? DateTime.Today).Date;
             var start = (from ?? end.AddDays(-30)).Date;
@@ -1177,7 +1275,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var fromUtc = start.ToUniversalTime();
             var toUtc = endExclusive.ToUniversalTime();
 
-            var model = new AdminReportsViewModel
+            return new AdminReportsViewModel
             {
                 From = start,
                 To = end,
@@ -1190,23 +1288,22 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     : Math.Round(turnaround.Average(t => (t.Released - t.RequestDate).TotalHours), 1),
                 RequestsByStatus = await requests
                     .GroupBy(r => r.RequestStatus.StatusName)
-                    .OrderByDescending(g => g.Count())
+                    .OrderBy(g => g.Key)
                     .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync(),
                 TestsByCategory = await verifiedItems
                     .GroupBy(i => i.TestType.Category.CategoryName)
-                    .OrderByDescending(g => g.Count())
+                    .OrderBy(g => g.Key)
                     .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync(),
                 ActiveUsersByRole = (await _db.Users.AsNoTracking().Where(u => u.IsActive)
                     .GroupBy(u => u.Role).Select(g => new { g.Key, Count = g.Count() }).ToListAsync())
-                    .Select(g => new AdminCountRow(g.Key.ToString(), g.Count))
-                    .OrderByDescending(r => r.Count).ToList(),
+                    .Select(g => new AdminCountRow(RoleLabel(g.Key), g.Count))
+                    .OrderBy(r => r.Label).ToList(),
                 ActivityByAction = await _db.AuditEntries.AsNoTracking()
                     .Where(a => a.OccurredAtUtc >= fromUtc && a.OccurredAtUtc < toUtc)
                     .GroupBy(a => a.Action)
-                    .OrderByDescending(g => g.Count())
+                    .OrderBy(a => a.Key)
                     .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync()
             };
-            return View(model);
         }
 
         [HttpGet]
@@ -1253,6 +1350,137 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Roles = await _db.AuditEntries.AsNoTracking().Select(x => x.Role).Distinct().OrderBy(x => x).ToListAsync(),
                 Rows = rows
             });
+        }
+
+        private void MarkLive(string page, string stamp, DateTime? from = null, DateTime? to = null)
+        {
+            ViewBag.LivePage = page;
+            ViewBag.LiveStamp = stamp;
+            ViewBag.LiveFrom = from?.ToString("yyyy-MM-dd");
+            ViewBag.LiveTo = to?.ToString("yyyy-MM-dd");
+        }
+
+        private async Task<string> RequestLiveStamp()
+        {
+            var rows = await _db.LabTestRequests.AsNoTracking()
+                .Where(r => r.IsActive)
+                .OrderBy(r => r.TestRequestId)
+                .Select(r => new
+                {
+                    r.TestRequestId,
+                    r.RequestStatusId,
+                    r.Urgency,
+                    r.UpdatedAt,
+                    Tests = r.RequestItems.Count(),
+                    Verified = r.RequestItems.Count(i => i.ProgressStatusId == StatusMapper.ProgressVerified)
+                })
+                .ToListAsync();
+            var payload = string.Join(";", rows.Select(r =>
+                $"{r.TestRequestId}:{r.RequestStatusId}:{r.Urgency}:{r.UpdatedAt.Ticks}:{r.Tests}:{r.Verified}"));
+            return Fingerprint(payload + "|" + await LatestAuditId());
+        }
+
+        private async Task<string> CatalogueLiveStamp()
+        {
+            var categories = await _db.TestCategories.AsNoTracking()
+                .OrderBy(c => c.Id)
+                .Select(c => new { c.Id, c.CategoryName, c.IsActive, c.Description })
+                .ToListAsync();
+            var tests = await _db.TestTypes.AsNoTracking()
+                .OrderBy(t => t.Id)
+                .Select(t => new
+                {
+                    t.Id,
+                    t.TestName,
+                    t.IsActive,
+                    t.CategoryId,
+                    t.SampleTypeId,
+                    t.TurnaroundTimeMinutes,
+                    t.NormalRangeMin,
+                    t.NormalRangeMax
+                })
+                .ToListAsync();
+            var assigned = await _db.LabTechnicianTestAssignments.AsNoTracking()
+                .CountAsync(a => a.Technician.User.IsActive);
+            var payload = string.Join(";", categories.Select(c => $"{c.Id}:{c.CategoryName}:{c.IsActive}:{c.Description}"))
+                + "|" + string.Join(";", tests.Select(t => $"{t.Id}:{t.TestName}:{t.IsActive}:{t.CategoryId}:{t.SampleTypeId}:{t.TurnaroundTimeMinutes}:{t.NormalRangeMin}:{t.NormalRangeMax}"))
+                + "|" + assigned;
+            return Fingerprint(payload + "|" + await LatestAuditId());
+        }
+
+        private static string FingerprintReport(AdminReportsViewModel model)
+        {
+            static string Rows(IReadOnlyList<AdminCountRow> rows) =>
+                string.Join(",", rows.Select(r => r.Label + ":" + r.Count));
+            return Fingerprint(string.Join("|",
+                model.From.ToString("yyyy-MM-dd"),
+                model.To.ToString("yyyy-MM-dd"),
+                model.RequestsCreated,
+                model.TestsVerified,
+                model.ResultsReleased,
+                model.RequestsCancelled,
+                model.Rejections,
+                model.AverageTurnaroundHours,
+                Rows(model.RequestsByStatus),
+                Rows(model.TestsByCategory),
+                Rows(model.ActiveUsersByRole),
+                Rows(model.ActivityByAction)));
+        }
+
+        private async Task<string> NotificationLiveStamp(AdminNotificationsViewModel? model)
+        {
+            model ??= await BuildNotificationModel();
+            var alerts = string.Join(";", model.Alerts.Select(a => a.Title));
+            var activity = string.Join(";", model.Activity.Select(a => a.At.Ticks + a.Action + a.Description));
+            return Fingerprint(alerts + "|" + activity + "|" + await LatestAuditId());
+        }
+
+        private async Task<AdminNotificationsViewModel> BuildNotificationModel()
+        {
+            var now = DateTime.Now;
+            var alerts = new List<AdminAlert>();
+            var overdue = await _db.LabRequestItems.AsNoTracking().CountAsync(i =>
+                i.DueDate != null && i.DueDate < now
+                && i.ProgressStatusId != StatusMapper.ProgressVerified
+                && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled);
+            if (overdue > 0)
+                alerts.Add(new AdminAlert("danger", "bi-alarm", $"{overdue} test(s) past their turnaround time",
+                    "Unverified tests whose due time has passed. The lab team has been notified in their queues.", nameof(TestRequests)));
+            var lowStock = await _db.Consumables.AsNoTracking().CountAsync(c => c.IsActive && c.QuantityOnHand <= c.ReorderLevel);
+            if (lowStock > 0)
+                alerts.Add(new AdminAlert("warning", "bi-box-seam", $"{lowStock} consumable(s) at or below reorder level",
+                    "The Lab Manager should place a supplier order.", null));
+            var awaitingRelease = await _db.LabTestRequests.AsNoTracking().CountAsync(r =>
+                r.RequestStatusId == StatusMapper.RequestCompleted
+                && r.RequestItems.All(i => i.ProgressStatusId == StatusMapper.ProgressVerified));
+            if (awaitingRelease > 0)
+                alerts.Add(new AdminAlert("info", "bi-send-check", $"{awaitingRelease} verified request(s) awaiting doctor release",
+                    "Results are verified but not yet released to patients.", nameof(TestRequests)));
+            var pendingPasswords = await _db.Users.AsNoTracking().CountAsync(u => u.IsActive && u.MustChangePassword);
+            if (pendingPasswords > 0)
+                alerts.Add(new AdminAlert("info", "bi-key", $"{pendingPasswords} account(s) have not set their own password yet",
+                    "These users must change their temporary password at next sign-in.", nameof(Users)));
+            var pendingConsent = await _db.ConsentAccessRequests.AsNoTracking().CountAsync(c => c.Status == "Pending");
+            if (pendingConsent > 0)
+                alerts.Add(new AdminAlert("info", "bi-shield-lock", $"{pendingConsent} consent request(s) awaiting a patient response",
+                    "Doctors have asked patients for access to their results.", null));
+            var since = DateTime.UtcNow.AddDays(-14);
+            var activity = await _db.AuditEntries.AsNoTracking()
+                .Where(a => a.OccurredAtUtc >= since && a.Action != "Login" && a.Action != "Logout")
+                .OrderByDescending(a => a.OccurredAtUtc)
+                .Take(40)
+                .Select(a => new AdminActivity(a.OccurredAtUtc, a.Actor, a.Role, a.Action, a.Description))
+                .ToListAsync();
+            return new AdminNotificationsViewModel { Alerts = alerts, Activity = activity };
+        }
+
+        private async Task<long> LatestAuditId() =>
+            await _db.AuditEntries.AsNoTracking().MaxAsync(a => (long?)a.Id) ?? 0;
+
+        private static string Fingerprint(string payload)
+        {
+            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload));
+            return Convert.ToHexString(hash)[..16];
         }
     }
 }

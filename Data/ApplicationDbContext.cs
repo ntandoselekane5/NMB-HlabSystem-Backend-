@@ -151,11 +151,7 @@ namespace NMB_HlabSystem_Backend_.Data
                     continue;
 
                 var entity = entry.Entity;
-                if (entity is not (User or AdminProfile or DoctorProfile or PatientProfile
-                    or LabTechnicianProfile or LabManagerProfile or ConditionCategory
-                    or AllergyCategory or MedicationCategory or Medication or MedicalCondition or Allergy))
-                    continue;
-
+                var signedIn = actor?.Identity?.IsAuthenticated == true;
                 var type = entity switch
                 {
                     User => "User",
@@ -170,8 +166,25 @@ namespace NMB_HlabSystem_Backend_.Data
                     Medication => "Medication",
                     MedicalCondition => "Condition",
                     Allergy => "Allergy",
-                    _ => "Record"
+                    LabTestRequest when signedIn => "Test request",
+                    LabRequestItem when signedIn => "Laboratory test",
+                    TestCategory when signedIn => "Test category",
+                    TestType when signedIn => "Test type",
+                    _ => null
                 };
+                if (type == null) continue;
+                if (entity is LabRequestItem && entry.State == EntityState.Modified &&
+                    !entry.Property(nameof(LabRequestItem.ProgressStatusId)).IsModified &&
+                    !entry.Property(nameof(LabRequestItem.AssignedLabTechnicianUserId)).IsModified)
+                    continue;
+                if (entity is LabTestRequest && entry.State == EntityState.Modified &&
+                    !entry.Property(nameof(LabTestRequest.RequestStatusId)).IsModified &&
+                    !entry.Property(nameof(LabTestRequest.IsActive)).IsModified &&
+                    !entry.Property(nameof(LabTestRequest.ReleasedAt)).IsModified &&
+                    !entry.Property(nameof(LabTestRequest.ResultsReleasedAt)).IsModified &&
+                    !entry.Property(nameof(LabTestRequest.CancelledAt)).IsModified)
+                    continue;
+
                 var action = entry.State switch
                 {
                     EntityState.Added => "Create",
@@ -185,6 +198,14 @@ namespace NMB_HlabSystem_Backend_.Data
                     var active = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "IsActive" && p.IsModified);
                     if (active != null) action = (bool)active.CurrentValue! ? "Activate" : "Deactivate";
                 }
+                var description = entity switch
+                {
+                    LabTestRequest request when request.RequestNumber.Length > 0 => action + " test request " + request.RequestNumber,
+                    TestCategory category when category.CategoryName.Length > 0 => action + " test category " + category.CategoryName,
+                    TestType test when test.TestName.Length > 0 => action + " test type " + test.TestName,
+                    _ => action + " " + type
+                };
+                if (description.Length > 300) description = description[..300];
                 AuditEntries.Add(new AuditEntry
                 {
                     OccurredAtUtc = DateTime.UtcNow,
@@ -194,7 +215,7 @@ namespace NMB_HlabSystem_Backend_.Data
                     Role = email == null && entity is User registeredUser && entry.State == EntityState.Added
                         ? registeredUser.Role.ToString() : role,
                     Action = action,
-                    Description = action + " " + type,
+                    Description = description,
                     IpAddress = ip
                 });
             }

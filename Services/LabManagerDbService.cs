@@ -1278,19 +1278,31 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var rows = GetReports(startDate, endDate).ToList();
             var pdf = new PdfBuilder(
-                "Tests performed by category",
-                $"NMB Haematology Lab  |  {startDate:dd MMM yyyy} ? {endDate:dd MMM yyyy}");
+                "Tests Performed by Category Report",
+                $"NMB Health Laboratory  |  {startDate:d MMMM yyyy} - {endDate:d MMMM yyyy}");
 
-            pdf.Text($"Total completed tests: {rows.Sum(r => r.TotalTestsPerformed)}");
-
-            float[] widths = { 360, 140 };
-            pdf.Heading("By category");
-            pdf.TableHeader(new[] { "Category", "Total tests" }, widths);
-            foreach (var row in rows)
-                pdf.Row(new[] { row.CategoryName, row.TotalTestsPerformed.ToString() }, widths);
+            pdf.SubHeading("Report details");
+            pdf.Text($"Period: {startDate:d MMMM yyyy} - {endDate:d MMMM yyyy}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+            pdf.Text("Filter: tests completed in the period above, grouped by category.");
 
             if (rows.Count == 0)
-                pdf.Text("No completed tests in this date range.");
+            {
+                pdf.Space();
+                pdf.Text("No records found for the selected date range.");
+                return pdf.Build();
+            }
+
+            pdf.Heading("Summary");
+            pdf.Text($"Categories: {rows.Count}");
+            pdf.Text($"Total completed tests: {rows.Sum(r => r.TotalTestsPerformed)}");
+
+            float[] widths = { 360, 139 };
+            pdf.Heading("By category");
+            pdf.TableHeader(new[] { "Category", "Tests completed" }, widths);
+            foreach (var row in rows.OrderBy(r => r.CategoryName, StringComparer.OrdinalIgnoreCase))
+                pdf.Row(new[] { row.CategoryName, row.TotalTestsPerformed.ToString() }, widths);
+            pdf.Text($"Total: {rows.Sum(r => r.TotalTestsPerformed)}", bold: true);
 
             return pdf.Build();
         }

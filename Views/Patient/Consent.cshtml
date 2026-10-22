@@ -491,10 +491,6 @@
     </button>
 </div>
 
-@if (TempData["ConsentSuccess"] is string success)
-{
-    <div class="success-alert" role="status">@success</div>
-}
 @if (TempData["ConsentError"] is string consentError)
 {
     <div class="error-alert" role="alert" style="background:#fdecea;border:1px solid #f5c6cb;border-radius:8px;padding:10px 14px;color:#a52a2a;margin-bottom:18px;">@consentError</div>
@@ -538,6 +534,9 @@
 }
 <form id="consentTokenForm" hidden>@Html.AntiForgeryToken()</form>
 <div class="section-heading">Active Consents</div>
+<p style="font-size:13px;color:var(--text-mid,#555);margin:-6px 0 14px;">
+    Published results appear here as soon as the laboratory releases them. The doctor who ordered a test already has access to that result, and that access stays in place. You can give other doctors access, or take it away.
+</p>
 
 <div id="consentGrid" class="consent-grid"></div>
 <div id="consentEmpty" class="empty" style="display:none;">
@@ -597,7 +596,7 @@ REVOKE-ALL CONFIRM MODAL
         <p class="nmb-confirm__text" id="revokeModalText">This doctor will immediately lose access to all shared results.</p>
         <div class="nmb-confirm__note">
             <i class="bi bi-exclamation-triangle-fill"></i>
-            <span>Shared results are withdrawn at once. You can grant access again later.</span>
+            <span>Results you shared are withdrawn at once. Results from tests this doctor ordered stay available to them.</span>
         </div>
 
         <div class="nmb-confirm__actions">
@@ -611,12 +610,13 @@ REVOKE-ALL CONFIRM MODAL
 <script>
 
     const DOCTORS = @Html.Raw(JsonSerializer.Serialize(Model.Doctors.Select(d => new { id = d.Id, name = d.Name, specialty = d.Specialty })));
-    const RESULTS = @Html.Raw(JsonSerializer.Serialize(Model.Results.Select(r => new { id = r.Id, name = r.Name, type = r.Type, date = r.Date })));
+    const RESULTS = @Html.Raw(JsonSerializer.Serialize(Model.Results.Select(r => new { id = r.Id, name = r.Name, type = r.Type, date = r.Date, orderingDoctorIds = r.OrderingDoctorIds })));
     const savedGrants = @Html.Raw(JsonSerializer.Serialize(Model.GrantedResultIds));
     const consents = Object.fromEntries(Object.entries(savedGrants).map(([id, results]) => [id, new Set(results)]));
     const saveUrl = '@Url.Action("SaveConsent", "Patient")';
     const revokeUrl = '@Url.Action("RevokeConsent", "Patient")';
     const csrf = document.querySelector('#consentTokenForm input[name="__RequestVerificationToken"]').value;
+    const consentNotice = @Html.Raw(JsonSerializer.Serialize(TempData["ConsentSuccess"] as string));
 
     function escapeHtml(value) {
         const node = document.createElement('div');
@@ -750,18 +750,14 @@ REVOKE-ALL CONFIRM MODAL
     }
 
     function renderTypeFilters() {
-        const types = ["All", ...new Set(RESULTS.map(r => r.type))];
+        const types = ["All", ...[...new Set(RESULTS.map(r => r.type))].sort((a, b) => a.localeCompare(b))];
         const wrap = document.getElementById("pickerTypeFilters");
 
-        wrap.innerHTML = types.map(t => {
-            const count = t === "All" ? RESULTS.length : RESULTS.filter(r => r.type === t).length;
-            return `
+        wrap.innerHTML = types.map(t => `
                     <button type="button" class="type-row ${t === activeTypeFilter ? "active" : ""}" data-type="${t}">
                         <span>${escapeHtml(t)}</span>
-                        <span class="t-count">${count}</span>
                     </button>
-                `;
-        }).join("");
+                `).join("");
 
         wrap.querySelectorAll(".type-row").forEach(btn => {
             btn.addEventListener("click", () => {
@@ -782,22 +778,26 @@ REVOKE-ALL CONFIRM MODAL
             const matchesType = activeTypeFilter === "All" || r.type === activeTypeFilter;
             const matchesQuery = !query || r.name.toLowerCase().includes(query);
             return matchesType && matchesQuery;
-        });
+        }).sort((a, b) => a.name.localeCompare(b.name));
 
         if (!results.length) {
             list.innerHTML = `<div class="picker-empty">No matches. Try a different search or filter.</div>`;
         } else {
-            list.innerHTML = results.map(r => `
+            list.innerHTML = results.map(r => {
+                const locked = (r.orderingDoctorIds || []).includes(drawerDoctorId);
+                return `
                     <label class="result-item">
-                        <input type="checkbox" data-id="${r.id}" ${granted.has(r.id) ? "checked" : ""}>
+                        <input type="checkbox" data-id="${r.id}" ${locked || granted.has(r.id) ? "checked" : ""} ${locked ? "disabled" : ""}>
                         <span class="ri-info">
                             <span class="ri-name">${escapeHtml(r.name)}</span>
-                            <span class="ri-meta">${escapeHtml(r.type)} · ${escapeHtml(r.date)}</span>
+                            <span class="ri-meta">${escapeHtml(r.type)} · ${escapeHtml(r.date)}${locked ? " · Ordered by this doctor" : ""}</span>
                         </span>
                     </label>
-                `).join("");
+                `;
+            }).join("");
 
             list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                if (cb.disabled) return;
                 cb.addEventListener("change", async () => {
                     if (savingConsent) { cb.checked = !cb.checked; return; }
                     const id = Number(cb.dataset.id);
@@ -820,7 +820,10 @@ REVOKE-ALL CONFIRM MODAL
                         showToast(error.message);
                     } finally {
                         savingConsent = false;
-                        document.querySelectorAll('#pickerList input[type="checkbox"]').forEach(box => box.disabled = false);
+                        document.querySelectorAll('#pickerList input[type="checkbox"]').forEach(box => {
+                            const result = RESULTS.find(r => r.id === Number(box.dataset.id));
+                            box.disabled = !!(result && (result.orderingDoctorIds || []).includes(drawerDoctorId));
+                        });
                         document.getElementById('doctorSelect').disabled = false;
                     }
                 });
@@ -854,7 +857,7 @@ REVOKE-ALL CONFIRM MODAL
         pendingRevokeDoctorId = doctorId;
         const doc = doctorById(doctorId);
         document.getElementById("revokeModalText").textContent =
-            `${doc.name} will immediately lose access to all shared results.`;
+            `${doc.name} will lose access to results you shared. Results from tests they ordered stay available to them.`;
         document.getElementById("revokeModal").style.display = "flex";
     }
 
@@ -870,7 +873,8 @@ REVOKE-ALL CONFIRM MODAL
         const params = new URLSearchParams({ doctorUserId: String(doctorId) });
         try {
             await postConsent(revokeUrl, params);
-            consents[doctorId] = new Set();
+            consents[doctorId] = new Set(
+                RESULTS.filter(r => (r.orderingDoctorIds || []).includes(doctorId)).map(r => r.id));
             showToast(`Access revoked for ${doc.name}`);
             closeRevokeModal();
             renderConsentCards();
@@ -900,5 +904,6 @@ REVOKE-ALL CONFIRM MODAL
     // ---------------- Init ----------------
 
     renderConsentCards();
+    if (consentNotice) showToast(consentNotice);
 
 </script>

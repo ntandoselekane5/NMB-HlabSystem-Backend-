@@ -53,8 +53,8 @@
                     {
                         <tr>
                             <td style="white-space:nowrap">@a.At.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
-                            <td>@a.Actor<br /><span class="ov-badge muted">@a.Role</span></td>
-                            <td><span class="ov-badge">@a.Action</span></td>
+                            <td>@a.Actor<br /><span class="nmb-pill nmb-pill--@StatusPills.Tone(a.Role)">@a.Role</span></td>
+                            <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(a.Action)">@a.Action</span></td>
                             <td>@a.Description</td>
                         </tr>
                     }
@@ -63,3 +63,4 @@
         </div>
     }
 </div>
+<partial name="_AdminLive" />

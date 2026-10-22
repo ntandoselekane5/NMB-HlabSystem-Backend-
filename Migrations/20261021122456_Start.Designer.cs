@@ -12,8 +12,13 @@ using NMB_HlabSystem_Backend_.Data;
 namespace NMB_HlabSystem_Backend_.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
+<<<<<<<< HEAD:Migrations/20261021122456_Start.Designer.cs
     [Migration("20261021122456_Start")]
     partial class Start
+========
+    [Migration("20261022101501_InitialDb")]
+    partial class InitialDb
+>>>>>>>> 4a50f29e552dfd619417af18d3b0355da8d102ba:Migrations/20261022101501_InitialDb.Designer.cs
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

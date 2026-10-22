@@ -196,10 +196,9 @@
             }
             else
             {
-                foreach (var r in testRequests)
+                    foreach (var r in testRequests)
                 {
                     bool canView = r.Status == "Released" && r.ResultId > 0;
-                    var statusClass = canView ? "status-complete" : "status-pending";
 
                     <tr class="request-row"
                         data-test="@r.TestName @r.RequestNumber"
@@ -210,7 +209,7 @@
                         <td style="font-size:13px;">@r.Date.ToString("dd MMM yyyy")</td>
                         <td style="font-size:13px;font-weight:500;">@r.TestName</td>
                         <td style="font-size:13px;color:var(--text-mid);">@r.Category</td>
-                        <td><span class="status-badge @statusClass">@r.Status</span></td>
+                        <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(r.Status)">@r.Status</span></td>
                         <td>
                             @if (canView)
                             {

@@ -36,8 +36,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Include(i => i.TestType)
                 .Include(i => i.TestResults)
                 .Where(i => i.TestRequest.PatientUserId == CurrentUserId && i.TestRequest.IsActive)
-                .OrderByDescending(i => i.TestRequest.RequestDate)
-                .Take(20)
                 .ToListAsync();
 
             var rows = items.Select(i => new
@@ -48,7 +46,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 RequestNumber = i.TestRequest.RequestNumber
             }).ToList();
 
-            ViewBag.RecentRequests = rows;
+            ViewBag.RecentRequests = rows
+                .OrderBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Date)
+                .ToList();
             ViewBag.TotalCount = rows.Count;
             ViewBag.PendingCount = rows.Count(r => r.Status is "Submitted" or "Samples received" or "In progress" or "Completed");
             ViewBag.ReleasedCount = rows.Count(r => r.Status == "Released");
@@ -56,14 +57,17 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.Conditions = await _db.PatientConditions.AsNoTracking()
                 .Where(c => c.UserId == CurrentUserId)
                 .Select(c => c.Condition.Name)
+                .OrderBy(n => n)
                 .ToListAsync();
             ViewBag.Allergies = await _db.PatientAllergies.AsNoTracking()
                 .Where(a => a.UserId == CurrentUserId)
                 .Select(a => a.Allergy.Name)
+                .OrderBy(n => n)
                 .ToListAsync();
             ViewBag.Medications = await _db.PatientMedications.AsNoTracking()
                 .Where(m => m.UserId == CurrentUserId)
                 .Select(m => m.Medication.Name)
+                .OrderBy(n => n)
                 .ToListAsync();
 
             var me = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == CurrentUserId);
@@ -304,7 +308,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Include(i => i.TestType).ThenInclude(t => t.Category)
                 .Include(i => i.TestResults)
                 .Where(i => i.TestRequest.PatientUserId == CurrentUserId && i.TestRequest.IsActive)
-                .OrderByDescending(i => i.TestRequest.RequestDate)
                 .ToListAsync();
 
             ViewBag.HasRealData = items.Count > 0;
@@ -323,7 +326,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     ResultId = status == "Released" ? verified?.TestResultId ?? 0 : 0,
                     RequestNumber = i.TestRequest.RequestNumber
                 };
-            }).ToList();
+            }).OrderBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Date)
+                .ToList();
 
             return View();
         }
@@ -350,44 +355,97 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             ViewBag.ResultId = id;
 
-            // Verified lab results are only visible once the doctor has released the request.
-            var labResult = await Db.LabTestResults.AsNoTracking()
-                .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.Category)
-                .Include(r => r.RequestItem).ThenInclude(i => i.TestType).ThenInclude(t => t!.SampleType)
-                .Include(r => r.RequestItem).ThenInclude(i => i.TestRequest).ThenInclude(tr => tr.DoctorUser)
-                .Include(r => r.RequestItem).ThenInclude(i => i.Sample)
-                .FirstOrDefaultAsync(r =>
+            var anchorId = await Db.LabTestResults.AsNoTracking()
+                .Where(r =>
                     r.TestResultId == id
                     && r.RequestItem.TestRequest.PatientUserId == CurrentUserId
                     && r.ResultStatusId == StatusMapper.ResultVerified
                     && (r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
-                        || r.RequestItem.TestRequest.ReleasedAt != null));
+                        || r.RequestItem.TestRequest.ReleasedAt != null))
+                .Select(r => r.RequestItem.TestRequestId)
+                .FirstOrDefaultAsync();
 
-            if (labResult != null)
+            if (anchorId == 0)
             {
-                var tt = labResult.RequestItem.TestType;
-                ViewBag.HasRealResult = true;
-                ViewBag.ResultName = tt?.TestName ?? "Lab result";
-                ViewBag.ResultCategory = tt?.Category?.CategoryName ?? "";
-                ViewBag.ResultDate = labResult.VerifiedAt ?? labResult.CapturedAt;
-                ViewBag.ResultValue = labResult.ResultData;
-                ViewBag.ResultNotes = labResult.Notes;
-                ViewBag.ResultUnit = tt?.UnitOfMeasurement ?? "";
-                ViewBag.ResultLow = tt?.NormalRangeMin;
-                ViewBag.ResultHigh = tt?.NormalRangeMax;
-                ViewBag.SampleType = labResult.RequestItem.Sample?.SampleTypeName
-                    ?? tt?.SampleType?.Name ?? "";
-                ViewBag.DoctorName = labResult.RequestItem.TestRequest.DoctorUser == null
-                    ? ""
-                    : $"Dr {labResult.RequestItem.TestRequest.DoctorUser.FirstName} {labResult.RequestItem.TestRequest.DoctorUser.Surname}".Trim();
-                ViewBag.RequestNumber = labResult.RequestItem.TestRequest.RequestNumber;
-                ViewBag.VerifiedBy = labResult.VerifiedBy ?? "Lab verification";
-                await PopulateResultIdentityAsync();
+                ViewBag.HasRealResult = false;
                 return View();
             }
 
-            ViewBag.HasRealResult = false;
+            var lines = await LoadRequestResultsAsync(anchorId);
+            if (lines.Count == 0)
+            {
+                ViewBag.HasRealResult = false;
+                return View();
+            }
+
+            var header = lines[0];
+            ViewBag.HasRealResult = true;
+            ViewBag.ResultLines = lines;
+            ViewBag.ResultName = header.TestName;
+            ViewBag.ResultCategory = string.Join(", ", lines.Select(l => l.Category).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct());
+            ViewBag.ResultDate = header.Reported;
+            ViewBag.ClinicalNote = header.ClinicalNote;
+            ViewBag.ReleaseNote = header.ReleaseNote;
+            ViewBag.DoctorName = header.DoctorName;
+            ViewBag.RequestNumber = header.RequestNumber;
+            ViewBag.VerifiedBy = string.Join(", ", lines.Select(l => l.VerifiedBy).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct());
+            await PopulateResultIdentityAsync();
             return View();
+        }
+
+        private async Task<List<PatientRequestResultLine>> LoadRequestResultsAsync(int requestId)
+        {
+            var raw = await Db.LabTestResults.AsNoTracking()
+                .Where(r =>
+                    r.RequestItem.TestRequestId == requestId
+                    && r.RequestItem.TestRequest.PatientUserId == CurrentUserId
+                    && r.ResultStatusId == StatusMapper.ResultVerified
+                    && (r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                        || r.RequestItem.TestRequest.ReleasedAt != null))
+                .Select(r => new
+                {
+                    TestName = r.RequestItem.TestType.TestName,
+                    Category = r.RequestItem.TestType.Category.CategoryName,
+                    Unit = r.RequestItem.TestType.UnitOfMeasurement,
+                    RangeMin = r.RequestItem.TestType.NormalRangeMin,
+                    RangeMax = r.RequestItem.TestType.NormalRangeMax,
+                    r.ResultData,
+                    r.RequestItem.Flag,
+                    r.Notes,
+                    r.RequestItem.TechnicianNotes,
+                    Sample = r.RequestItem.Sample != null ? r.RequestItem.Sample.SampleTypeName : r.RequestItem.TestType.SampleType.Name,
+                    r.VerifiedBy,
+                    Reported = r.VerifiedAt ?? r.CapturedAt,
+                    r.RequestItem.TestRequest.ClinicalNotes,
+                    r.RequestItem.TestRequest.ReleaseNote,
+                    r.RequestItem.TestRequest.RequestNumber,
+                    DoctorFirst = r.RequestItem.TestRequest.DoctorUser.FirstName,
+                    DoctorLast = r.RequestItem.TestRequest.DoctorUser.Surname
+                })
+                .ToListAsync();
+
+            return raw
+                .OrderBy(r => r.Category, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
+                .Select(r => new PatientRequestResultLine
+                {
+                    TestName = r.TestName,
+                    Category = r.Category,
+                    ResultData = r.ResultData,
+                    Unit = r.Unit ?? "",
+                    RangeMin = r.RangeMin,
+                    RangeMax = r.RangeMax,
+                    Flag = r.Flag,
+                    TechnicianNote = JoinNotes(r.Notes, r.TechnicianNotes),
+                    SampleType = r.Sample ?? "",
+                    VerifiedBy = string.IsNullOrWhiteSpace(r.VerifiedBy) ? "Lab verification" : r.VerifiedBy,
+                    Reported = r.Reported,
+                    ClinicalNote = r.ClinicalNotes?.Trim() ?? "",
+                    ReleaseNote = r.ReleaseNote?.Trim() ?? "",
+                    RequestNumber = r.RequestNumber,
+                    DoctorName = $"Dr {r.DoctorFirst} {r.DoctorLast}".Trim()
+                })
+                .ToList();
         }
 
         private async Task PopulateResultIdentityAsync()
@@ -411,6 +469,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var patientId)) return Challenge();
             if (!await _db.PatientProfiles.AnyAsync(p => p.UserId == patientId)) return NotFound();
 
+            OrderingConsent.SyncReleased(_db, patientId);
+
             var doctors = await _db.DoctorProfiles.AsNoTracking()
                 .Where(p => p.User.IsActive && p.User.Role == UserRole.Doctor)
                 .OrderBy(p => p.User.Surname).ThenBy(p => p.User.FirstName)
@@ -418,7 +478,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .ToListAsync();
             var results = await _db.PatientTestResults.AsNoTracking()
                 .Where(r => r.PatientUserId == patientId && r.IsPublished)
-                .OrderByDescending(r => r.ResultDateUtc)
+                .OrderBy(r => r.Name).ThenByDescending(r => r.ResultDateUtc)
                 .Select(r => new { r.Id, r.Name, r.Category, r.ResultDateUtc })
                 .ToListAsync();
             var grants = await _db.ResultConsents.AsNoTracking()
@@ -426,10 +486,18 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     c.DoctorProfile.User.IsActive && c.DoctorProfile.User.Role == UserRole.Doctor)
                 .Select(c => new { c.DoctorUserId, c.ResultId }).ToListAsync();
 
+            var ordered = await _db.LabRequestItems.AsNoTracking()
+                .Where(i => i.TestRequest.PatientUserId == patientId
+                    && i.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                    && i.TestType != null)
+                .Select(i => new { i.TestRequest.DoctorUserId, Name = i.TestType!.TestName })
+                .Distinct()
+                .ToListAsync();
+
             var pending = await _db.ConsentAccessRequests.AsNoTracking()
                 .Where(r => r.PatientUserId == patientId && r.Status == "Pending"
                     && r.DoctorProfile.User.IsActive && r.DoctorProfile.User.Role == UserRole.Doctor)
-                .OrderByDescending(r => r.RequestedAtUtc)
+                .OrderBy(r => r.DoctorProfile.User.Surname).ThenBy(r => r.DoctorProfile.User.FirstName)
                 .Select(r => new ConsentPendingRequestOption
                 {
                     RequestId = r.Id,
@@ -446,7 +514,17 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Doctors = doctors.Select(d => new ConsentDoctorOption
                     { Id = d.UserId, Name = $"Dr. {d.FirstName} {d.Surname}", Specialty = d.Specialization }).ToList(),
                 Results = results.Select(r => new ConsentResultOption
-                    { Id = r.Id, Name = r.Name, Type = r.Category, Date = r.ResultDateUtc.ToString("dd MMM yyyy") }).ToList(),
+                {
+                    Id = r.Id,
+                    Name = r.Name,
+                    Type = r.Category,
+                    Date = r.ResultDateUtc.ToString("dd MMM yyyy"),
+                    OrderingDoctorIds = ordered
+                        .Where(o => string.Equals(o.Name, r.Name, StringComparison.OrdinalIgnoreCase))
+                        .Select(o => o.DoctorUserId)
+                        .Distinct()
+                        .ToList()
+                }).ToList(),
                 GrantedResultIds = grants.GroupBy(c => c.DoctorUserId)
                     .ToDictionary(g => g.Key, g => g.Select(c => c.ResultId).ToList()),
                 PendingRequests = pending
@@ -463,6 +541,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 p.User.Role == UserRole.Doctor && p.User.IsActive)) return BadRequest("Choose an active doctor.");
 
             var ids = (request.ResultIds ?? new()).Distinct().ToHashSet();
+            foreach (var lockedId in OrderingConsent.LockedResultIds(_db, patientId, request.DoctorUserId))
+                ids.Add(lockedId);
             var validIds = await _db.PatientTestResults
                 .Where(r => r.PatientUserId == patientId && r.IsPublished && ids.Contains(r.Id))
                 .Select(r => r.Id).ToListAsync();
@@ -623,9 +703,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (!await _db.PatientProfiles.AnyAsync(p => p.UserId == patientId)) return NotFound();
             var grants = await _db.ResultConsents.Where(c => c.PatientUserId == patientId &&
                 c.DoctorUserId == doctorUserId).ToListAsync();
-            if (grants.Count != 0)
+            var locked = OrderingConsent.LockedResultIds(_db, patientId, doctorUserId);
+            var removable = grants.Where(c => !locked.Contains(c.ResultId)).ToList();
+            if (removable.Count != 0)
             {
-                _db.ResultConsents.RemoveRange(grants);
+                _db.ResultConsents.RemoveRange(removable);
                 _db.AuditEntries.Add(new AuditEntry
                 {
                     UserId = patientId, Actor = User.FindFirstValue(ClaimTypes.Email) ?? "Unknown",
@@ -653,10 +735,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     }
                 }
             }
-            TempData["ConsentSuccess"] = "Access revoked.";
+            TempData["ConsentSuccess"] = locked.Count == 0
+                ? "Access revoked."
+                : "Other shared results were revoked. Tests this doctor ordered stay available to them.";
             return RedirectToAction(nameof(Consent));
         }
-        public async Task<IActionResult> Reports(DateTime? from = null, DateTime? to = null, int? testTypeId = null)
+        public async Task<IActionResult> Reports(DateTime? from = null, DateTime? to = null, int[]? testTypeIds = null, bool picked = false)
         {
             var (start, end) = ReportRange(from, to);
             var rows = await ReleasedResultsAsync(start, end);
@@ -665,22 +749,52 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.To = end;
             ViewBag.Reports = rows;
 
-            // Trend: every released result for one test type, oldest first, across all dates.
-            var allReleased = await ReleasedResultsAsync(DateTime.MinValue, DateTime.MaxValue);
-            var numeric = allReleased.Where(r => r.Value.HasValue).ToList();
+            var numeric = rows.Where(r => r.Value.HasValue).ToList();
             var testOptions = numeric
-                .GroupBy(r => new { r.TestTypeId, r.TestName })
-                .Select(g => new { g.Key.TestTypeId, g.Key.TestName, Count = g.Count() })
-                .OrderByDescending(g => g.Count).ThenBy(g => g.TestName)
+                .GroupBy(r => r.TestTypeId)
+                .Select(g =>
+                {
+                    var first = g.OrderBy(r => r.TestName, StringComparer.OrdinalIgnoreCase).First();
+                    return new { first.TestTypeId, first.TestName, first.Category, first.Unit };
+                })
+                .OrderBy(o => o.Category, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(o => o.TestName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            var selected = testTypeId ?? testOptions.FirstOrDefault()?.TestTypeId;
+            var wanted = new HashSet<int>(testTypeIds ?? Array.Empty<int>());
+            var chosen = testOptions.Where(o => wanted.Contains(o.TestTypeId)).Take(8).ToList();
+            if (!picked && chosen.Count == 0 && testOptions.Count > 0)
+                chosen.Add(testOptions[0]);
 
-            ViewBag.TrendOptions = testOptions.Select(o => new { o.TestTypeId, o.TestName }).ToList();
-            ViewBag.TrendTestTypeId = selected;
-            ViewBag.Trend = numeric
-                .Where(r => r.TestTypeId == selected)
-                .OrderBy(r => r.Date)
-                .ToList();
+            var series = chosen.Select(option =>
+            {
+                var points = numeric.Where(r => r.TestTypeId == option.TestTypeId).OrderBy(r => r.Date).ToList();
+                var first = points[0];
+                return new TrendSeriesInput
+                {
+                    TestName = option.TestName,
+                    Unit = first.Unit,
+                    RangeMin = first.RangeMin,
+                    RangeMax = first.RangeMax,
+                    Points = points.Select(p => new TrendPointInput
+                    {
+                        Date = p.Date,
+                        Value = p.Value!.Value,
+                        ResultData = p.ResultData,
+                        Flag = p.Flag
+                    }).ToList()
+                };
+            }).ToList();
+
+            ViewBag.TrendOptions = testOptions;
+            ViewBag.TrendOptionsJson = System.Text.Json.JsonSerializer.Serialize(testOptions.Select(o => new
+            {
+                id = o.TestTypeId,
+                name = o.TestName,
+                category = o.Category,
+                unit = o.Unit
+            }));
+            ViewBag.TrendTestTypeIds = chosen.Select(o => o.TestTypeId).ToList();
+            ViewBag.TrendChart = series.Count == 0 ? null : TrendChart.Build(series, start, end);
 
             return View();
         }
@@ -694,36 +808,51 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             var pdf = new PdfBuilder(
                 "Patient Test Results Report",
-                $"{me.FirstName} {me.Surname}  |  SA ID {me.SAIdNumber}  |  " +
-                $"{start:dd MMM yyyy} to {end:dd MMM yyyy}  |  generated {DateTime.Now:dd MMM yyyy HH:mm}");
+                $"NMB Health Laboratory  |  {me.FirstName} {me.Surname}");
 
-            pdf.Text($"Released results in period: {rows.Count}");
+            pdf.SubHeading("Report details");
+            pdf.Text($"Patient: {me.FirstName} {me.Surname}");
+            pdf.Text($"SA ID: {me.SAIdNumber}");
+            pdf.Text($"Period: {start:d MMMM yyyy} - {end:d MMMM yyyy}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+            pdf.Text("Filter: released laboratory results in the period above, grouped by category.");
 
             if (rows.Count == 0)
             {
                 pdf.Space();
-                pdf.Text("No released results in this date range.");
+                pdf.Text("No records found for the selected date range.");
             }
             else
             {
-                float[] widths = { 70, 70, 120, 70, 60, 100 };
-                foreach (var group in rows.GroupBy(r => r.Category).OrderBy(g => g.Key))
+                var abnormal = rows.Count(r => !string.IsNullOrWhiteSpace(r.Flag));
+                pdf.SubHeading("Summary");
+                pdf.Text($"Results: {rows.Count}");
+                pdf.Text($"Outside the reference range: {abnormal}");
+                pdf.Text($"Within the reference range: {rows.Count - abnormal}");
+
+                float[] widths = { 78, 78, 130, 78, 135 };
+                foreach (var group in rows.GroupBy(r => r.Category).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    pdf.Heading($"{group.Key} ({group.Count()})");
-                    pdf.TableHeader(new[] { "Date", "Request", "Test", "Result", "Flag", "Reference range" }, widths);
-                    foreach (var r in group.OrderBy(r => r.Date))
+                    pdf.Heading(group.Key);
+                    pdf.TableHeader(new[] { "Date", "Request", "Test", "Result", "Reference range" }, widths);
+                    foreach (var r in group.OrderBy(r => r.TestName, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Date))
                     {
+                        var flag = string.IsNullOrWhiteSpace(r.Flag) ? "" : $" ({r.Flag})";
                         pdf.Row(new[]
                         {
                             r.Date.ToString("dd MMM yyyy"),
                             r.RequestNumber,
                             r.TestName,
-                            $"{r.ResultData} {r.Unit}".Trim(),
-                            r.Flag ?? "",
+                            $"{r.ResultData} {r.Unit}{flag}".Trim(),
                             $"{r.RangeMin:0.##} - {r.RangeMax:0.##} {r.Unit}".Trim()
                         }, widths);
+                        if (!string.IsNullOrWhiteSpace(r.TechnicianNote))
+                            pdf.Text($"Technician note: {r.TechnicianNote}", size: 8f);
+                        if (!string.IsNullOrWhiteSpace(r.ClinicalNote))
+                            pdf.Text($"Doctor note (clinical): {r.ClinicalNote}", size: 8f);
+                        if (!string.IsNullOrWhiteSpace(r.ReleaseNote))
+                            pdf.Text($"Doctor note: {r.ReleaseNote}", size: 8f);
                     }
-                    pdf.Rule();
                 }
             }
 
@@ -760,6 +889,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     RangeMax = r.RequestItem.TestType.NormalRangeMax,
                     r.ResultData,
                     r.RequestItem.Flag,
+                    r.RequestItem.TechnicianNotes,
+                    ResultNotes = r.Notes,
+                    r.RequestItem.TestRequest.ClinicalNotes,
+                    r.RequestItem.TestRequest.ReleaseNote,
                     r.RequestItem.TestRequest.RequestNumber,
                     Date = r.RequestItem.TestRequest.RequestDate
                 })
@@ -779,11 +912,116 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     Value = decimal.TryParse(r.ResultData, System.Globalization.NumberStyles.Any,
                         System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null,
                     Flag = r.Flag,
+                    TechnicianNote = JoinNotes(r.ResultNotes, r.TechnicianNotes),
+                    ClinicalNote = r.ClinicalNotes?.Trim() ?? "",
+                    ReleaseNote = r.ReleaseNote?.Trim() ?? "",
                     RequestNumber = r.RequestNumber,
                     Date = r.Date
                 })
-                .OrderByDescending(r => r.Date)
+                .OrderBy(r => r.Category, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Date)
                 .ToList();
+        }
+
+        private static string JoinNotes(params string?[] parts)
+        {
+            var seen = new List<string>();
+            foreach (var part in parts)
+            {
+                var text = part?.Trim();
+                if (string.IsNullOrEmpty(text)) continue;
+                if (seen.Any(s => string.Equals(s, text, StringComparison.OrdinalIgnoreCase))) continue;
+                seen.Add(text);
+            }
+            return string.Join(" ", seen);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> ResultPdf(int id)
+        {
+            var requestId = await _db.LabTestResults.AsNoTracking()
+                .Where(r =>
+                    r.TestResultId == id
+                    && r.RequestItem.TestRequest.PatientUserId == CurrentUserId
+                    && r.ResultStatusId == StatusMapper.ResultVerified
+                    && (r.RequestItem.TestRequest.RequestStatusId == StatusMapper.RequestReleased
+                        || r.RequestItem.TestRequest.ReleasedAt != null))
+                .Select(r => r.RequestItem.TestRequestId)
+                .FirstOrDefaultAsync();
+            if (requestId == 0) return NotFound();
+
+            var lines = await LoadRequestResultsAsync(requestId);
+            if (lines.Count == 0) return NotFound();
+
+            var me = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == CurrentUserId);
+            var header = lines[0];
+            var pdf = new PdfBuilder(
+                "Laboratory Result Report",
+                $"NMB Health Laboratory  |  {header.RequestNumber}");
+
+            pdf.SubHeading("Report details");
+            pdf.Text($"Patient: {me.FirstName} {me.Surname}");
+            pdf.Text($"SA ID: {me.SAIdNumber}");
+            pdf.Text($"Request: {header.RequestNumber}");
+            pdf.Text($"Requested by: {(string.IsNullOrWhiteSpace(header.DoctorName) ? "Not recorded" : header.DoctorName)}");
+            pdf.Text($"Reported: {header.Reported:d MMMM yyyy HH:mm}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+
+            pdf.Heading("Results");
+            float[] widths = { 150, 90, 140, 119 };
+            pdf.TableHeader(new[] { "Test", "Result", "Reference range", "Flag" }, widths);
+            foreach (var line in lines)
+            {
+                var range = $"{line.RangeMin:0.##} - {line.RangeMax:0.##} {line.Unit}".Trim();
+                pdf.Row(new[]
+                {
+                    line.TestName,
+                    $"{line.ResultData} {line.Unit}".Trim(),
+                    range,
+                    string.IsNullOrWhiteSpace(line.Flag) ? "Normal" : line.Flag
+                }, widths);
+            }
+
+            pdf.Heading("Notes");
+            foreach (var line in lines.Where(l => !string.IsNullOrWhiteSpace(l.TechnicianNote)))
+            {
+                pdf.SubHeading(line.TestName);
+                pdf.Text(line.TechnicianNote);
+            }
+            pdf.SubHeading("Doctor");
+            var doctorNotes = new List<string>();
+            if (!string.IsNullOrWhiteSpace(header.ClinicalNote))
+                doctorNotes.Add("Clinical note: " + header.ClinicalNote);
+            if (!string.IsNullOrWhiteSpace(header.ReleaseNote))
+                doctorNotes.Add("Note on release: " + header.ReleaseNote);
+            pdf.Text(doctorNotes.Count == 0
+                ? "No doctor note was recorded."
+                : string.Join(" ", doctorNotes));
+
+            pdf.Space();
+            pdf.Text($"Verified by {string.Join(", ", lines.Select(l => l.VerifiedBy).Distinct())}.", size: 8f);
+
+            return File(pdf.Build(), "application/pdf", $"{header.RequestNumber}-results.pdf");
+        }
+
+        public sealed class PatientRequestResultLine
+        {
+            public string TestName { get; set; } = "";
+            public string Category { get; set; } = "";
+            public string ResultData { get; set; } = "";
+            public string Unit { get; set; } = "";
+            public decimal RangeMin { get; set; }
+            public decimal RangeMax { get; set; }
+            public string? Flag { get; set; }
+            public string TechnicianNote { get; set; } = "";
+            public string SampleType { get; set; } = "";
+            public string VerifiedBy { get; set; } = "";
+            public DateTime Reported { get; set; }
+            public string ClinicalNote { get; set; } = "";
+            public string ReleaseNote { get; set; } = "";
+            public string RequestNumber { get; set; } = "";
+            public string DoctorName { get; set; } = "";
         }
 
         public sealed class PatientResultRow
@@ -798,6 +1036,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             public string ResultData { get; set; } = "";
             public decimal? Value { get; set; }
             public string? Flag { get; set; }
+            public string TechnicianNote { get; set; } = "";
+            public string ClinicalNote { get; set; } = "";
+            public string ReleaseNote { get; set; } = "";
             public string RequestNumber { get; set; } = "";
             public DateTime Date { get; set; }
         }

@@ -16,7 +16,7 @@ namespace NMB_HlabSystem_Backend_.DTOs
         public string DosageForm { get; set; } = string.Empty;
         [MaxLength(50)]
         public string? Strength { get; set; }
-        [MaxLength(1000)]
+        [MaxLength(200, ErrorMessage = "Notes cannot be longer than 200 characters.")]
         public string? Notes { get; set; }
         public List<SelectListItem> Categories { get; set; } = new();
     }

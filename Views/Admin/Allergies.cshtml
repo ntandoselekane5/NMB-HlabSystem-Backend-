@@ -17,10 +17,9 @@
     .allergy-scroll { overflow-x:auto; } .allergy-table { width:100%; min-width:790px; table-layout:fixed; border-collapse:collapse; }
     .allergy-table th,.allergy-table td { padding:12px; text-align:left; vertical-align:middle; border-bottom:1px solid var(--border); font-size:13px; overflow-wrap:anywhere; }
     .allergy-table th { background:var(--bg); color:var(--text-mid); font-size:12px; }
-    .allergy-table th:nth-child(1) { width:6%; } .allergy-table th:nth-child(2) { width:21%; }
-    .allergy-table th:nth-child(3) { width:15%; } .allergy-table th:nth-child(4) { width:12%; }
-    .allergy-table th:nth-child(5) { width:20%; } .allergy-table th:nth-child(6) { width:10%; }
-    .allergy-table th:nth-child(7) { width:16%; }
+    .allergy-table th:nth-child(1) { width:24%; } .allergy-table th:nth-child(2) { width:16%; }
+    .allergy-table th:nth-child(3) { width:14%; } .allergy-table th:nth-child(4) { width:20%; }
+    .allergy-table th:nth-child(5) { width:10%; } .allergy-table th:nth-child(6) { width:16%; }
     .allergy-reaction { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .allergy-row[hidden] { display:none; } .allergy-row.archived { background:#fafafa; }
     .allergy-actions { display:flex; align-items:center; gap:6px; }
@@ -40,7 +39,7 @@
 <div class="allergy-header">
     <a class="allergy-add" asp-action="CreateAllergy"><i class="bi bi-plus-circle"></i> Add Allergy</a>
 </div>
-@if (TempData["AllergyUpdated"] is string message) { <div class="allergy-notice" role="status">@message</div> }
+@if (TempData["AllergyUpdated"] is string message) { <span hidden data-admin-toast="@message"></span> }
 <div class="allergy-toolbar">
     <input type="search" id="allergySearch" placeholder="Search allergies…" aria-label="Search allergies" oninput="filterAllergies()" />
     <select id="allergyCategory" aria-label="Filter by category" onchange="filterAllergies()">
@@ -55,14 +54,16 @@
 <div class="allergy-card">
     <div class="allergy-scroll">
     <table class="allergy-table">
-        <thead><tr><th>#</th><th>Allergy</th><th>Category</th><th>Severity</th><th>Common Reaction</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Allergy</th><th>Category</th><th>Severity</th><th>Common Reaction</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
         @foreach (var a in Model)
         {
+            var status = a.IsArchived ? "Archived" : "Active";
             <tr class="allergy-row @(a.IsArchived ? "archived" : "")" data-search="@a.Name.ToLowerInvariant()" data-category="@a.CategoryId" data-severity="@a.Severity" data-archived="@(a.IsArchived ? "true" : "false")">
-                <td>@a.Id</td><td><strong>@a.Name</strong></td><td>@a.Category.Name</td><td>@a.Severity</td>
+                <td><strong>@a.Name</strong></td><td>@a.Category.Name</td>
+                <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(a.Severity)">@a.Severity</span></td>
                 <td title="@a.CommonReaction"><span class="allergy-reaction">@(a.CommonReaction ?? "-")</span></td>
-                <td>@(a.IsArchived ? "Archived" : "Active")</td>
+                <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(status)">@status</span></td>
                 <td><div class="allergy-actions">
                     <a class="allergy-action allergy-edit" asp-action="EditAllergy" asp-route-id="@a.Id">Edit</a>
                     <button type="button" class="allergy-action @(a.IsArchived ? "allergy-restore" : "allergy-archive")"

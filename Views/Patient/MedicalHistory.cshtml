@@ -601,7 +601,7 @@
 
     function renderTypeFilters() {
         const category = activeCategory;
-        const types = ['All', ...new Set(DATA[category].map(x => x.type))];
+        const types = ['All', ...[...new Set(DATA[category].map(x => x.type))].sort((a, b) => a.localeCompare(b))];
         const wrap = document.getElementById('pickerTypeFilters');
         wrap.replaceChildren();
         for (const type of types) {
@@ -610,10 +610,7 @@
             button.className = 'type-row' + (type === activeTypeFilter ? ' active' : '');
             const label = document.createElement('span');
             label.textContent = type;
-            const count = document.createElement('span');
-            count.className = 't-count';
-            count.textContent = type === 'All' ? DATA[category].length : DATA[category].filter(x => x.type === type).length;
-            button.append(label, count);
+            button.append(label);
             button.addEventListener('click', () => {
                 activeTypeFilter = type;
                 renderTypeFilters();

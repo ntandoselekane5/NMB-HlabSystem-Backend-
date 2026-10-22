@@ -37,7 +37,7 @@
             </select><span asp-validation-for="DosageForm" class="error"></span></div>
         </div>
         <div class="form-group"><label asp-for="Strength">Strength</label><input asp-for="Strength" maxlength="50" /><span asp-validation-for="Strength" class="error"></span></div>
-        <div class="form-group"><label asp-for="Notes">Notes</label><textarea asp-for="Notes" maxlength="1000"></textarea><span asp-validation-for="Notes" class="error"></span></div>
+        <div class="form-group"><label asp-for="Notes">Notes</label><textarea asp-for="Notes" maxlength="200" data-char-count></textarea><span asp-validation-for="Notes" class="error"></span></div>
         <div class="actions"><button class="save-btn" type="submit">Add Medication</button><a class="cancel-btn" asp-action="Medications">Cancel</a></div>
     </form>
 </div>

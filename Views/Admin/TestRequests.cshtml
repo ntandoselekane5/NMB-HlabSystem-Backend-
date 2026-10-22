@@ -3,14 +3,6 @@
     ViewData["Title"] = "Test Requests";
     ViewData["ActivePage"] = "TestRequests";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
-
-    string Tone(string status) => status switch
-    {
-        "Released" => "success",
-        "Cancelled" => "muted",
-        "Completed" => "warning",
-        _ => ""
-    };
 }
 
 @section Styles {
@@ -68,9 +60,9 @@
                             <td>@r.RequestDate.ToString("dd MMM yyyy HH:mm")</td>
                             <td>@r.PatientName</td>
                             <td>@r.DoctorName</td>
-                            <td><span class="ov-badge @(r.Urgency == "Routine" ? "muted" : "danger")">@r.Urgency</span></td>
+                            <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(r.Urgency)">@r.Urgency</span></td>
                             <td>@r.VerifiedCount / @r.TestCount</td>
-                            <td><span class="ov-badge @Tone(r.Status)">@r.Status</span></td>
+                            <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(r.Status)">@r.Status</span></td>
                         </tr>
                     }
                 </tbody>
@@ -78,3 +70,4 @@
         </div>
     }
 </div>
+<partial name="_AdminLive" />

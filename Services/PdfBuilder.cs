@@ -21,14 +21,21 @@ namespace NMB_HlabSystem_Backend_.Services
         private const float PageWidth = 595f;
         private const float PageHeight = 842f;
         private const float Margin = 48f;
-        private const float BottomLimit = 60f;
+        private const float BottomLimit = 72f;
+        private const string Organisation = "NMB Health Laboratory";
 
         private readonly List<StringBuilder> _pages = new();
         private StringBuilder _content = new();
         private float _y = PageHeight - Margin;
+        private int _pageNumber;
+        private bool _breaking;
+        private bool _drawingHeader;
+        private string[]? _headerCells;
+        private float[]? _headerWidths;
 
         private readonly string _title;
         private readonly string _subtitle;
+        private readonly DateTime _generated = DateTime.Now;
 
         public PdfBuilder(string title, string subtitle = "")
         {
@@ -43,17 +50,18 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public PdfBuilder Heading(string text)
         {
-            Space(6);
-            Require(20);
-            Draw(text, Margin, _y, 14, bold: true);
+            // A new section ends the table, so its header is not repeated underneath.
+            _headerCells = null;
+            _headerWidths = null;
+            Require(56);
+            Draw(text, Margin, _y, 13, bold: true);
             _y -= 18;
             return this;
         }
 
         public PdfBuilder SubHeading(string text)
         {
-            Space(4);
-            Require(16);
+            Require(40);
             Draw(text, Margin, _y, 11, bold: true);
             _y -= 15;
             return this;
@@ -103,11 +111,21 @@ namespace NMB_HlabSystem_Backend_.Services
         /// <summary>A header row with a rule beneath it, repeated whenever the table spills to a new page.</summary>
         public PdfBuilder TableHeader(IReadOnlyList<string> cells, IReadOnlyList<float> widths)
         {
-            Require(28);
-            Row(cells, widths, bold: true, size: 8.5f);
+            _headerCells = cells.Select(c => c ?? "").ToArray();
+            _headerWidths = widths.ToArray();
+            DrawTableHeader();
+            return this;
+        }
+
+        private void DrawTableHeader()
+        {
+            if (_headerCells == null || _headerWidths == null || _drawingHeader) return;
+            _drawingHeader = true;
+            if (!_breaking) Require(28);
+            Row(_headerCells, _headerWidths, bold: true, size: 8.5f);
             _y += 2;
             Rule();
-            return this;
+            _drawingHeader = false;
         }
 
         // ── Layout plumbing ────────────────────────────────────
@@ -119,23 +137,37 @@ namespace NMB_HlabSystem_Backend_.Services
 
         private void NewPage()
         {
+            if (_breaking) return;
+            _breaking = true;
             _pages.Add(_content);
             StartPage();
+            if (!_drawingHeader)
+                DrawTableHeader();
+            _breaking = false;
         }
 
         private void StartPage()
         {
             _content = new StringBuilder();
+            _pageNumber++;
             _y = PageHeight - Margin;
 
-            // Every page carries the report identity so a printed page is never orphaned.
-            Draw(_title, Margin, _y, 16, bold: true);
-            _y -= 19;
+            var continued = _pageNumber > 1;
+            Draw(_title, Margin, _y, continued ? 11f : 16f, bold: true);
+            _y -= continued ? 14 : 20;
 
-            if (!string.IsNullOrWhiteSpace(_subtitle))
+            if (!continued && !string.IsNullOrWhiteSpace(_subtitle))
             {
-                Draw(_subtitle, Margin, _y, 9, bold: false, grey: true);
-                _y -= 13;
+                foreach (var line in Wrap(_subtitle, ContentWidth, 9))
+                {
+                    Draw(line, Margin, _y, 9, bold: false, grey: true);
+                    _y -= 12;
+                }
+            }
+            else if (continued)
+            {
+                Draw(Organisation, Margin, _y, 8, bold: false, grey: true);
+                _y -= 12;
             }
 
             _content.Append(CultureInfo.InvariantCulture,
@@ -143,12 +175,30 @@ namespace NMB_HlabSystem_Backend_.Services
             _y -= 16;
         }
 
-        private void Draw(string text, float x, float y, float size, bool bold, bool grey = false)
+        private void Draw(string text, float x, float y, float size, bool bold, bool grey = false) =>
+            DrawTo(_content, text, x, y, size, bold, grey);
+
+        private static void DrawTo(StringBuilder target, string text, float x, float y, float size, bool bold, bool grey)
         {
             var font = bold ? "/F2" : "/F1";
             var colour = grey ? "0.42 0.42 0.42 rg" : "0 0 0 rg";
-            _content.Append(CultureInfo.InvariantCulture,
+            target.Append(CultureInfo.InvariantCulture,
                 $"BT {colour} {font} {F(size)} Tf {F(x)} {F(y)} Td ({Escape(text)}) Tj ET\n");
+        }
+
+        private void AppendFooter(StringBuilder page, int number, int total)
+        {
+            page.Append(CultureInfo.InvariantCulture,
+                $"0.6 w 0.75 0.75 0.75 RG {F(Margin)} 42 m {F(PageWidth - Margin)} 42 l S\n");
+
+            const float y = 28f;
+            DrawTo(page, Organisation, Margin, y, 8, false, true);
+
+            var generated = "Generated " + _generated.ToString("dd MMM yyyy HH:mm");
+            DrawTo(page, generated, PageWidth / 2 - Width(generated, 8) / 2, y, 8, false, true);
+
+            var pageLabel = $"Page {number} of {total}";
+            DrawTo(page, pageLabel, PageWidth - Margin - Width(pageLabel, 8), y, 8, false, true);
         }
 
         // Helvetica averages a little under half the point size per character. Good enough for
@@ -232,6 +282,8 @@ namespace NMB_HlabSystem_Backend_.Services
         public byte[] Build()
         {
             var pages = new List<StringBuilder>(_pages) { _content };
+            for (var i = 0; i < pages.Count; i++)
+                AppendFooter(pages[i], i + 1, pages.Count);
 
             // Object ids: 1 catalogue, 2 page tree, then a page/content pair per page,
             // and the two fonts last.

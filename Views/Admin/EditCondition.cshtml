@@ -33,7 +33,7 @@
         <div class="condition-field"><label asp-for="Severity">Severity</label><select asp-for="Severity"><option value="">Not specified</option>
             @foreach (var severity in new[] { "Mild", "Moderate", "Chronic", "Critical" }) { <option value="@severity">@severity</option> }
         </select><span asp-validation-for="Severity" class="condition-error"></span></div>
-        <div class="condition-field"><label asp-for="Description">Description</label><textarea asp-for="Description" maxlength="1000"></textarea><span asp-validation-for="Description" class="condition-error"></span></div>
+        <div class="condition-field"><label asp-for="Description">Description</label><textarea asp-for="Description" maxlength="200" data-char-count></textarea><span asp-validation-for="Description" class="condition-error"></span></div>
         <div class="condition-actions"><button class="condition-save" type="submit">Save Changes</button><a class="condition-cancel" asp-action="Conditions">Cancel</a></div>
     </form>
 </div>

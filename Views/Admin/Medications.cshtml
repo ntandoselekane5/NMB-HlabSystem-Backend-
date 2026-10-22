@@ -150,37 +150,13 @@
                 border-bottom: 0;
             }
 
-            .med-table th:nth-child(1) {
-                width: 5%;
-            }
-
-            .med-table th:nth-child(2) {
-                width: 18%;
-            }
-
-            .med-table th:nth-child(3) {
-                width: 13%;
-            }
-
-            .med-table th:nth-child(4) {
-                width: 10%;
-            }
-
-            .med-table th:nth-child(5) {
-                width: 10%;
-            }
-
-            .med-table th:nth-child(6) {
-                width: 17%;
-            }
-
-            .med-table th:nth-child(7) {
-                width: 10%;
-            }
-
-            .med-table th:nth-child(8) {
-                width: 17%;
-            }
+            .med-table th:nth-child(1) { width: 22%; }
+            .med-table th:nth-child(2) { width: 14%; }
+            .med-table th:nth-child(3) { width: 12%; }
+            .med-table th:nth-child(4) { width: 12%; }
+            .med-table th:nth-child(5) { width: 16%; }
+            .med-table th:nth-child(6) { width: 10%; }
+            .med-table th:nth-child(7) { width: 14%; }
 
             .med-table small {
                 display: block;
@@ -298,7 +274,7 @@
 </div>
 @if (TempData["MedicationUpdated"] is string message)
 {
-    <div class="notice" role="status">@message</div>
+    <span hidden data-admin-toast="@message"></span>
 }
 <div class="toolbar">
     <input type="search" id="searchInput" placeholder="Search by name or generic name" oninput="filterMedications()" />
@@ -321,18 +297,18 @@
 <div class="med-card">
     <div class="med-scroll">
         <table class="med-table">
-            <thead><tr><th>#</th><th>Medication</th><th>Category</th><th>Form</th><th>Strength</th><th>Notes</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Medication</th><th>Category</th><th>Form</th><th>Strength</th><th>Notes</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
                 @foreach (var m in Model)
                 {
+                    var status = m.IsArchived ? "Archived" : "Active";
                     <tr class="med-row @(m.IsArchived ? "row-archived" : "")" data-search="@($"{m.Name} {m.GenericName}".ToLowerInvariant())" data-category="@m.CategoryId" data-form="@m.DosageForm" data-archived="@(m.IsArchived ? "true" : "false")">
-                        <td>@m.Id</td>
                         <td><strong>@m.Name</strong><small>@m.GenericName</small></td>
                         <td>@m.Category.Name</td>
                         <td>@m.DosageForm</td>
                         <td>@(m.Strength ?? "-")</td>
                         <td title="@m.Notes"><span class="med-notes">@(m.Notes ?? "-")</span></td>
-                        <td><span class="med-status">@(m.IsArchived ? "Archived" : "Active")</span></td>
+                        <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(status)">@status</span></td>
                         <td>
                             <div class="med-actions">
                                 <a class="action-btn action-edit" asp-action="EditMedication" asp-route-id="@m.Id">Edit</a>
