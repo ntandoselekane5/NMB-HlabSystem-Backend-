@@ -4,34 +4,32 @@
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
 
     var hasReal = ViewBag.HasRealResult == true;
-    var testName = ViewBag.ResultName as string ?? "Lab result";
+    var lines = ViewBag.ResultLines as IReadOnlyList<NMB_HlabSystem_Backend_.Controllers.PatientController.PatientRequestResultLine>
+        ?? Array.Empty<NMB_HlabSystem_Backend_.Controllers.PatientController.PatientRequestResultLine>();
     var category = ViewBag.ResultCategory as string ?? "";
-    var reported = ViewBag.ResultDate as DateTime? ?? DateTime.Now;
-    var value = ViewBag.ResultValue as string;
-    var notes = ViewBag.ResultNotes as string;
-    var technicianNote = ViewBag.TechnicianNote as string ?? notes;
+    var reported = ViewBag.ResultDate as DateTime? ?? lines.FirstOrDefault()?.Reported ?? DateTime.Now;
     var clinicalNote = ViewBag.ClinicalNote as string;
     var releaseNote = ViewBag.ReleaseNote as string;
-    var unit = ViewBag.ResultUnit as string ?? "";
-    var low = ViewBag.ResultLow as decimal?;
-    var high = ViewBag.ResultHigh as decimal?;
     var patientName = ViewBag.PatientName as string ?? User.Identity?.Name ?? "";
     var patientId = ViewBag.PatientIdNumber as string ?? "";
     var gender = ViewBag.PatientGender as string ?? "";
     var age = ViewBag.PatientAge as int? ?? 0;
     var dob = ViewBag.PatientDob as DateTime?;
     var doctor = ViewBag.DoctorName as string ?? "";
-    var sampleType = ViewBag.SampleType as string ?? "";
     var requestNumber = ViewBag.RequestNumber as string ?? "";
     var verifiedBy = ViewBag.VerifiedBy as string ?? "Lab verification";
 
-    string? flag = null;
-    if (low.HasValue && high.HasValue && double.TryParse(value, System.Globalization.NumberStyles.Any,
-            System.Globalization.CultureInfo.InvariantCulture, out var numeric))
+    string FlagFor(NMB_HlabSystem_Backend_.Controllers.PatientController.PatientRequestResultLine line)
     {
-        if ((decimal)numeric < low) flag = "LOW";
-        else if ((decimal)numeric > high) flag = "HIGH";
-        else flag = "NORMAL";
+        if (!string.IsNullOrWhiteSpace(line.Flag)) return line.Flag;
+        if (double.TryParse(line.ResultData, System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out var numeric))
+        {
+            if ((decimal)numeric < line.RangeMin) return "LOW";
+            if ((decimal)numeric > line.RangeMax) return "HIGH";
+            return "NORMAL";
+        }
+        return "";
     }
 }
 
@@ -168,7 +166,7 @@ else
             <div class="box"><div class="label">Section</div><div class="value">@(string.IsNullOrEmpty(category) ? "-" : category)</div></div>
         </div>
 
-        <div class="section-title">Result - @testName</div>
+        <div class="section-title">Results</div>
         <table class="report-table">
             <thead>
                 <tr>
@@ -180,44 +178,45 @@ else
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td>@testName</td>
-                    <td class="@(flag is "LOW" or "HIGH" ? "abnormal" : "")">@(string.IsNullOrWhiteSpace(value) ? "See notes" : value)</td>
-                    <td>@(string.IsNullOrEmpty(unit) ? "-" : unit)</td>
-                    <td>
-                        @if (low.HasValue && high.HasValue)
-                        {
-                            @($"{low:0.##} – {high:0.##}")
-                        }
-                        else
-                        {
-                            <text>-</text>
-                        }
-                    </td>
-                    <td>
-                        @if (flag == "NORMAL")
-                        {
-                            <span class="nmb-pill nmb-pill--ok">Normal</span>
-                        }
-                        else if (flag != null)
-                        {
-                            <span class="nmb-pill nmb-pill--@StatusPills.Tone(flag)">@flag</span>
-                        }
-                        else
-                        {
-                            <span>-</span>
-                        }
-                    </td>
-                </tr>
+                @foreach (var line in lines)
+                {
+                    var flag = FlagFor(line);
+                    <tr>
+                        <td>
+                            @line.TestName
+                            @if (!string.IsNullOrWhiteSpace(line.Category))
+                            {
+                                <div class="notes">@line.Category</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(line.SampleType))
+                            {
+                                <div class="notes">Sample: @line.SampleType</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(line.TechnicianNote))
+                            {
+                                <div class="notes">@line.TechnicianNote</div>
+                            }
+                        </td>
+                        <td class="@(flag is "LOW" or "HIGH" ? "abnormal" : "")">@(string.IsNullOrWhiteSpace(line.ResultData) ? "See notes" : line.ResultData)</td>
+                        <td>@(string.IsNullOrEmpty(line.Unit) ? "-" : line.Unit)</td>
+                        <td>@($"{line.RangeMin:0.##} – {line.RangeMax:0.##}")</td>
+                        <td>
+                            @if (flag == "NORMAL" || string.IsNullOrWhiteSpace(flag))
+                            {
+                                <span class="nmb-pill nmb-pill--ok">Normal</span>
+                            }
+                            else
+                            {
+                                <span class="nmb-pill nmb-pill--@StatusPills.Tone(flag)">@flag</span>
+                            }
+                        </td>
+                    </tr>
+                }
             </tbody>
         </table>
 
         <div class="section-title">Notes</div>
         <div class="info-grid">
-            <div class="box">
-                <div class="label">Technician</div>
-                <div class="value">@(string.IsNullOrWhiteSpace(technicianNote) ? "No technician note was recorded." : technicianNote)</div>
-            </div>
             <div class="box">
                 <div class="label">Doctor</div>
                 <div class="value">
@@ -239,10 +238,6 @@ else
                 </div>
             </div>
         </div>
-        @if (!string.IsNullOrWhiteSpace(sampleType))
-        {
-            <p class="notes"><strong>Sample:</strong> @sampleType</p>
-        }
 
         <div class="report-footer">
             <div>

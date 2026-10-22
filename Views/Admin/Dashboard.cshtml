@@ -5,9 +5,6 @@
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
 
     var totalUsers = (int)(ViewBag.TotalUsers ?? 0);
-    var doctorCount = (int)(ViewBag.DoctorCount ?? 0);
-    var techCount = (int)(ViewBag.TechCount ?? 0);
-    var patientCount = (int)(ViewBag.PatientCount ?? 0);
     var pendingRequests = (int)(ViewBag.PendingRequests ?? 0);
     var categoryCount = (int)(ViewBag.CategoryCount ?? 0);
     var medicationCount = (int)(ViewBag.MedicationCount ?? 0);
@@ -427,24 +424,19 @@ HEADER
         <p id="todayDateAdmin"></p>
     </div>
 
-    <a href="~/Admin/Users"
-       style="background:var(--accent);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-size:13px;">
-        Manage Users
-    </a>
-
 </div>
 
 <!-- =========================
 STAT CARDS
 ========================= -->
-<div class="stat-grid" id="statGrid" role="group" aria-label="Dashboard shortcuts">
+<div class="stat-grid" id="statGrid" role="group" aria-label="Dashboard shortcuts" data-feed-url="@Url.Action("DashboardFeed", "Admin")">
 
     <!-- Total Users: expands a role breakdown, each role filters the Recent Users table -->
     <button type="button" class="stat-card" id="totalUsersCard" aria-expanded="false" aria-controls="userBreakdown"
             title="Click to see a breakdown by role">
         <div class="stat-icon red" aria-hidden="true"><i class="bi bi-people"></i></div>
         <div class="stat-card-body">
-            <div class="stat-value" data-count="@totalUsers">0</div>
+            <div class="stat-value" id="count-users" data-count="@totalUsers">0</div>
             <div class="stat-label">Total Users</div>
         </div>
     </button>
@@ -453,20 +445,20 @@ STAT CARDS
     <a href="~/Admin/TestRequests" class="stat-card" style="text-decoration:none;color:inherit;" title="View test requests">
         <div class="stat-icon gold" aria-hidden="true"><i class="bi bi-hourglass-split"></i></div>
         <div class="stat-card-body">
-            <div class="stat-value" data-count="@pendingRequests">0</div>
+            <div class="stat-value" id="count-pending" data-count="@pendingRequests">0</div>
             <div class="stat-label">Pending Requests</div>
         </div>
     </a>
 
-    <!-- Test Categories -->
+    <!-- Medical Categories -->
     <div class="stat-card">
         <div class="stat-icon slate" aria-hidden="true"><i class="bi bi-tags"></i></div>
         <div class="stat-card-body">
             <div class="stat-value" data-count="@categoryCount" id="count-categories">0</div>
-            <div class="stat-label">Test Categories</div>
+            <div class="stat-label">Medical Categories</div>
         </div>
         <div class="stat-card-actions">
-            <a href="~/Admin/TestCategories" class="mini-link" title="Manage test categories" aria-label="Manage test categories"><i class="bi bi-arrow-right"></i></a>
+            <a href="~/Admin/Categories" class="mini-link" title="Manage medical categories" aria-label="Manage medical categories"><i class="bi bi-arrow-right"></i></a>
         </div>
     </div>
 
@@ -576,7 +568,7 @@ TWO COLUMN: RECENT USERS + QUICK ACTIONS
                                 UserRole.LabManager => "Lab Manager",
                                 _ => u.Role.ToString()
                             };
-                            <tr class="user-row" data-role="@roleKey" data-name="@($"{u.FirstName} {u.Surname} {u.Email}".ToLowerInvariant())">
+                            <tr class="user-row" data-role="@roleKey" data-email="@u.Email" data-name="@($"{u.FirstName} {u.Surname} {u.Email}".ToLowerInvariant())">
                                 <td>
                                     <div style="font-weight:600;font-size:13px;overflow-wrap:anywhere;">@u.FirstName @u.Surname</div>
                                     <div style="font-size:11px;color:var(--text-light);overflow-wrap:anywhere;">@u.Email</div>
@@ -704,7 +696,7 @@ RECENT ACTIVITY (Audit Log)
 
     </div>
 
-    <a href="~/Admin/AuditLog" class="view-all-link">View full audit log <i class="bi bi-arrow-right"></i></a>
+    <a href="~/Admin/AuditLog" class="view-all-link">View all activity <i class="bi bi-arrow-right"></i></a>
 
 </div>
 
@@ -728,6 +720,7 @@ RECENT ACTIVITY (Audit Log)
                 var current = 0;
                 var step = Math.max(1, Math.ceil(target / 20));
                 var timer = setInterval(function() {
+                    if (el.getAttribute('data-live') === '1') { clearInterval(timer); return; }
                     current += step;
                     if (current >= target) { current = target; clearInterval(timer); }
                     el.textContent = current;
@@ -822,6 +815,140 @@ RECENT ACTIVITY (Audit Log)
                     applyUserFilters();
                 });
             }
+
+            // ---------- Keep the figures in step with the database ----------
+            var statGrid = document.getElementById('statGrid');
+            var feedUrl = statGrid.getAttribute('data-feed-url');
+
+            function setCount(id, value) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.setAttribute('data-live', '1');
+                el.setAttribute('data-count', value);
+                el.textContent = value;
+            }
+
+            function userSignature() {
+                return Array.prototype.map.call(document.querySelectorAll('#usersTable .user-row'), function(row) {
+                    return row.getAttribute('data-email') + '|' + row.getAttribute('data-role');
+                }).join(';');
+            }
+
+            function paintUsers(users) {
+                var next = users.map(function(u) { return u.email + '|' + u.roleKey; }).join(';');
+                if (next === userSignature()) return;
+                var tbody = document.querySelector('#usersTable tbody');
+                tbody.textContent = '';
+                if (!users.length) {
+                    var empty = document.createElement('tr');
+                    var cell = document.createElement('td');
+                    cell.colSpan = 2;
+                    cell.className = 'text-muted';
+                    cell.style.padding = '16px';
+                    cell.textContent = 'No users yet.';
+                    empty.appendChild(cell);
+                    tbody.appendChild(empty);
+                    noUsersMsg.style.display = 'none';
+                    return;
+                }
+                users.forEach(function(u) {
+                    var row = document.createElement('tr');
+                    row.className = 'user-row';
+                    row.setAttribute('data-role', u.roleKey);
+                    row.setAttribute('data-email', u.email);
+                    row.setAttribute('data-name', (u.name + ' ' + u.email).toLowerCase());
+                    var nameCell = document.createElement('td');
+                    var name = document.createElement('div');
+                    name.style.fontWeight = '600';
+                    name.style.fontSize = '13px';
+                    name.style.overflowWrap = 'anywhere';
+                    name.textContent = u.name;
+                    var email = document.createElement('div');
+                    email.style.fontSize = '11px';
+                    email.style.color = 'var(--text-light)';
+                    email.style.overflowWrap = 'anywhere';
+                    email.textContent = u.email;
+                    nameCell.appendChild(name);
+                    nameCell.appendChild(email);
+                    var roleCell = document.createElement('td');
+                    var pill = document.createElement('span');
+                    pill.className = 'nmb-pill nmb-pill--' + u.tone;
+                    pill.textContent = u.roleLabel;
+                    roleCell.appendChild(pill);
+                    row.appendChild(nameCell);
+                    row.appendChild(roleCell);
+                    tbody.appendChild(row);
+                });
+                applyUserFilters();
+            }
+
+            function paintActivity(items) {
+                var list = document.getElementById('activityList');
+                var next = items.map(function(a) { return a.time + '|' + a.actor + '|' + a.description; }).join(';');
+                if (list.getAttribute('data-sig') === next) return;
+                list.setAttribute('data-sig', next);
+                list.textContent = '';
+                if (!items.length) {
+                    var emptyItem = document.createElement('li');
+                    emptyItem.className = 'activity-item';
+                    var emptyText = document.createElement('div');
+                    emptyText.className = 'activity-text';
+                    var muted = document.createElement('div');
+                    muted.className = 'text-muted';
+                    muted.textContent = 'No recent audit activity.';
+                    emptyText.appendChild(muted);
+                    emptyItem.appendChild(emptyText);
+                    list.appendChild(emptyItem);
+                    return;
+                }
+                items.forEach(function(a) {
+                    var item = document.createElement('li');
+                    item.className = 'activity-item';
+                    var icon = document.createElement('div');
+                    icon.className = 'activity-icon';
+                    icon.setAttribute('aria-hidden', 'true');
+                    icon.innerHTML = '<i class="bi bi-journal-text"></i>';
+                    var text = document.createElement('div');
+                    text.className = 'activity-text';
+                    var line = document.createElement('div');
+                    line.style.overflowWrap = 'anywhere';
+                    var who = document.createElement('strong');
+                    who.textContent = a.actor;
+                    line.appendChild(who);
+                    line.appendChild(document.createTextNode(' - ' + a.description));
+                    var time = document.createElement('div');
+                    time.className = 'activity-time';
+                    time.textContent = a.time;
+                    text.appendChild(line);
+                    text.appendChild(time);
+                    item.appendChild(icon);
+                    item.appendChild(text);
+                    list.appendChild(item);
+                });
+            }
+
+            function refreshDashboard() {
+                if (document.hidden || !feedUrl) return;
+                fetch(feedUrl, { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
+                    .then(function(response) { return response.ok ? response.json() : null; })
+                    .then(function(data) {
+                        if (!data) return;
+                        setCount('count-users', data.totalUsers);
+                        setCount('count-pending', data.pendingRequests);
+                        setCount('count-categories', data.categoryCount);
+                        setCount('count-medications', data.medicationCount);
+                        setCount('count-conditions', data.conditionCount);
+                        setCount('count-allergies', data.allergyCount);
+                        paintUsers(data.users || []);
+                        paintActivity(data.activity || []);
+                    })
+                    .catch(function() { /* keep the numbers already on the page */ });
+            }
+
+            setInterval(refreshDashboard, 8000);
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) refreshDashboard();
+            });
 
         })();
     </script>

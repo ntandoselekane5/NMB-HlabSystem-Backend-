@@ -25,7 +25,10 @@ namespace NMB_HlabSystem_Backend_.Services
         public string Caption { get; init; } = "";
         public bool SharedScale { get; init; }
         public string YMaxLabel { get; init; } = "";
+        public string YMidLabel { get; init; } = "";
         public string YMinLabel { get; init; } = "";
+        public string XAxisTitle { get; init; } = "Date";
+        public string YAxisTitle { get; init; } = "Result";
         public double Width { get; init; }
         public double Height { get; init; }
         public double PlotLeft { get; init; }
@@ -42,7 +45,7 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public static TrendChart Build(IReadOnlyList<TrendSeriesInput> series, DateTime from, DateTime to)
         {
-            const double width = 720, height = 280, padL = 56, padR = 20, padT = 18, padB = 42;
+            const double width = 720, height = 320, padL = 78, padR = 24, padT = 22, padB = 58;
             var plotW = width - padL - padR;
             var plotH = height - padT - padB;
             var palette = new[] { "#7a3030", "#2a5080", "#1b7a3a", "#b86e00", "#6c3fa0", "#0e7490" };
@@ -98,10 +101,17 @@ namespace NMB_HlabSystem_Backend_.Services
 
                 var ordered = seriesItem.Points.OrderBy(p => p.Date).ToList();
                 var coords = ordered.Select(p => (X(p.Date), Y((double)p.Value, min, max))).ToList();
+                var baseline = padT + plotH;
+                var area = coords.Count == 0
+                    ? ""
+                    : $"M {F(coords[0].Item1)},{F(baseline)} "
+                      + string.Join(" ", coords.Select(c => $"L {F(c.Item1)},{F(c.Item2)}"))
+                      + $" L {F(coords[^1].Item1)},{F(baseline)} Z";
                 lines.Add(new TrendLine
                 {
                     Color = color,
-                    Points = string.Join(" ", coords.Select(c => $"{F(c.Item1)},{F(c.Item2)}"))
+                    Points = string.Join(" ", coords.Select(c => $"{F(c.Item1)},{F(c.Item2)}")),
+                    Area = area
                 });
 
                 foreach (var point in ordered)
@@ -164,12 +174,17 @@ namespace NMB_HlabSystem_Backend_.Services
             {
                 Heading = $"{headingNames} between {from:d MMMM yyyy} and {to:d MMMM yyyy}",
                 Caption = shared
-                    ? "The number beside each point is the result. A red outline means the result is outside the reference range."
+                    ? "Hover a point to see the result. A red outline means it is outside the reference range."
                         + (usable.Count == 1 ? " The green band is that test's reference range." : "")
-                    : "These tests use different units, so each line is drawn on its own scale. The number beside each point is the actual result. A red outline means that result is outside its own reference range.",
+                    : "These tests use different units, so each line is drawn on its own scale. Hover a point to see the result and its unit. A red outline means it is outside that test's reference range.",
                 SharedScale = shared,
                 YMaxLabel = shared && usable.Count > 0 ? F(sharedMax) : "",
+                YMidLabel = shared && usable.Count > 0 ? F((sharedMin + sharedMax) / 2) : "",
                 YMinLabel = shared && usable.Count > 0 ? F(sharedMin) : "",
+                XAxisTitle = "Date",
+                YAxisTitle = shared && usable.Count > 0
+                    ? (string.IsNullOrWhiteSpace(usable[0].Unit) ? "Result" : $"Result ({usable[0].Unit})")
+                    : "Result (each test on its own scale)",
                 Width = width,
                 Height = height,
                 PlotLeft = padL,
@@ -217,6 +232,7 @@ namespace NMB_HlabSystem_Backend_.Services
     {
         public string Color { get; init; } = "#7a3030";
         public string Points { get; init; } = "";
+        public string Area { get; init; } = "";
     }
 
     public sealed class TrendDot

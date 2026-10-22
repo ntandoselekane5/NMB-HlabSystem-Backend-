@@ -600,10 +600,9 @@ TOOLBAR: SEARCH + FILTERS
 
     <label class="sr-only" for="statusFilter">Filter by status</label>
     <select id="statusFilter">
-        <option value="">All Statuses</option>
-        <option value="active">Active</option>
-        <option value="inactive">Inactive</option>
-
+        <option value="">All statuses</option>
+        <option value="active" selected>Active</option>
+        <option value="inactive">Deactivated</option>
     </select>
 
 </div>
@@ -722,17 +721,19 @@ TABLE
     var actionError = TempData["UserActionError"] as string;
     var actionSuccess = TempData["UserUpdated"] as string;
 }
-@if (actionError != null || actionSuccess != null)
+@if (actionSuccess != null)
 {
-    var isError = actionError != null;
-    var resultMessage = actionError ?? actionSuccess;
+    <span hidden data-admin-toast="@actionSuccess"></span>
+}
+@if (actionError != null)
+{
     <div class="modal-overlay-users" id="userResultModal" role="alertdialog" aria-modal="true" aria-labelledby="userResultTitle">
-        <div class="nmb-confirm" data-tone="@(isError ? "danger" : "success")">
-            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi @(isError ? "bi-exclamation-octagon" : "bi-check-lg")"></i></div>
-            <h2 class="nmb-confirm__title" id="userResultTitle">@(isError ? "Action not completed" : "Done")</h2>
-            <p class="nmb-confirm__text">@resultMessage</p>
+        <div class="nmb-confirm" data-tone="danger">
+            <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-octagon"></i></div>
+            <h2 class="nmb-confirm__title" id="userResultTitle">Action not completed</h2>
+            <p class="nmb-confirm__text">@actionError</p>
             <div class="nmb-confirm__actions">
-                <button type="button" class="nmb-confirm__btn @(isError ? "is-danger" : "is-success")" id="userResultClose">OK</button>
+                <button type="button" class="nmb-confirm__btn is-danger" id="userResultClose">OK</button>
             </div>
         </div>
     </div>
@@ -744,13 +745,7 @@ TABLE
         (function() {
 
             function showToast(message) {
-                var stack = document.getElementById('toastStack');
-                var toast = document.createElement('div');
-                toast.className = 'toast-msg';
-                toast.textContent = message;
-                stack.appendChild(toast);
-                requestAnimationFrame(function() { toast.classList.add('show'); });
-                setTimeout(function() { toast.classList.remove('show'); setTimeout(function() { toast.remove(); }, 300); }, 3000);
+                if (window.showAdminToast) window.showAdminToast(message);
             }
 
             var searchInput = document.getElementById('userSearch');

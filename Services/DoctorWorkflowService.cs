@@ -532,7 +532,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     public List<DocSharedResult> SharedResults(int patientId)
     {
         EnsureDoctor();
-        OrderingConsent.Ensure(_db, patientId);
+        OrderingConsent.SyncReleased(_db, patientId);
         var shared = ResultAccessService.VisibleToDoctor(_db, CurrentDoctorId)
             .Where(r => r.PatientUserId == patientId)
             .Select(r => new
@@ -1257,8 +1257,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         });
 
         _db.SaveChanges();
-        if (mode == "results")
-            OrderingConsent.Ensure(_db, entity.PatientUserId);
+        if (entity.RequestStatusId == StatusMapper.RequestReleased)
+            OrderingConsent.SyncReleased(_db, entity.PatientUserId);
 
         AcknowledgeAlerts(chosen.Select(i => "item-" + i.RequestItemId));
 

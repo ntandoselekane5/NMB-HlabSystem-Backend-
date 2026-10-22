@@ -11,7 +11,7 @@ namespace NMB_HlabSystem_Backend_.DTOs
         public int? CategoryId { get; set; }
         [MaxLength(20)]
         public string? ICDCode { get; set; }
-        [MaxLength(1000)]
+        [MaxLength(200, ErrorMessage = "Notes cannot be longer than 200 characters.")]
         public string? Description { get; set; }
         [MaxLength(20)]
         public string? Severity { get; set; }

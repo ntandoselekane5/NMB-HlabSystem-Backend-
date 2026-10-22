@@ -39,7 +39,7 @@
 <div class="allergy-header">
     <a class="allergy-add" asp-action="CreateAllergy"><i class="bi bi-plus-circle"></i> Add Allergy</a>
 </div>
-@if (TempData["AllergyUpdated"] is string message) { <div class="allergy-notice" role="status">@message</div> }
+@if (TempData["AllergyUpdated"] is string message) { <span hidden data-admin-toast="@message"></span> }
 <div class="allergy-toolbar">
     <input type="search" id="allergySearch" placeholder="Search allergies…" aria-label="Search allergies" oninput="filterAllergies()" />
     <select id="allergyCategory" aria-label="Filter by category" onchange="filterAllergies()">

@@ -274,7 +274,7 @@
 </div>
 @if (TempData["MedicationUpdated"] is string message)
 {
-    <div class="notice" role="status">@message</div>
+    <span hidden data-admin-toast="@message"></span>
 }
 <div class="toolbar">
     <input type="search" id="searchInput" placeholder="Search by name or generic name" oninput="filterMedications()" />

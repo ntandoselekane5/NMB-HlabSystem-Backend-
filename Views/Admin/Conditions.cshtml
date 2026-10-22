@@ -40,7 +40,7 @@
 <div class="cond-header">
     <a class="cond-add" asp-action="CreateCondition"><i class="bi bi-plus-circle"></i> Add Condition</a>
 </div>
-@if (TempData["ConditionUpdated"] is string message) { <div class="cond-notice" role="status">@message</div> }
+@if (TempData["ConditionUpdated"] is string message) { <span hidden data-admin-toast="@message"></span> }
 <div class="cond-toolbar">
     <input type="search" id="conditionSearch" placeholder="Search condition or code…" aria-label="Search conditions" oninput="filterConditions()" />
     <select id="conditionCategory" aria-label="Filter by category" onchange="filterConditions()">

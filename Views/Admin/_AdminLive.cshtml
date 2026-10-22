@@ -1,0 +1,5 @@
+@if (ViewBag.LiveStamp is string stamp && ViewBag.LivePage is string page)
+{
+    <span hidden id="adminLive" data-stamp="@stamp"
+          data-url="@Url.Action("LiveStamp", "Admin", new { page, from = ViewBag.LiveFrom, to = ViewBag.LiveTo })"></span>
+}
