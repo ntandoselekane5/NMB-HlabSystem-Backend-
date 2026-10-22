@@ -90,7 +90,7 @@ else
             <tr>
                 <th>Doctor Full Name</th>
                 <th>HPCSA Number</th>
-                <th>Specialty</th>
+                <th>Contact Number</th>
                 <th>Email</th>
                 <th class="text-center">Actions</th>
             </tr>
@@ -101,7 +101,7 @@ else
                 <tr>
                     <td>@doctor.Name @doctor.Surname</td>
                     <td>@doctor.HpcsaNumber</td>
-                    <td>@doctor.Specialty</td>
+                    <td>@doctor.ContactNumber</td>
                     <td>@doctor.EmailAddress</td>
                     <td class="text-center">
                         <a asp-controller="LabManager" asp-action="DoctorDetails" asp-route-id="@doctor.Id"

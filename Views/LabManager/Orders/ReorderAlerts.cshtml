@@ -70,7 +70,7 @@ else
             {
                 <tr>
                     <td>@consumable.ConsumableName</td>
-                    <td>@(ViewContext.HttpContext.RequestServices.GetService(typeof(ILabManagerService)) as ILabManagerService)?.GetSupplier(consumable.SupplierId)?.SupplierName</td>
+                    <td>@((ViewContext.HttpContext.RequestServices.GetService(typeof(ILabManagerService)) as ILabManagerService)?.GetSupplier(consumable.SupplierId)?.SupplierName)</td>
                     <td>@consumable.ReorderLevel</td>
                     <td><span class="mgr-chip">@consumable.QuantityOnHand</span></td>
                 </tr>
