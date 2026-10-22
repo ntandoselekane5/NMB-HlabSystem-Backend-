@@ -6,6 +6,7 @@
     Layout = "_DoctorLayout";
 
     var status = ViewBag.Status as string ?? "all";
+    var when = ViewBag.When as string;
     var counts = ViewBag.Counts as Dictionary<string, int> ?? new Dictionary<string, int>();
     int C(string k) => counts.TryGetValue(k, out var v) ? v : 0;
 
@@ -13,6 +14,7 @@
     {
         ("all", "All"),
         ("submitted", "Submitted"),
+        ("inlab", "In the lab"),
         ("received", "Samples received"),
         ("inprogress", "In progress"),
         ("cancelled", "Cancelled"),
@@ -37,7 +39,7 @@
                     role="tab"
                     aria-selected="@(status == t.Key ? "true" : "false")"
                     class="@(status == t.Key ? "is-active" : "")"
-                    data-dc-load="@Url.Action("RequestRows", new { status = t.Key })">
+                    data-dc-load="@Url.Action("RequestRows", new { status = t.Key, when })">
                 @t.Label
                 <span class="count">@C(t.Key)</span>
             </button>
@@ -57,6 +59,11 @@
 </div>
 
 @* This region is replaced by the tabs and refreshed after every action. *@
+@if (string.Equals(when, "today", StringComparison.OrdinalIgnoreCase))
+{
+    <p class="field-help" style="margin-top:0">Showing requests from today only.</p>
+}
+
 <div class="table-wrap" id="requestRows">
     <partial name="_RequestRows" model="Model" />
 </div>

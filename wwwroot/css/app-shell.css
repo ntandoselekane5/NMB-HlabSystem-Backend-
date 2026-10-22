@@ -811,6 +811,42 @@ body.app-body {
 .nmb-confirm__btn.is-warning:hover { background: #92400e; color: #fff; }
 .nmb-confirm__btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
+.nmb-confirm__ack {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #fff8ee;
+    box-shadow: inset 0 0 0 1px rgba(180, 83, 9, 0.22);
+}
+
+.nmb-confirm__ack-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #111827;
+    cursor: pointer;
+}
+
+.nmb-confirm__ack-row input {
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    accent-color: #b45309;
+    flex: 0 0 auto;
+}
+
+.nmb-confirm__ack-help {
+    display: block;
+    margin: 6px 0 0 26px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #92400e;
+}
+
 .dc-overlay--modal .dc-panel.dc-panel--confirm {
     background: transparent;
     box-shadow: none;

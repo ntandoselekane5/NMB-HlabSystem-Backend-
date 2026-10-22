@@ -1,7 +1,7 @@
 @model List<SpecimenAllocation>
 @*
-    One specimen line per storage zone and tube. Tests that must be kept at
-    different temperatures are split onto their own line.
+    One specimen line per selected test. Tests that share a category still
+    each receive their own sample.
 *@
 
 @if (Model == null || !Model.Any())
@@ -15,7 +15,7 @@ else
     <div class="info-strip" style="margin-bottom:12px">
         <span>
             <strong>@Model.Count specimen line@(Model.Count == 1 ? "" : "s")</strong>.
-            Tests that share a tube and a storage zone stay together. A different temperature is split onto its own line.
+            Each selected test has its own sample, including tests in the same category.
         </span>
     </div>
     <span data-rf-required="@Model.Count" hidden></span>

@@ -159,8 +159,12 @@
     }
 
     DC.paintNoticeCounts = function (unread, abnormalUnread) {
-        paintCount($("[data-notif-count]"), unread);
-        paintCount($("[data-nav-count='alerts']"), abnormalUnread);
+        var n = Math.max(0, abnormalUnread | 0);
+        $$("[data-notif-count], [data-nav-count='alerts']").forEach(function (node) {
+            node.textContent = String(n);
+            if (n > 0) node.removeAttribute("hidden");
+            else node.setAttribute("hidden", "");
+        });
     };
 
     DC.acknowledge = function (nodes) {
@@ -187,10 +191,8 @@
         });
         if (!keys.length || !url) return;
 
-        DC.paintNoticeCounts(
-            Math.max(0, shownCount("[data-notif-count]") - keys.length),
-            Math.max(0, shownCount("[data-nav-count='alerts']") - abnormal)
-        );
+        var nextAbnormal = Math.max(0, shownCount("[data-nav-count='alerts']") - abnormal);
+        DC.paintNoticeCounts(nextAbnormal, nextAbnormal);
 
         var body = new FormData();
         keys.forEach(function (k) { body.append("keys", k); });
@@ -410,6 +412,8 @@
     DC.confirm = function (opts) {
         opts = opts || {};
         return new Promise(function (resolve) {
+            var ack = opts.acknowledge || null;
+            var iconClass = (opts.danger || ack) ? "bi-exclamation-triangle" : "bi-question-lg";
             var overlay = el("div", "dc-overlay dc-overlay--modal dc-overlay--sm");
             overlay.setAttribute("role", "alertdialog");
             overlay.setAttribute("aria-modal", "true");
@@ -419,7 +423,7 @@
                 '<div class="dc-panel dc-panel--confirm" role="document">' +
                 '<div class="nmb-confirm" data-tone="' + (opts.danger ? 'danger' : 'warning') + '">' +
                 '<div class="nmb-confirm__icon" aria-hidden="true">' +
-                '<i class="bi ' + (opts.danger ? 'bi-exclamation-triangle' : 'bi-question-lg') + '"></i>' +
+                '<i class="bi ' + iconClass + '"></i>' +
                 '</div>' +
                 '<h2 class="nmb-confirm__title"></h2>' +
                 '<p class="nmb-confirm__text"></p>' +
@@ -433,15 +437,49 @@
             $(".nmb-confirm__title", overlay).textContent = opts.title || "Are you sure?";
             $(".nmb-confirm__text", overlay).textContent = opts.message || "";
             $('[data-role="cancel"]', overlay).textContent = opts.cancelText || "Go back";
-            $('[data-role="ok"]', overlay).textContent = opts.confirmText || "Continue";
+            var okBtn = $('[data-role="ok"]', overlay);
+            okBtn.textContent = opts.confirmText || "Continue";
+
+            var ackBox = null;
+            if (ack) {
+                var ackWrap = el("div", "nmb-confirm__ack");
+                ackWrap.innerHTML =
+                    '<label class="nmb-confirm__ack-row">' +
+                    '<input type="checkbox" data-role="ack" />' +
+                    '<span data-role="ack-label"></span>' +
+                    '</label>' +
+                    '<span class="nmb-confirm__ack-help" data-role="ack-help"></span>';
+                $("[data-role='ack-label']", ackWrap).textContent = ack.label || "I confirm this action.";
+                var help = $("[data-role='ack-help']", ackWrap);
+                help.textContent = ack.help || "";
+                if (!ack.help) help.hidden = true;
+                $(".nmb-confirm__text", overlay).insertAdjacentElement("afterend", ackWrap);
+                ackBox = $("[data-role='ack']", ackWrap);
+                ackBox.setAttribute("autofocus", "autofocus");
+                okBtn.disabled = true;
+                on(ackBox, "change", function () { okBtn.disabled = !ackBox.checked; });
+            }
+
+            var settled = false;
+            function finish(v, alreadyClosing) {
+                if (settled) return;
+                settled = true;
+                if (!alreadyClosing) closeTop();
+                resolve(!!v);
+            }
 
             document.body.appendChild(overlay);
-            pushOverlay(overlay, function () { overlay.remove(); });
+            pushOverlay(overlay, function () {
+                overlay.remove();
+                finish(false, true);
+            });
 
-            function answer(v) { closeTop(); resolve(v); }
-            on($('[data-role="cancel"]', overlay), "click", function () { answer(false); });
-            on($(".dc-overlay__scrim", overlay), "click", function () { answer(false); });
-            on($('[data-role="ok"]', overlay), "click", function () { answer(true); });
+            on($('[data-role="cancel"]', overlay), "click", function () { finish(false); });
+            on($(".dc-overlay__scrim", overlay), "click", function () { finish(false); });
+            on(okBtn, "click", function () {
+                if (ackBox && !ackBox.checked) return;
+                finish(true);
+            });
         });
     };
 
@@ -1440,8 +1478,6 @@
         });
     }
 
-    var mixedEmailMessage = "Abnormal results cannot be e-mailed directly. Book an appointment and confirm you discussed them with the patient.";
-
     function selectionState(form) {
         var modeEl = form.querySelector("input[name='releaseMode']:checked");
         var mode = modeEl ? modeEl.value : "results";
@@ -1450,15 +1486,32 @@
         selected.forEach(function (box) {
             if (box.getAttribute("data-abnormal") === "1") abnormal += 1;
         });
-        if (abnormal > 0 && mode !== "appointment") mode = "appointment";
         return {
             mode: mode,
             count: selected.length,
             abnormal: abnormal,
-            normal: selected.length - abnormal,
-            blocksEmail: abnormal > 0,
-            needsConsult: abnormal > 0
+            normal: selected.length - abnormal
         };
+    }
+
+    function setConsultFlag(form, on) {
+        var flag = form.querySelector("[data-consult-flag]");
+        if (!flag) return;
+        flag.value = on ? "true" : "false";
+    }
+
+    function abnormalEmailMessage(state) {
+        var subject;
+        if (state.abnormal === state.count) {
+            subject = state.abnormal === 1
+                ? "The selected result is outside the reference range."
+                : "All " + state.abnormal + " selected results are outside the reference range.";
+        } else {
+            subject = state.abnormal === 1
+                ? "The selection includes a result outside the reference range."
+                : "The selection includes " + state.abnormal + " results outside the reference range.";
+        }
+        return subject + " Those numbers will be e-mailed to the patient. Confirm that you discussed them directly before sending.";
     }
 
     function bindReleaseGuards(root) {
@@ -1467,42 +1520,42 @@
             form.dataset.releaseReady = "1";
             var sync = function () {
                 var state = selectionState(form);
-                var warn = form.querySelector("[data-mixed-warn]");
-                var consult = form.querySelector("[data-consult]");
-                var confirmBox = form.querySelector("[name='consultationConfirmed']");
                 var email = form.querySelector("input[name='releaseMode'][value='results']");
-                var appt = form.querySelector("input[name='releaseMode'][value='appointment']");
                 var button = form.querySelector("[data-release-submit]");
                 var label = form.querySelector("[data-release-label]");
-                if (email) email.disabled = state.blocksEmail;
-                if (state.blocksEmail && appt && !appt.checked) {
-                    appt.checked = true;
-                    appt.dispatchEvent(new Event("change", { bubbles: true }));
-                    return;
-                }
-                if (warn) warn.hidden = !state.blocksEmail;
-                if (consult) consult.hidden = !state.needsConsult;
-                if (confirmBox) confirmBox.required = state.needsConsult;
-                var consultMissing = state.needsConsult && (!confirmBox || !confirmBox.checked);
-                if (button) button.disabled = consultMissing || state.count === 0;
-                if (label) label.textContent = state.mode === "appointment" ? "Book appointment" : "Release results";
+                if (email) email.disabled = false;
+                if (button) button.disabled = state.count === 0;
+                if (label) label.textContent = state.mode === "appointment" ? "Book appointment" : "Send e-mail";
             };
             on(form, "change", sync);
             on(form, "submit", function (ev) {
+                if (form.dataset.abnormalEmailConfirmed === "1") {
+                    form.dataset.abnormalEmailConfirmed = "";
+                    return;
+                }
                 var state = selectionState(form);
-                var confirmBox = form.querySelector("[name='consultationConfirmed']");
-                var blocked = state.blocksEmail && state.mode !== "appointment";
-                var consultMissing = state.needsConsult && (!confirmBox || !confirmBox.checked);
-                if (!blocked && !consultMissing) return;
+                var emailingAbnormal = state.mode === "results" && state.abnormal > 0;
+                if (!emailingAbnormal) {
+                    setConsultFlag(form, false);
+                    return;
+                }
+                if (!form.checkValidity()) return;
                 ev.preventDefault();
                 ev.stopPropagation();
                 DC.confirm({
-                    title: blocked ? "Cannot e-mail this selection" : "Discussion not confirmed",
-                    message: blocked
-                        ? mixedEmailMessage
-                        : "Confirm that you discussed these results directly with the patient before booking the appointment.",
-                    confirmText: "OK",
-                    cancelText: "Close"
+                    title: "Send out-of-range results?",
+                    message: abnormalEmailMessage(state),
+                    confirmText: "Send e-mail",
+                    cancelText: "Go back",
+                    acknowledge: {
+                        label: "Doctor confirmed direct discussion with patient.",
+                        help: "Required before out-of-range results can be e-mailed."
+                    }
+                }).then(function (yes) {
+                    if (!yes) return;
+                    setConsultFlag(form, true);
+                    form.dataset.abnormalEmailConfirmed = "1";
+                    if (typeof form.requestSubmit === "function") form.requestSubmit();
                 });
             });
             sync();
@@ -1860,17 +1913,20 @@
             });
 
             var countUrl = notifBtn.getAttribute("data-count-url");
+            function refreshNoticeCounts() {
+                if (!countUrl || document.hidden || DC.noticePending) return;
+                fetch(countUrl, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" })
+                    .then(function (res) { return res.ok ? res.json() : null; })
+                    .then(function (data) {
+                        if (!data || DC.noticePending) return;
+                        DC.paintNoticeCounts(data.abnormalUnread, data.abnormalUnread);
+                    })
+                    .catch(function () { });
+            }
             if (countUrl) {
-                setInterval(function () {
-                    if (document.hidden || DC.noticePending) return;
-                    fetch(countUrl, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" })
-                        .then(function (res) { return res.ok ? res.json() : null; })
-                        .then(function (data) {
-                            if (!data || DC.noticePending) return;
-                            DC.paintNoticeCounts(data.unread, data.abnormalUnread);
-                        })
-                        .catch(function () { });
-                }, 15000);
+                refreshNoticeCounts();
+                setInterval(refreshNoticeCounts, 15000);
+                document.addEventListener("visibilitychange", refreshNoticeCounts);
             }
         }
 

@@ -78,10 +78,10 @@
                                         data-dc-drawer="@detailUrl"
                                         data-dc-title="@r.RequestNumber"
                                         data-dc-eyebrow="Test request">
-                                    @(r.IsReadOnly ? "View" : "Open")
+                                    View
                                 </button>
 
-                                @if (r.CanNotify)
+                                @if (r.CanNotify && !r.AllTestsEmailed)
                                 {
                                     <button type="button" class="btn btn-sm"
                                             data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = r.RequestId })"

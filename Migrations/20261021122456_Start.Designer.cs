@@ -12,7 +12,7 @@ using NMB_HlabSystem_Backend_.Data;
 namespace NMB_HlabSystem_Backend_.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261021040239_Start")]
+    [Migration("20261021122456_Start")]
     partial class Start
     {
         /// <inheritdoc />

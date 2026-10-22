@@ -373,8 +373,21 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public int ResultedCount => Items.Count(i => i.HasResult);
         public bool IsInterim => !IsReadOnly && ResultedCount > 0 && ResultedCount < Items.Count;
 
-        /// <summary>At least one verified test can still be e-mailed, even if other tests on the request are still in the lab.</summary>
-        public bool CanNotify => !IsReadOnly && Items.Any(i => i.CanSend);
+        /// <summary>Every test still on the request has already been e-mailed to the patient.</summary>
+        public bool AllTestsEmailed
+        {
+            get
+            {
+                var open = Items.Where(i => i.Status != ItemStatus.Cancelled).ToList();
+                return open.Count > 0 && open.All(i => i.ReleasedToPatient);
+            }
+        }
+
+        /// <summary>
+        /// At least one verified test can still be e-mailed.
+        /// Hidden once the doctor has e-mailed every test on the request.
+        /// </summary>
+        public bool CanNotify => !IsReadOnly && !AllTestsEmailed && Items.Any(i => i.CanSend);
     }
 
     public class DocAlert
@@ -394,13 +407,24 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string UrgencyLevel { get; set; } = Urgency.Routine;
         public string RequestStatusKey { get; set; } = "";
         public bool CanNotify { get; set; }
+        public bool AllTestsEmailed { get; set; }
         public DateTime At { get; set; }
         public string PatientSaId { get; set; } = "";
         public string TechnicianNotes { get; set; } = "";
         public bool IsCritical => Flag == "Critical";
     }
 
-    /// <summary>One row in the doctor notification bell. Unread rows drive the badge.</summary>
+    /// <summary>A colleague asked the primary doctor for medical-history access.</summary>
+    public class DocAccessRequest
+    {
+        public int RequestId { get; set; }
+        public int PatientId { get; set; }
+        public string PatientName { get; set; } = "";
+        public string RequestingDoctor { get; set; } = "";
+        public DateTime RequestedAt { get; set; }
+    }
+
+    /// <summary>One row in the doctor notification bell. Unread abnormal rows drive the badge.</summary>
     public class DocNotice
     {
         public string Key { get; set; } = "";

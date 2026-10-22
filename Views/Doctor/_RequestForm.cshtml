@@ -210,8 +210,8 @@
     root.dataset.rfReady = "1";
 
     var PATIENTS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(flags));
-    var CHECKLIST_URL = "@Url.Action("SampleChecklist", "Doctor")";
     var FIND_URL = "@Url.Action("FindPatientBySaId", "Doctor")";
+    var ACCESS_URL = "@Url.Action("RequestHistoryAccess", "Doctor")";
     var HISTORY_URL = "@Url.Action("PatientDetail", "Doctor", new { id = "__id__", from = "request" })";
     var FROM_PATIENTS = @(fromPatientsTab ? "true" : "false");
     var TUBE_LABEL = { Purple: "Purple", Blue: "Light Blue", Gold: "Gold / Yellow" };
@@ -242,20 +242,17 @@
     }
 
     function specimenLines() {
-        var groups = {};
-        var order = [];
-        selectedTestRows().forEach(function (t) {
-            var key = t.zone + "||" + t.sample + "||" + t.tube;
-            if (!groups[key]) {
-                groups[key] = { key: key, zone: t.zone, sample: t.sample, tube: t.tube, names: [] };
-                order.push(groups[key]);
-            }
-            groups[key].names.push(t.name);
+        return selectedTestRows().map(function (t) {
+            return {
+                key: t.id + "||" + t.zone + "||" + t.sample + "||" + t.tube,
+                zone: t.zone,
+                sample: t.sample,
+                tube: t.tube,
+                names: [t.name]
+            };
+        }).sort(function (a, b) {
+            return a.names[0].localeCompare(b.names[0]);
         });
-        order.sort(function (a, b) {
-            return (a.zone + a.sample + a.tube).localeCompare(b.zone + b.sample + b.tube);
-        });
-        return order;
     }
 
     function barcodeValues() {
@@ -300,6 +297,23 @@
             if (!FROM_PATIENTS) {
                 renderSuggestions([]);
             }
+            return;
+        }
+
+        if (p.historyLocked) {
+            var who = p.primaryDoctor
+                ? "the patient or their primary doctor (" + p.primaryDoctor + ")"
+                : "the patient";
+            flagBox.innerHTML =
+                '<div class="info-strip">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>' +
+                "<span><strong>Medical history is hidden.</strong> " +
+                DC.escapeHtml(p.name) + " is not assigned to you. Allergies, conditions, medications, and previous results stay locked until " +
+                DC.escapeHtml(who) + " approves access." +
+                (p.accessPending ? " A request is already waiting for that approval." : "") +
+                "</span></div>";
+            flagBox.hidden = false;
+            renderSuggestions([]);
             return;
         }
 
@@ -349,11 +363,14 @@
                 saId: p.saId,
                 surname: p.surname,
                 givenName: p.givenName,
-                allergies: p.allergies || [],
-                conditions: p.conditions || [],
-                medications: p.medications || [],
-                blockedTests: p.blockedTests || [],
-                suggestions: p.suggestions || []
+                allergies: p.historyLocked ? [] : (p.allergies || []),
+                conditions: p.historyLocked ? [] : (p.conditions || []),
+                medications: p.historyLocked ? [] : (p.medications || []),
+                blockedTests: p.historyLocked ? [] : (p.blockedTests || []),
+                suggestions: p.historyLocked ? [] : (p.suggestions || []),
+                historyLocked: !!p.historyLocked,
+                accessPending: !!p.accessPending,
+                primaryDoctor: p.primaryDoctor || ""
             };
             patientField.value = String(p.id);
             if (patientLabel) {
@@ -362,8 +379,62 @@
             saidInput.value = p.saId;
             hideSaidResults();
             renderFlags();
-            if (!quiet) DC.toast("Patient found: " + p.name, "ok");
+            if (p.historyLocked) openAccessModal(PATIENTS[String(p.id)]);
+            if (!quiet && !p.historyLocked) DC.toast("Patient found: " + p.name, "ok");
         }
+
+        function openAccessModal(p) {
+            if (!p || !window.DC || !DC.modal) return;
+            var who = p.primaryDoctor
+                ? "the patient or their primary doctor, " + DC.escapeHtml(p.primaryDoctor)
+                : "the patient";
+            var body = p.accessPending
+                ? "<p>A formal access request for <strong>" + DC.escapeHtml(p.name) +
+                    "</strong> is already waiting. Their medical history stays hidden until " + who + " approves it.</p>" +
+                    '<div class="dc-panel__foot"><button type="button" class="btn btn-ghost" data-dc-close>Continue without history</button></div>'
+                : "<p><strong>" + DC.escapeHtml(p.name) + "</strong> is not assigned to you. " +
+                    "Allergies, conditions, medications, and previous results stay hidden until " + who + " gives formal approval.</p>" +
+                    "<p>You can still submit this test request. Requesting access does not reveal the history on its own.</p>" +
+                    '<div class="dc-panel__foot">' +
+                    '<button type="button" class="btn" data-rf-request-access data-patient-id="' + DC.escapeHtml(String(p.id)) + '">Request approval</button>' +
+                    '<button type="button" class="btn btn-ghost" data-dc-close>Continue without history</button></div>';
+            DC.modal.html(body, { title: "History access required", eyebrow: "Unassigned patient" });
+        }
+
+        function requestHistoryAccess(patientId) {
+            var body = new FormData();
+            body.append("patientId", String(patientId));
+            var token = (form.querySelector('input[name="__RequestVerificationToken"]') || {}).value || "";
+            if (token) body.append("__RequestVerificationToken", token);
+            fetch(ACCESS_URL, {
+                method: "POST",
+                body: body,
+                credentials: "same-origin",
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest",
+                    "RequestVerificationToken": token
+                }
+            }).then(function (res) { return res.json(); })
+                .then(function (data) {
+                    var stored = PATIENTS[String(patientId)];
+                    if (data && data.ok && stored) {
+                        stored.accessPending = true;
+                        renderFlags();
+                    }
+                    if (DC.modal && DC.modal.close) DC.modal.close();
+                    DC.toast((data && data.message) || "Access request sent.", data && data.ok ? "ok" : "error");
+                })
+                .catch(function () {
+                    DC.toast("The access request could not be sent.", "error");
+                });
+        }
+
+        document.addEventListener("click", function (e) {
+            var btn = e.target.closest("[data-rf-request-access]");
+            if (!btn) return;
+            e.preventDefault();
+            requestHistoryAccess(btn.getAttribute("data-patient-id"));
+        });
 
         function hideSaidResults() {
             if (!saidResults) return;
@@ -562,16 +633,43 @@
         }
     });
 
-    var refreshChecklist = DC.debounce(function () {
-        var ids = selectedTests().map(function (c) { return c.value; });
-        renderBarcodeTable();
-        if (!ids.length) {
+    function zoneTone(zone) {
+        if (zone.indexOf("Refrigerated") === 0) return "info";
+        if (zone.indexOf("Warm") === 0) return "warn";
+        return "ready";
+    }
+
+    function renderChecklist() {
+        var lines = specimenLines();
+        if (!lines.length) {
             checklist.innerHTML =
                 '<div class="dc-empty dc-empty--sm"><p style="margin-bottom:0">' +
                 "Select at least one test and each sample will be listed here.</p></div>";
             return;
         }
-        DC.load(CHECKLIST_URL + "?testTypeIds=" + encodeURIComponent(ids.join(",")), checklist);
+
+        var rows = lines.map(function (line) {
+            var label = TUBE_LABEL[line.tube] || line.tube;
+            return '<div class="sample-row" style="align-items:flex-start">' +
+                '<span class="tube-dot tube-' + DC.escapeHtml(line.tube) + '" aria-hidden="true" style="margin-top:3px"></span>' +
+                '<span style="min-width:0"><span class="cell-stack">' +
+                '<span class="primary">' + DC.escapeHtml(line.names.join(", ")) + "</span>" +
+                '<span class="secondary">' + DC.escapeHtml(line.sample) + " · " + DC.escapeHtml(label) + "</span>" +
+                "</span></span>" +
+                '<span class="chip chip--' + zoneTone(line.zone) + ' no-dot">' + DC.escapeHtml(line.zone) + "</span>" +
+                "</div>";
+        }).join("");
+
+        checklist.innerHTML =
+            '<div class="info-strip" style="margin-bottom:12px"><span><strong>' + lines.length +
+            " specimen line" + (lines.length === 1 ? "" : "s") + "</strong>. " +
+            "Each selected test has its own sample, including tests in the same category.</span></div>" +
+            '<span data-rf-required="' + lines.length + '" hidden></span>' + rows;
+    }
+
+    var refreshChecklist = DC.debounce(function () {
+        renderBarcodeTable();
+        renderChecklist();
     }, 180);
 
     root.addEventListener("change", function (e) {

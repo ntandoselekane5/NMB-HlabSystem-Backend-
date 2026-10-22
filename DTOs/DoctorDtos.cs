@@ -27,7 +27,7 @@ public class ReleaseResultsDto
     public string? Note { get; set; }
     public DateTime? AppointmentAt { get; set; }
 
-    /// <summary>Doctor confirmed they discussed abnormal findings with the patient before booking.</summary>
+    /// <summary>Doctor confirmed they discussed abnormal findings with the patient before e-mailing them.</summary>
     public bool ConsultationConfirmed { get; set; }
 
     /// <summary>Verified tests to include. Empty means every verified test that has not been sent yet.</summary>

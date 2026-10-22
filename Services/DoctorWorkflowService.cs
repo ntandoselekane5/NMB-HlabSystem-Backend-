@@ -278,9 +278,19 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         var patientIds = assignedIds.Union(orderedIds).Distinct().ToList();
 
-        // Backfill missing care rows so new creates and old orders stay consistent.
+        // Keep an existing treating relationship, but do not turn a new order
+        // for an unassigned patient into history access.
         foreach (var pid in patientIds)
-            EnsureCareAssignment(id, pid, save: false);
+        {
+            var alreadyTreating = _db.DoctorPatientCares.AsNoTracking()
+                .Any(c => c.DoctorUserId == id && c.PatientUserId == pid);
+            var granted = _db.ConsentAccessRequests.AsNoTracking()
+                .Any(c => c.DoctorUserId == id && c.PatientUserId == pid && c.Status == "Granted");
+            var shared = _db.ResultConsents.AsNoTracking()
+                .Any(c => c.DoctorUserId == id && c.PatientUserId == pid);
+            if (alreadyTreating || granted || shared)
+                EnsureCareAssignment(id, pid, save: false);
+        }
         if (_db.ChangeTracker.HasChanges())
             _db.SaveChanges();
 
@@ -508,6 +518,164 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         return $"Consent request sent to {patient.FullName}. They can approve sharing from the patient portal.";
     }
 
+    public string? PrimaryDoctorName(int patientId)
+    {
+        var primary = PrimaryDoctorContact(patientId);
+        if (primary == null || primary.Value.Id == CurrentDoctorId) return null;
+        return primary.Value.Name;
+    }
+
+    public string RequestHistoryAccess(int patientId)
+    {
+        EnsureDoctor();
+        var patient = PatientOf(patientId);
+        if (patient.PatientId <= 0) return "Patient not found.";
+        if (patient.CanOpenRecord)
+            return $"{patient.FullName}'s medical history is already available to you.";
+
+        var already = HasPendingConsentRequest(patientId);
+        RequestConsent(patientId);
+
+        var primary = PrimaryDoctorContact(patientId);
+        if (primary is { } doctor && doctor.Id != CurrentDoctorId && _email != null)
+        {
+            try
+            {
+                _email.SendAsync(
+                    doctor.Email,
+                    "History access approval needed",
+                    $"<p>Hello {doctor.Name},</p>" +
+                    $"<p><strong>{DoctorName}</strong> is creating a test request for <strong>{patient.FullName}</strong> " +
+                    "and needs approval to view their medical history.</p>" +
+                    "<p>You are recorded as the primary doctor. Open <strong>My Patients</strong> to approve or decline. " +
+                    "The patient can also approve from their portal.</p>").GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // The request is stored even when mail cannot be sent.
+            }
+        }
+
+        if (already)
+            return $"A request for {patient.FullName} is already waiting. Their history stays hidden until they or their primary doctor approves.";
+
+        var approver = primary is { } named && named.Id != CurrentDoctorId
+            ? $"{patient.FullName} or {named.Name}"
+            : patient.FullName;
+        return $"Access request sent. {patient.FullName}'s medical history stays hidden until {approver} approves.";
+    }
+
+    public List<DocAccessRequest> PendingHistoryApprovals()
+    {
+        EnsureDoctor();
+        var primaryIds = PrimaryPatientIds();
+        if (primaryIds.Count == 0) return new List<DocAccessRequest>();
+
+        var rows = _db.ConsentAccessRequests.AsNoTracking()
+            .Where(r => primaryIds.Contains(r.PatientUserId)
+                        && r.Status == "Pending"
+                        && r.DoctorUserId != CurrentDoctorId)
+            .OrderByDescending(r => r.RequestedAtUtc)
+            .ToList();
+        if (rows.Count == 0) return new List<DocAccessRequest>();
+
+        var doctorIds = rows.Select(r => r.DoctorUserId).Distinct().ToList();
+        var patientIds = rows.Select(r => r.PatientUserId).Distinct().ToList();
+        var users = _db.Users.AsNoTracking()
+            .Where(u => doctorIds.Contains(u.Id) || patientIds.Contains(u.Id))
+            .ToDictionary(u => u.Id);
+
+        return rows.Select(r =>
+        {
+            users.TryGetValue(r.DoctorUserId, out var doctor);
+            users.TryGetValue(r.PatientUserId, out var patient);
+            return new DocAccessRequest
+            {
+                RequestId = r.Id,
+                PatientId = r.PatientUserId,
+                PatientName = patient == null ? "Patient" : $"{patient.FirstName} {patient.Surname}".Trim(),
+                RequestingDoctor = doctor == null ? "A doctor" : $"Dr. {doctor.FirstName} {doctor.Surname}".Trim(),
+                RequestedAt = r.RequestedAtUtc
+            };
+        }).ToList();
+    }
+
+    public string DecideHistoryAccess(int requestId, bool grant)
+    {
+        EnsureDoctor();
+        var row = _db.ConsentAccessRequests
+            .FirstOrDefault(r => r.Id == requestId && r.Status == "Pending");
+        if (row == null) return "That request is no longer pending.";
+        if (!PrimaryPatientIds().Contains(row.PatientUserId))
+            return "Only the patient's primary doctor can approve this request.";
+
+        var requester = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == row.DoctorUserId);
+        var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == row.PatientUserId);
+        var patientName = patient == null ? "the patient" : $"{patient.FirstName} {patient.Surname}".Trim();
+
+        if (grant)
+        {
+            row.Status = "Granted";
+            EnsureCareAssignment(row.DoctorUserId, row.PatientUserId, save: false);
+            _db.SaveChanges();
+            NotifyRequester(requester, patientName, approved: true);
+            return $"Access approved. That doctor can now view {patientName}'s history.";
+        }
+
+        row.Status = "Declined";
+        _db.SaveChanges();
+        NotifyRequester(requester, patientName, approved: false);
+        return $"Access request declined. {patientName}'s history stays hidden from that doctor.";
+    }
+
+    private void NotifyRequester(User? requester, string patientName, bool approved)
+    {
+        if (requester == null || _email == null) return;
+        try
+        {
+            _email.SendAsync(
+                requester.Email,
+                approved ? "History access approved" : "History access declined",
+                $"<p>Hello Dr. {requester.Surname},</p>" +
+                (approved
+                    ? $"<p>{DoctorName} approved your request to view {patientName}'s medical history.</p>"
+                    : $"<p>{DoctorName} declined your request to view {patientName}'s medical history.</p>")).GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // The decision is saved even when mail cannot be sent.
+        }
+    }
+
+    private List<int> PrimaryPatientIds()
+    {
+        var cares = _db.DoctorPatientCares.AsNoTracking()
+            .Select(c => new { c.PatientUserId, c.DoctorUserId, c.AssignedAtUtc })
+            .ToList();
+
+        return cares
+            .GroupBy(c => c.PatientUserId)
+            .Where(g => g.OrderBy(x => x.AssignedAtUtc).ThenBy(x => x.DoctorUserId).First().DoctorUserId == CurrentDoctorId)
+            .Select(g => g.Key)
+            .ToList();
+    }
+
+    private (int Id, string Name, string Email)? PrimaryDoctorContact(int patientUserId)
+    {
+        var firstId = _db.DoctorPatientCares.AsNoTracking()
+            .Where(c => c.PatientUserId == patientUserId)
+            .OrderBy(c => c.AssignedAtUtc)
+            .ThenBy(c => c.DoctorUserId)
+            .Select(c => c.DoctorUserId)
+            .FirstOrDefault();
+        if (firstId <= 0) return null;
+
+        var user = _db.Users.AsNoTracking()
+            .FirstOrDefault(u => u.Id == firstId && u.Role == UserRole.Doctor && u.IsActive);
+        if (user == null) return null;
+        return (user.Id, $"Dr. {user.FirstName} {user.Surname}".Trim(), user.Email);
+    }
+
     public string? RetractConsentRequest(int patientId)
     {
         EnsureDoctor();
@@ -678,25 +846,22 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
     public List<SpecimenAllocation> AllocateSpecimens(IEnumerable<int> testTypeIds)
     {
+        // One specimen per selected test. Sharing a category, tube, or zone
+        // does not merge them onto a single sample.
         return testTypeIds
             .Distinct()
             .Select(TestTypeOf)
             .Where(t => t != null)
-            .GroupBy(t => (
-                Zone: SpecimenStorage.ZoneFor(t!.TestName, CategoryNameOf(t.CategoryId)),
-                t.SampleType,
-                t.TubeColour))
-            .Select(g => new SpecimenAllocation
+            .Select(t => new SpecimenAllocation
             {
-                StorageZone = g.Key.Zone,
-                SampleType = g.Key.SampleType,
-                TubeColour = g.Key.TubeColour,
-                TestTypeIds = g.Select(t => t!.TestTypeId).ToList(),
-                TestNames = g.Select(t => t!.TestName).OrderBy(n => n).ToList()
+                StorageZone = SpecimenStorage.ZoneFor(t!.TestName, CategoryNameOf(t.CategoryId)),
+                SampleType = t.SampleType,
+                TubeColour = t.TubeColour,
+                TestTypeIds = new List<int> { t.TestTypeId },
+                TestNames = new List<string> { t.TestName }
             })
-            .OrderBy(a => a.StorageZone)
-            .ThenBy(a => a.SampleType)
-            .ThenBy(a => a.TubeColour)
+            .OrderBy(a => a.TestNames.FirstOrDefault())
+            .ThenBy(a => a.StorageZone)
             .ToList();
     }
 
@@ -1023,7 +1188,14 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         _db.LabTestRequests.Add(entity);
         _db.SaveChanges();
 
-        EnsureCareAssignment(entity.DoctorUserId, entity.PatientUserId);
+        // Filing a request for someone else's patient does not open their history.
+        // Care is created only when this doctor already treats them or access was granted.
+        if (HasCareAssignment(entity.PatientUserId)
+            || HasResultConsent(entity.PatientUserId)
+            || HasGrantedHistoryAccess(entity.PatientUserId))
+        {
+            EnsureCareAssignment(entity.DoctorUserId, entity.PatientUserId);
+        }
 
         var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == entity.PatientUserId);
         if (patient != null && _email != null)
@@ -1153,9 +1325,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             ? "appointment"
             : "results";
         var selectionHasAbnormal = chosen.Any(i => i.IsAbnormal);
-        if (mode == "results" && selectionHasAbnormal)
-            return RequestOfForDoctor(entity.TestRequestId);
-        if (mode == "appointment" && selectionHasAbnormal && !dto.ConsultationConfirmed)
+        if (mode == "results" && selectionHasAbnormal && !dto.ConsultationConfirmed)
             return RequestOfForDoctor(entity.TestRequestId);
 
         var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
@@ -1166,24 +1336,25 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         EnsurePatientProfile(entity.PatientUserId);
 
+        if (selectionHasAbnormal && dto.ConsultationConfirmed && entity.ConsultationConfirmedAt == null)
+        {
+            entity.ConsultationConfirmedAt = now;
+            entity.ConsultationConfirmedByUserId = CurrentDoctorId;
+            _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+            {
+                TestRequestId = entity.TestRequestId,
+                At = now,
+                Label = "Direct discussion confirmed",
+                ByName = DoctorName,
+                Detail = $"Doctor user id {CurrentDoctorId} confirmed a direct discussion with the patient at {now:yyyy-MM-dd HH:mm}."
+            });
+        }
+
         if (mode == "appointment")
         {
             entity.ReleaseMode = "appointment";
             entity.AppointmentAt = dto.AppointmentAt ?? now;
             entity.AppointmentRequestedAt ??= now;
-            if (dto.ConsultationConfirmed && entity.ConsultationConfirmedAt == null)
-            {
-                entity.ConsultationConfirmedAt = now;
-                entity.ConsultationConfirmedByUserId = CurrentDoctorId;
-                _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
-                {
-                    TestRequestId = entity.TestRequestId,
-                    At = now,
-                    Label = "Direct discussion confirmed",
-                    ByName = DoctorName,
-                    Detail = $"Doctor user id {CurrentDoctorId} confirmed a direct discussion with the patient at {now:yyyy-MM-dd HH:mm}."
-                });
-            }
         }
         else
         {
@@ -1372,6 +1543,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                         UrgencyLevel = r.UrgencyLevel,
                         RequestStatusKey = r.Status,
                         CanNotify = r.CanNotify,
+                        AllTestsEmailed = r.AllTestsEmailed,
                         TechnicianNotes = string.IsNullOrWhiteSpace(i.TechnicianNotes)
                             ? "-"
                             : i.TechnicianNotes,
@@ -1627,10 +1799,6 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .Include(u => u.PatientProfile)
             .FirstOrDefault(u => u.Id == id && u.Role == UserRole.Patient);
 
-    private bool HasOrderedFor(int patientUserId) =>
-        _db.LabTestRequests.AsNoTracking()
-            .Any(r => r.PatientUserId == patientUserId && r.DoctorUserId == CurrentDoctorId);
-
     private bool HasCareAssignment(int patientUserId) =>
         _db.DoctorPatientCares.AsNoTracking()
             .Any(c => c.PatientUserId == patientUserId && c.DoctorUserId == CurrentDoctorId);
@@ -1638,6 +1806,12 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     private bool HasResultConsent(int patientUserId) =>
         _db.ResultConsents.AsNoTracking()
             .Any(c => c.PatientUserId == patientUserId && c.DoctorUserId == CurrentDoctorId);
+
+    private bool HasGrantedHistoryAccess(int patientUserId) =>
+        _db.ConsentAccessRequests.AsNoTracking()
+            .Any(c => c.PatientUserId == patientUserId
+                      && c.DoctorUserId == CurrentDoctorId
+                      && c.Status == "Granted");
 
     private bool HasPendingConsentRequest(int patientUserId) =>
         _db.ConsentAccessRequests.AsNoTracking()
@@ -1666,10 +1840,13 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .Select(pm => pm.Medication.Name)
             .ToList();
 
-        var isMine = HasCareAssignment(u.Id) || HasOrderedFor(u.Id);
+        var hasCare = HasCareAssignment(u.Id);
         var hasShared = HasResultConsent(u.Id);
+        var historyGranted = HasGrantedHistoryAccess(u.Id);
         var pending = HasPendingConsentRequest(u.Id);
         var hasPublished = HasPublishedResults(u.Id);
+        var isMine = hasCare || historyGranted;
+        var canOpen = isMine || hasShared;
 
         string consentStatus;
         if (hasShared)
@@ -1694,12 +1871,12 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             Cellphone = u.Phone,
             Email = u.Email,
             ConsentStatus = consentStatus,
-            CanOpenRecord = isMine || hasShared, // treating doctors, or doctors the patient shared results with
+            CanOpenRecord = canOpen,
             CreatedAt = u.CreatedAt,
             MustChangePassword = u.MustChangePassword,
-            Conditions = conditions,
-            Allergies = allergies,
-            Medications = medications
+            Conditions = canOpen ? conditions : new List<string>(),
+            Allergies = canOpen ? allergies : new List<string>(),
+            Medications = canOpen ? medications : new List<string>()
         };
     }
 

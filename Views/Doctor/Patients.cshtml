@@ -44,9 +44,34 @@
     <span class="dc-toolbar__spacer"></span>
 
     <span class="field-help" style="margin:0">
-        Click a row to create a test request for that patient. Click the patient name to edit their record.
+        Showing <strong id="patientVisibleCount">@Model.Count</strong> of @Model.Count.
+        Click a row to create a test request. Click the name to open the record.
     </span>
 </div>
+
+@{
+    var approvals = ViewBag.AccessApprovals as List<DocAccessRequest> ?? new List<DocAccessRequest>();
+}
+@if (approvals.Count > 0)
+{
+    <div class="panel-card" style="margin-bottom:16px">
+        <p class="form-section-title" style="margin-top:0">History access requests</p>
+        <p class="field-help">You are the primary doctor. Approve or decline another doctor's request to view this patient's medical history.</p>
+        @foreach (var approval in approvals)
+        {
+            <form asp-action="DecideHistoryAccess" method="post" data-dc-ajax class="sample-row" style="align-items:center">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="requestId" value="@approval.RequestId" />
+                <span class="cell-stack" style="flex:1">
+                    <span class="primary">@approval.PatientName</span>
+                    <span class="secondary">@approval.RequestingDoctor asked on @approval.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                </span>
+                <button class="btn btn-sm" type="submit" name="decision" value="grant">Approve</button>
+                <button class="btn btn-sm btn-danger-outline" type="submit" name="decision" value="decline">Decline</button>
+            </form>
+        }
+    </div>
+}
 
 <div class="table-wrap" id="patientRows" data-dc-page-size="5">
     <partial name="_PatientRows" model="Model" />

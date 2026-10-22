@@ -41,7 +41,7 @@ public class ClinicalRuleTests : IClassFixture<LabTestFixture>
     }
 
     [Fact]
-    public void One_order_splits_by_storage_zone_and_keeps_same_zone_tests_together()
+    public void Each_selected_test_gets_its_own_sample_even_in_the_same_category()
     {
         var category = _fx.Db.TestCategories.Single();
         var sample = _fx.Db.SampleTypes.Single();
@@ -86,9 +86,9 @@ public class ClinicalRuleTests : IClassFixture<LabTestFixture>
             _fx.FullBloodCount.Id, platelet.Id, delayed.Id, warm.Id
         });
 
-        Assert.Equal(3, lines.Count);
-        var ambient = Assert.Single(lines, l => l.StorageZone == SpecimenStorage.Ambient);
-        Assert.Equal(2, ambient.TestTypeIds.Count);
+        Assert.Equal(4, lines.Count);
+        Assert.All(lines, line => Assert.Single(line.TestTypeIds));
+        Assert.Equal(2, lines.Count(l => l.StorageZone == SpecimenStorage.Ambient));
         Assert.Contains(lines, l => l.StorageZone == SpecimenStorage.Refrigerated && l.TestNames.Contains("Delayed CBC"));
         Assert.Contains(lines, l => l.StorageZone == SpecimenStorage.Warm && l.TestNames.Contains("Cold Agglutinin"));
     }

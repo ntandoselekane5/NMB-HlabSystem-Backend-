@@ -219,7 +219,11 @@
 
     <div class="dc-record__foot">
         <span class="td-sm">
-            @if (Model.CanNotify && Model.AppointmentAt != null)
+            @if (Model.AllTestsEmailed)
+            {
+                <text>Every test was e-mailed to @patient.Email@(Model.ReleasedAt is DateTime sent ? $" on {sent:dd MMM yyyy, HH:mm}" : Model.ResultsReleasedAt is DateTime at ? $" on {at:dd MMM yyyy, HH:mm}" : "").</text>
+            }
+            else if (Model.CanNotify && Model.AppointmentAt != null)
             {
                 <text>Appointment with @patient.FullName on @Model.AppointmentAt?.ToString("dd MMM yyyy, HH:mm"). You can still e-mail the result numbers.</text>
             }
@@ -233,7 +237,7 @@
             }
             else if (Model.CanNotify && abnormal > 0)
             {
-                <text>Some results are out of range. E-mail normal results on their own, or book an appointment to discuss the abnormal ones.</text>
+                <text>Some results are out of range. E-mailing them asks you to confirm you discussed them with the patient.</text>
             }
             else if (Model.CanNotify)
             {
@@ -274,7 +278,7 @@
                     data-dc-eyebrow="Test request">
                 Full history
             </button>
-            @if (Model.CanNotify)
+            @if (Model.CanNotify && !Model.AllTestsEmailed)
             {
                 <button type="button" class="btn btn-sm"
                         data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"

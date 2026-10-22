@@ -16,7 +16,7 @@
     <div class="alert-list">
         @foreach (var a in Model)
         {
-            var canNotify = a.CanNotify;
+            var canNotify = a.CanNotify && !a.AllTestsEmailed;
             var edgeClass = a.IsCritical
                 ? "is-critical"
                 : (a.UrgencyLevel == Urgency.Stat || a.UrgencyLevel == Urgency.Urgent)
@@ -63,13 +63,10 @@
                 </div>
 
                 <div class="alert-card__actions">
-                    <button type="button"
-                            class="btn btn-sm btn-ghost"
-                            data-dc-drawer="@Url.Action("RequestDetail", "Doctor", new { id = a.RequestId })"
-                            data-dc-title="@a.RequestNumber"
-                            data-dc-eyebrow="Test request">
+                    <a class="btn btn-sm btn-ghost"
+                       href="@Url.Action("Results", "Doctor", new { id = a.RequestId, item = a.RequestItemId })">
                         View Results
-                    </button>
+                    </a>
                     @if (canNotify)
                     {
                         <button type="button"
@@ -81,7 +78,7 @@
                             Notify
                         </button>
                     }
-                    else
+                    else if (!a.AllTestsEmailed)
                     {
                         <button type="button" class="btn btn-sm" disabled title="Notify is available once a verified result is back.">
                             Notify Patient

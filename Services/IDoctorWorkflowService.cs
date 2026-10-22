@@ -74,6 +74,10 @@ public interface IDoctorWorkflowService
     void ApplyFlag(DocRequestItem item);
     DocPatient SavePatient(DocPatient patient);
     string? RequestConsent(int patientId);
+    string? PrimaryDoctorName(int patientId);
+    string RequestHistoryAccess(int patientId);
+    List<DocAccessRequest> PendingHistoryApprovals();
+    string DecideHistoryAccess(int requestId, bool grant);
     string? RetractConsentRequest(int patientId);
     List<DocSharedResult> SharedResults(int patientId);
     List<DocRestrictedResult> RestrictedResults(int patientId);

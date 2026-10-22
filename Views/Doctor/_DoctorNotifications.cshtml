@@ -1,6 +1,6 @@
 @{
     var notifications = ViewData["Notifications"] as List<DocNotice> ?? new List<DocNotice>();
-    var unread = ViewData["UnreadNoticeCount"] as int? ?? notifications.Count(n => !n.IsRead);
+    var abnormal = ViewData["AlertCount"] as int? ?? notifications.Count(n => n.IsAbnormal && !n.IsRead);
 }
 @* doctor-ui.js wires #notifBtn / #notifPopover and keeps the badge in step with checks. *@
 <form id="dcNotifAck" hidden>
@@ -12,7 +12,7 @@
             data-ack-url="@Url.Action("AcknowledgeAlerts", "Doctor")"
             data-count-url="@Url.Action("NotificationCounts", "Doctor")">
         <i class="bi bi-bell"></i>
-        <span class="app-notif-count" data-notif-count @(unread == 0 ? "hidden" : null)>@unread</span>
+        <span class="app-notif-count" data-notif-count title="Unread abnormal alerts" @(abnormal == 0 ? "hidden" : null)>@abnormal</span>
     </button>
 
     <div class="dc-popover" id="notifPopover" role="region" aria-label="Recent alerts">

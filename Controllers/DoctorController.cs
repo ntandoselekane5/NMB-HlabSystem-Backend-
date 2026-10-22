@@ -92,7 +92,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var today = DateTime.Today;
 
             ViewBag.SubmittedToday =
-                mine.Count(r => r.RequestDate.Date == today);
+                mine.Count(r => r.Status == RequestStatus.Submitted);
 
             ViewBag.MyPatientCount =
                 _doctor.AssignedPatients().Count();
@@ -102,9 +102,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     r.Status == RequestStatus.SamplesReceived ||
                     r.Status == RequestStatus.InProgress);
 
-            // This remains because the dashboard's Abnormal results
-            // statistic still uses this count.
-            ViewBag.AlertCount =
+            // Separate key from ViewData["AlertCount"], which is the unread
+            // badge. ViewBag writes into the same dictionary.
+            ViewBag.AbnormalWindow =
                 _doctor.Alerts(DateTime.Now.AddDays(-5), DateTime.Now).Count;
 
             // "Needs you" is the whole point of the dashboard: results the doctor
@@ -169,6 +169,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult Patients(string? q = null)
         {
             ViewBag.Query = q;
+            ViewBag.AccessApprovals = _doctor.PendingHistoryApprovals();
             return View(FilterPatients(q));
         }
 
@@ -676,25 +677,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
                 var matches = _doctor.SearchPatients(saId, 8)
                     .Where(p => p.SaIdNumber.StartsWith(saId, StringComparison.Ordinal))
-                    .Select(p =>
-                    {
-                        p.ConsentStatus = AccessStatus.Active; // allow ordering
-                        return new
-                        {
-                            id = p.PatientId,
-                            name = p.FullName,
-                            surname = p.Surname,
-                            givenName = p.Name,
-                            saId = p.SaIdNumber,
-                            age = p.Age,
-                            email = p.Email,
-                            allergies = p.Allergies,
-                            conditions = p.Conditions,
-                            medications = p.Medications,
-                            blockedTests = _doctor.RecentTestTypeIds(p.PatientId).ToList(),
-                            suggestions = _doctor.SuggestTests(p)
-                        };
-                    })
+                    .Select(PatientLookup)
                     .ToList();
 
                 return Json(new
@@ -720,27 +703,62 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 });
             }
 
-            patient.ConsentStatus = AccessStatus.Active;
-
             return Json(new
             {
                 ok = true,
-                patient = new
-                {
-                    id = patient.PatientId,
-                    name = patient.FullName,
-                    surname = patient.Surname,
-                    givenName = patient.Name,
-                    saId = patient.SaIdNumber,
-                    age = patient.Age,
-                    email = patient.Email,
-                    allergies = patient.Allergies,
-                    conditions = patient.Conditions,
-                    medications = patient.Medications,
-                    blockedTests = _doctor.RecentTestTypeIds(patient.PatientId).ToList(),
-                    suggestions = _doctor.SuggestTests(patient)
-                }
+                patient = PatientLookup(patient)
             });
+        }
+
+        /// <summary>
+        /// Identity is always returned so a request can be filed. Clinical history
+        /// is omitted until this doctor is assigned or access has been approved.
+        /// </summary>
+        private object PatientLookup(DocPatient patient)
+        {
+            var locked = !patient.CanOpenRecord;
+            return new
+            {
+                id = patient.PatientId,
+                name = patient.FullName,
+                surname = patient.Surname,
+                givenName = patient.Name,
+                saId = patient.SaIdNumber,
+                age = patient.Age,
+                email = locked ? "" : patient.Email,
+                historyLocked = locked,
+                accessPending = patient.ConsentStatus == AccessStatus.Awaiting,
+                primaryDoctor = locked ? _doctor.PrimaryDoctorName(patient.PatientId) : null,
+                allergies = locked ? new List<string>() : patient.Allergies,
+                conditions = locked ? new List<string>() : patient.Conditions,
+                medications = locked ? new List<string>() : patient.Medications,
+                blockedTests = locked
+                    ? new List<int>()
+                    : _doctor.RecentTestTypeIds(patient.PatientId).ToList(),
+                suggestions = locked
+                    ? new List<string>()
+                    : _doctor.SuggestTests(patient)
+            };
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RequestHistoryAccess(int patientId)
+        {
+            var message = _doctor.RequestHistoryAccess(patientId);
+            var ok = !message.Contains("not found", StringComparison.OrdinalIgnoreCase);
+            return Envelope(ok, message);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult DecideHistoryAccess(int requestId, string? decision)
+        {
+            var grant = string.Equals(decision, "grant", StringComparison.OrdinalIgnoreCase);
+            var message = _doctor.DecideHistoryAccess(requestId, grant);
+            var ok = message.StartsWith("Access approved", StringComparison.Ordinal)
+                     || message.StartsWith("Access request declined", StringComparison.Ordinal);
+            return Envelope(ok, message, ok ? new { reload = true } : null);
         }
 
         public IActionResult PreviousTests(int patientId)
@@ -748,6 +766,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var patient = _doctor.PatientOf(patientId);
             if (patient.PatientId <= 0)
                 return NotFound();
+
+            if (!patient.CanOpenRecord)
+            {
+                return Content(
+                    "<div class=\"dc-empty dc-empty--sm\"><p style=\"margin-bottom:0\">Medical history is hidden until the patient or their primary doctor approves access.</p></div>",
+                    "text/html");
+            }
 
             ViewBag.PatientName = patient.FullName;
             return PartialView(
@@ -937,13 +962,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
         /// <summary>The single workspace for everything request-shaped.</summary>
         public IActionResult Requests(
             string? status = "all",
-            string? q = null)
+            string? q = null,
+            string? when = null)
         {
             ViewBag.Status = status ?? "all";
             ViewBag.Query = q;
-            ViewBag.Counts = StatusCounts();
+            ViewBag.When = when;
+            ViewBag.Counts = StatusCounts(when);
 
-            return View(Filter(status, q));
+            return View(Filter(status, q, when));
         }
 
         // Old bookmark kept alive so nobody lands on a 404.
@@ -955,18 +982,19 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         public IActionResult RequestRows(
             string? status = "all",
-            string? q = null)
+            string? q = null,
+            string? when = null)
         {
             ViewBag.Status = status ?? "all";
 
             return PartialView(
                 "_RequestRows",
-                Filter(status, q));
+                Filter(status, q, when));
         }
 
-        private Dictionary<string, int> StatusCounts()
+        private Dictionary<string, int> StatusCounts(string? when = null)
         {
-            var mine = _doctor.ForDoctor().ToList();
+            var mine = ScopedRequests(when);
 
             // Completed / released live under Results - keep Track Requests to in-flight work.
             bool InFlight(DocRequest r) =>
@@ -980,6 +1008,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 ["submitted"] =
                     mine.Count(r =>
                         r.Status == RequestStatus.Submitted),
+
+                ["inlab"] =
+                    mine.Count(r =>
+                        r.Status == RequestStatus.SamplesReceived ||
+                        r.Status == RequestStatus.InProgress),
 
                 ["received"] =
                     mine.Count(r =>
@@ -995,11 +1028,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
             };
         }
 
+        private List<DocRequest> ScopedRequests(string? when)
+        {
+            var mine = _doctor.ForDoctor().ToList();
+            if (string.Equals(when, "today", StringComparison.OrdinalIgnoreCase))
+                mine = mine.Where(r => r.RequestDate.Date == DateTime.Today).ToList();
+            return mine;
+        }
+
         private List<DocRequest> Filter(
             string? status,
-            string? q)
+            string? q,
+            string? when = null)
         {
-            var all = _doctor.ForDoctor();
+            var all = ScopedRequests(when).AsEnumerable();
 
             all = (status ?? "all").ToLowerInvariant() switch
             {
@@ -1145,21 +1187,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return Envelope(
                 true,
                 $"{request.RequestNumber} was cancelled. The laboratory has been notified.",
-                new
-                {
-                    closeAll = true,
-
-                    refresh = new[]
-                    {
-                        new
-                        {
-                            url = Url.Action(
-                                nameof(RequestRows),
-                                new { status = "all" }),
-                            target = "#requestRows"
-                        }
-                    }
-                });
+                new { closeAll = true, reload = true });
         }
 
         // ── Release ─────────────────────────────────────────
@@ -1247,18 +1275,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var chosenItems = request.Items.Where(i => picked.Contains(i.RequestItemId)).ToList();
             var hasAbnormal = chosenItems.Any(i => i.IsAbnormal);
             var booksAppointment = string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase);
-            if (!booksAppointment && hasAbnormal)
+            if (!booksAppointment && hasAbnormal && !consultationConfirmed)
             {
                 return Envelope(
                     false,
-                    "Abnormal results cannot be e-mailed directly. Book an appointment and confirm you discussed them with the patient.");
-            }
-
-            if (booksAppointment && hasAbnormal && !consultationConfirmed)
-            {
-                return Envelope(
-                    false,
-                    "Confirm that you discussed these results directly with the patient before booking the appointment.");
+                    "Confirm that you discussed these out-of-range results directly with the patient before sending the e-mail.");
             }
             DateTime? bookedFor = null;
             if (booksAppointment)

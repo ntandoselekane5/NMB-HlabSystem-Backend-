@@ -28,12 +28,13 @@ else
 <form asp-controller="Doctor" asp-action="ReleaseResults" method="post" data-dc-ajax>
     @Html.AntiForgeryToken()
     <input type="hidden" name="requestId" value="@Model.RequestId" />
+    <input type="hidden" name="consultationConfirmed" value="false" data-consult-flag />
 
     @if (abnormal.Any())
     {
         <div class="info-strip info-strip--warn" style="margin-bottom:18px">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
-            <span>@(abnormal.Count == 1 ? "1 result is" : $"{abnormal.Count} results are") out of range. Direct e-mail is turned off for those. Book an appointment, then confirm you discussed them with the patient.</span>
+            <span>@(abnormal.Count == 1 ? "1 result is" : $"{abnormal.Count} results are") out of range. You can still e-mail the selection. Sending an out-of-range result asks you to confirm that you discussed it with the patient.</span>
         </div>
     }
     else if (awaiting == 0)
@@ -128,7 +129,7 @@ else
             <input type="radio" name="releaseMode" value="results" checked />
             <span class="radio-card__label">
                 E-mail the results
-                <span class="radio-card__hint">Normal results only. Out-of-range results are not e-mailed directly.</span>
+                <span class="radio-card__hint">Sends the selected results. Out-of-range results need a confirmation first.</span>
             </span>
         </label>
         <label class="radio-card">
@@ -152,19 +153,6 @@ else
                data-appt-default="@slot.ToString("yyyy-MM-ddTHH:mm")" />
     </div>
 
-    <div class="info-strip info-strip--warn" data-mixed-warn hidden style="margin-bottom:18px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>
-        <span>Abnormal results cannot be e-mailed directly. Confirm the discussion, then book the appointment.</span>
-    </div>
-
-    <div class="form-group" data-consult hidden>
-        <label class="check-row">
-            <input type="checkbox" name="consultationConfirmed" value="true" />
-            <span>Doctor confirmed direct discussion with patient.</span>
-        </label>
-        <span class="field-help">Required before an appointment can be booked for an out-of-range result.</span>
-    </div>
-
     <div class="form-group">
         <label for="releaseNote">
             Note to the patient <span class="req-star">*</span>
@@ -172,14 +160,14 @@ else
         </label>
         <textarea id="releaseNote" name="note" rows="3" required minlength="5"
                   placeholder="@(abnormal.Any() ? "e.g. Please review these results. We can discuss them if you would like." : "e.g. All your results are within the normal range.")">@(abnormal.Any() ? "Please review these results. We can discuss them if you would like." : "All your results are within the normal range. No further action is needed at this stage.")</textarea>
-        <span class="field-help">E-mail sends normal numbers only. Booking an appointment does not include the numbers, and an out-of-range result stays locked until you confirm the discussion.</span>
+        <span class="field-help">E-mail sends the selected numbers. If any are out of range, you confirm the discussion before they are sent. An appointment e-mail does not include the numbers.</span>
     </div>
 
     <div class="dc-panel__foot">
         <button type="button" class="btn btn-ghost" data-dc-close>Not yet</button>
         <button type="submit" class="btn" data-release-submit>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-            <span data-release-label>Release results</span>
+            <span data-release-label>Send e-mail</span>
         </button>
     </div>
 </form>

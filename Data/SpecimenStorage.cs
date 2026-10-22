@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace NMB_HlabSystem_Backend_.Doctor
 {
     /// <summary>
-    /// One physical specimen on an order. Tests that share a tube and a storage
-    /// zone stay on the same line. A different temperature splits them apart.
+    /// One physical specimen on an order. Each selected test gets its own line,
+    /// even when other tests share its category, tube, or storage zone.
     /// </summary>
     public class SpecimenAllocation
     {
@@ -15,7 +15,10 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public List<int> TestTypeIds { get; set; } = new();
         public List<string> TestNames { get; set; } = new();
 
-        public string Key => SpecimenStorage.Key(StorageZone, SampleType, TubeColour);
+        /// <summary>Unique per test so barcodes are not collapsed across a shared tube.</summary>
+        public string Key =>
+            (TestTypeIds.Count == 1 ? TestTypeIds[0] + "||" : "")
+            + SpecimenStorage.Key(StorageZone, SampleType, TubeColour);
     }
 
     /// <summary>
