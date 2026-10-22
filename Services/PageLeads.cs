@@ -29,7 +29,7 @@ public static class PageLeads
         ["Doctor.Dashboard"] = "Today’s requests, results that need you, and anything abnormal.",
         ["Doctor.Patients"] = "Open a row to request a test, or the name to update the record.",
         ["Doctor.PatientDetail"] = "Clinical background, results, and the full request history.",
-        ["Doctor.CreateRequest"] = "Choose tests and give each one its own sample barcode.",
+        ["Doctor.CreateRequest"] = "Choose tests. Specimens split by storage zone, and each line gets its own barcode.",
         ["Doctor.Requests"] = "Follow each request from submission through the laboratory.",
         ["Doctor.Results"] = "Verified results ready to review and release to the patient.",
         ["Doctor.Alerts"] = "Abnormal and critical results on requests you ordered.",

@@ -288,7 +288,11 @@ namespace NMB_HlabSystem_Backend_.Data
                 T("Factor VIII Activity", coag, citrate, "%", 50m, 150m, 1440, citTube, apttReagent, f8Plasma),
                 T("Marrow Blast Percentage", bm, marrow, "%", 0m, 5m, 1440, needle, slide, wright),
                 T("Myeloid:Erythroid Ratio", bm, marrow, "ratio", 2m, 4m, 1440, needle, slide, wright),
-                T("ESR", special, esrTube, "mm/h", 0m, 20m, 60, westergren));
+                T("ESR", special, esrTube, "mm/h", 0m, 20m, 60, westergren),
+                T("Delayed CBC", fbc, edta, "x10³/µL", 4m, 11m, 240, edtaTube, analyser),
+                T("Sample Retention Archive", special, edta, "archive", 0m, 1m, 1440, edtaTube),
+                T("Cold Agglutinin", special, edta, "titre", 0m, 64m, 180, edtaTube),
+                T("Cryoglobulin", special, edta, "qual", 0m, 0m, 180, edtaTube));
             var bleedingTime = T("Bleeding Time (Ivy)", coag, citrate, "min", 2m, 7m, 30, ivy);
             bleedingTime.IsActive = false;
             db.TestTypes.Add(bleedingTime);
@@ -404,15 +408,12 @@ namespace NMB_HlabSystem_Backend_.Data
                 TechnicianName = $"{tech.FirstName} {tech.Surname}",
             }), $"receive {req.RequestNumber}");
 
-            foreach (var s in c.Db.LabSamples.Where(s => s.TestRequestId == req.TestRequestId))
+            foreach (var s in c.Db.LabSamples.Include(x => x.RequestItems).ThenInclude(i => i.TestType).ThenInclude(t => t.Category).Where(s => s.TestRequestId == req.TestRequestId))
             {
-                s.StorageLocation ??= s.SampleTypeName switch
-                {
-                    var n when n.Contains("Citrat") => "Coagulation rack C2",
-                    var n when n.Contains("Marrow") => "Morphology bench M1",
-                    var n when n.Contains("ESR") => "ESR stand E1",
-                    _ => "Haematology fridge A1",
-                };
+                if (SpecimenStorage.IsKnown(s.StorageLocation))
+                    continue;
+                var item = s.RequestItems.FirstOrDefault();
+                s.StorageLocation = SpecimenStorage.ZoneFor(item?.TestType?.TestName, item?.TestType?.Category?.CategoryName);
             }
             c.Db.SaveChanges();
         }
@@ -473,11 +474,24 @@ namespace NMB_HlabSystem_Backend_.Data
 
         private static void Release(Ctx c, string doctorEmail, LabTestRequest req, string? note, bool appointment = false)
         {
+            // Check if there are any abnormal results that need appointment mode
+            var abnormalExists = c.Db.LabRequestItems
+                .Where(i => i.TestRequestId == req.TestRequestId 
+                         && i.IsAbnormal 
+                         && i.ProgressStatusId == StatusMapper.ProgressVerified
+                         && i.ReleasedToPatientAt == null)
+                .Any();
+
+            // Force appointment mode if abnormal results exist and not already in appointment mode
+            var releaseMode = (abnormalExists && !appointment) ? "appointment" : (appointment ? "appointment" : "results");
+            var consultationConfirmed = abnormalExists && releaseMode == "appointment";
+
             var doc = DoctorService(c, doctorEmail).ReleaseResults(new ReleaseResultsDto
             {
                 RequestId = req.TestRequestId,
-                ReleaseMode = appointment ? "appointment" : "results",
+                ReleaseMode = releaseMode,
                 Note = note,
+                ConsultationConfirmed = consultationConfirmed,
             });
             if (doc == null || c.Db.LabTestRequests.AsNoTracking().First(r => r.TestRequestId == req.TestRequestId).RequestStatusId != StatusMapper.RequestReleased)
                 throw new InvalidOperationException($"Demo seed could not release {req.RequestNumber}.");

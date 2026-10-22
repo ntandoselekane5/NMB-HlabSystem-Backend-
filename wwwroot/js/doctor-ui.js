@@ -141,6 +141,79 @@
         return input ? input.value : (($('input[name="__RequestVerificationToken"]') || {}).value || "");
     }
 
+    var ackedNotices = {};
+    DC.noticePending = 0;
+
+    function paintCount(node, count) {
+        if (!node) return;
+        var n = Math.max(0, count | 0);
+        node.textContent = String(n);
+        if (n > 0) node.removeAttribute("hidden");
+        else node.setAttribute("hidden", "");
+    }
+
+    function shownCount(sel) {
+        var node = $(sel);
+        if (!node || node.hasAttribute("hidden")) return 0;
+        return parseInt(node.textContent, 10) || 0;
+    }
+
+    DC.paintNoticeCounts = function (unread, abnormalUnread) {
+        paintCount($("[data-notif-count]"), unread);
+        paintCount($("[data-nav-count='alerts']"), abnormalUnread);
+    };
+
+    DC.acknowledge = function (nodes) {
+        var btn = $("#notifBtn");
+        if (!btn) return;
+        var url = btn.getAttribute("data-ack-url");
+        var keys = [];
+        var abnormal = 0;
+        (nodes || []).forEach(function (node) {
+            if (!node || !node.getAttribute) return;
+            var id = node.getAttribute("data-notif-id");
+            if (!id || ackedNotices[id]) return;
+            var bellCard = $("#notifPopover [data-notif-id='" + id + "']");
+            if (bellCard && bellCard.classList.contains("is-read")) {
+                ackedNotices[id] = true;
+                return;
+            }
+            if (!bellCard) return;
+            ackedNotices[id] = true;
+            keys.push(id);
+            bellCard.classList.add("is-read");
+            var flag = bellCard.getAttribute("data-abnormal");
+            if (flag === "1" || flag === "true") abnormal += 1;
+        });
+        if (!keys.length || !url) return;
+
+        DC.paintNoticeCounts(
+            Math.max(0, shownCount("[data-notif-count]") - keys.length),
+            Math.max(0, shownCount("[data-nav-count='alerts']") - abnormal)
+        );
+
+        var body = new FormData();
+        keys.forEach(function (k) { body.append("keys", k); });
+        var token = tokenFor();
+        if (token) body.append("__RequestVerificationToken", token);
+        DC.noticePending += 1;
+        fetch(url, {
+            method: "POST",
+            body: body,
+            credentials: "same-origin",
+            keepalive: true,
+            headers: {
+                "X-Requested-With": "XMLHttpRequest",
+                "RequestVerificationToken": token || ""
+            }
+        }).then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (data) {
+                if (data) DC.paintNoticeCounts(data.unread, data.abnormalUnread);
+            })
+            .catch(function () { })
+            .finally(function () { DC.noticePending = Math.max(0, DC.noticePending - 1); });
+    };
+
     /* ── modal ──────────────────────────────────────────── */
     var modalSeq = 0;
 
@@ -997,6 +1070,7 @@
         bindResultsFilters(root);
         prefillResultsSearch(root);
         bindAppointmentWhen(root);
+        bindReleaseGuards(root);
 
         // Auto-run any inline init scripts shipped with a partial.
         $$("[data-dc-autofocus]", root).forEach(function (n) { n.focus({ preventScroll: true }); });
@@ -1171,6 +1245,42 @@
         runFilter(input);
     }
 
+    function openLinkedResult() {
+        var params = new URLSearchParams(window.location.search);
+        var id = params.get("id");
+        if (!id) {
+            var parts = window.location.pathname.split("/").filter(Boolean);
+            var last = parts[parts.length - 1] || "";
+            if (/^\d+$/.test(last)) id = last;
+        }
+        if (!id) return;
+        var row = document.querySelector('[data-dc-expand-toggle][data-request-id="' + id + '"]');
+        if (!row) return;
+        var scope = row.closest("[data-dc-page-size]");
+        if (scope) {
+            var hits = $$("[data-dc-filter-row]", scope).filter(function (hit) {
+                return hit.getAttribute("data-dc-hit") !== "0";
+            });
+            var index = hits.indexOf(row);
+            var size = parseInt(scope.getAttribute("data-dc-page-size") || "5", 10);
+            if (index >= 0 && size > 0) {
+                scope.dataset.dcPage = String(Math.floor(index / size) + 1);
+                applyPager(scope);
+            }
+        }
+        row.hidden = false;
+        row.classList.add("is-open");
+        row.setAttribute("aria-expanded", "true");
+        syncExpandPanel(row);
+        var item = params.get("item");
+        var panel = row.nextElementSibling;
+        var target = item && panel ? panel.querySelector('[data-item-id="' + item + '"]') : row;
+        if (target) {
+            target.classList.add("is-linked");
+            target.scrollIntoView({ block: "center" });
+        }
+    }
+
     function syncExpandPanel(row) {
         var panel = row.nextElementSibling;
         if (!panel || !panel.classList.contains("dc-expand-panel")) return;
@@ -1330,6 +1440,75 @@
         });
     }
 
+    var mixedEmailMessage = "Abnormal results cannot be e-mailed directly. Book an appointment and confirm you discussed them with the patient.";
+
+    function selectionState(form) {
+        var modeEl = form.querySelector("input[name='releaseMode']:checked");
+        var mode = modeEl ? modeEl.value : "results";
+        var selected = $$("input[name='requestItemIds']:checked", form);
+        var abnormal = 0;
+        selected.forEach(function (box) {
+            if (box.getAttribute("data-abnormal") === "1") abnormal += 1;
+        });
+        if (abnormal > 0 && mode !== "appointment") mode = "appointment";
+        return {
+            mode: mode,
+            count: selected.length,
+            abnormal: abnormal,
+            normal: selected.length - abnormal,
+            blocksEmail: abnormal > 0,
+            needsConsult: abnormal > 0
+        };
+    }
+
+    function bindReleaseGuards(root) {
+        $$("form[action*='ReleaseResults']", root).forEach(function (form) {
+            if (form.dataset.releaseReady === "1") return;
+            form.dataset.releaseReady = "1";
+            var sync = function () {
+                var state = selectionState(form);
+                var warn = form.querySelector("[data-mixed-warn]");
+                var consult = form.querySelector("[data-consult]");
+                var confirmBox = form.querySelector("[name='consultationConfirmed']");
+                var email = form.querySelector("input[name='releaseMode'][value='results']");
+                var appt = form.querySelector("input[name='releaseMode'][value='appointment']");
+                var button = form.querySelector("[data-release-submit]");
+                var label = form.querySelector("[data-release-label]");
+                if (email) email.disabled = state.blocksEmail;
+                if (state.blocksEmail && appt && !appt.checked) {
+                    appt.checked = true;
+                    appt.dispatchEvent(new Event("change", { bubbles: true }));
+                    return;
+                }
+                if (warn) warn.hidden = !state.blocksEmail;
+                if (consult) consult.hidden = !state.needsConsult;
+                if (confirmBox) confirmBox.required = state.needsConsult;
+                var consultMissing = state.needsConsult && (!confirmBox || !confirmBox.checked);
+                if (button) button.disabled = consultMissing || state.count === 0;
+                if (label) label.textContent = state.mode === "appointment" ? "Book appointment" : "Release results";
+            };
+            on(form, "change", sync);
+            on(form, "submit", function (ev) {
+                var state = selectionState(form);
+                var confirmBox = form.querySelector("[name='consultationConfirmed']");
+                var blocked = state.blocksEmail && state.mode !== "appointment";
+                var consultMissing = state.needsConsult && (!confirmBox || !confirmBox.checked);
+                if (!blocked && !consultMissing) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                DC.confirm({
+                    title: blocked ? "Cannot e-mail this selection" : "Discussion not confirmed",
+                    message: blocked
+                        ? mixedEmailMessage
+                        : "Confirm that you discussed these results directly with the patient before booking the appointment.",
+                    confirmText: "OK",
+                    cancelText: "Close"
+                });
+            });
+            sync();
+        });
+    }
+
     /* ── global delegated events ────────────────────────── */
     on(document, "click", function (e) {
         var closer = e.target.closest("[data-dc-close]");
@@ -1376,6 +1555,7 @@
             expandRow.classList.toggle("is-open", !open);
             expandRow.setAttribute("aria-expanded", open ? "false" : "true");
             panel.hidden = open;
+            if (!open) DC.acknowledge($$("[data-notif-id]", panel));
             return;
         }
 
@@ -1640,10 +1820,26 @@
             if (window.innerWidth > 960) closeSidebar();
         }, 150));
 
-        // Notifications popover.
+        // Notifications popover. The badge is the unread count.
         var notifBtn = $("#notifBtn"), notifPop = $("#notifPopover");
 
+        function applyNotifFilter() {
+            if (!notifPop) return;
+            var filter = ($("[data-notif-filter]", notifPop) || {}).value || "all";
+            var shown = 0;
+            $$("[data-notif-id]", notifPop).forEach(function (card) {
+                var isRead = card.classList.contains("is-read");
+                var visible = filter === "all" || (filter === "read" ? isRead : !isRead);
+                card.hidden = !visible;
+                if (visible) shown += 1;
+            });
+            var empty = $("[data-notif-filter-empty]", notifPop);
+            if (empty) empty.hidden = shown !== 0 || !$("[data-notif-id]", notifPop);
+        }
+
         if (notifBtn && notifPop) {
+            applyNotifFilter();
+            on($("[data-notif-filter]", notifPop), "change", applyNotifFilter);
             on(notifBtn, "click", function (e) {
                 e.stopPropagation();
                 var open = notifPop.classList.toggle("is-open");
@@ -1651,11 +1847,31 @@
             });
 
             on(document, "click", function (e) {
-                if (!notifPop.contains(e.target) && e.target !== notifBtn) {
+                var card = e.target.closest("[data-notif-id]");
+                if (card) {
+                    DC.acknowledge([card]);
+                    card.classList.add("is-read");
+                    applyNotifFilter();
+                }
+                if (!notifPop.contains(e.target) && e.target !== notifBtn && !notifBtn.contains(e.target)) {
                     notifPop.classList.remove("is-open");
                     notifBtn.setAttribute("aria-expanded", "false");
                 }
             });
+
+            var countUrl = notifBtn.getAttribute("data-count-url");
+            if (countUrl) {
+                setInterval(function () {
+                    if (document.hidden || DC.noticePending) return;
+                    fetch(countUrl, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" })
+                        .then(function (res) { return res.ok ? res.json() : null; })
+                        .then(function (data) {
+                            if (!data || DC.noticePending) return;
+                            DC.paintNoticeCounts(data.unread, data.abnormalUnread);
+                        })
+                        .catch(function () { });
+                }, 15000);
+            }
         }
 
         // Account menu.
@@ -1693,6 +1909,7 @@
         initShell();
         initFlash();
         hydrate(document);
+        openLinkedResult();
     }
 
     if (document.readyState === "loading") {

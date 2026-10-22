@@ -149,9 +149,9 @@
                    aria-current="@(on ? "page" : null)">
                     <i class="bi @link.Icon" aria-hidden="true"></i>
                     <span class="app-link-text">@link.Text</span>
-                    @if (link.Badge > 0)
+                    @if (link.Badge > 0 || link.Keys.Contains("alerts"))
                     {
-                        <span class="app-nav-badge">@link.Badge</span>
+                        <span class="app-nav-badge" data-nav-count="@(link.Keys.Contains("alerts") ? "alerts" : null)" @(link.Badge == 0 ? "hidden" : null)>@link.Badge</span>
                     }
                 </a>
             }

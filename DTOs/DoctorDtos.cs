@@ -26,6 +26,12 @@ public class ReleaseResultsDto
     public string? ReleaseMode { get; set; }
     public string? Note { get; set; }
     public DateTime? AppointmentAt { get; set; }
+
+    /// <summary>Doctor confirmed they discussed abnormal findings with the patient before booking.</summary>
+    public bool ConsultationConfirmed { get; set; }
+
+    /// <summary>Verified tests to include. Empty means every verified test that has not been sent yet.</summary>
+    public List<int> RequestItemIds { get; set; } = new();
 }
 
 /// <summary>Dashboard headline counts for the doctor overview.</summary>

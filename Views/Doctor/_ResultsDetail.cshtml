@@ -129,7 +129,7 @@
                         }
                     }
 
-                    <tr class="@rowClass" data-abnormal="@abnormalKey">
+                    <tr class="@rowClass" data-abnormal="@abnormalKey" data-item-id="@item.RequestItemId" @(item.HasResult ? Html.Raw($"data-notif-id=\"item-{item.RequestItemId}\"") : null)>
                         <td class="rs-col-status">
                             <div class="rs-status rs-status--@statusTone">
                                 <span class="rs-status__badge">@statusLabel</span>
@@ -219,7 +219,11 @@
 
     <div class="dc-record__foot">
         <span class="td-sm">
-            @if (Model.Status == RequestStatus.Released && Model.ReleaseMode == "appointment")
+            @if (Model.CanNotify && Model.AppointmentAt != null)
+            {
+                <text>Appointment with @patient.FullName on @Model.AppointmentAt?.ToString("dd MMM yyyy, HH:mm"). You can still e-mail the result numbers.</text>
+            }
+            else if (Model.Status == RequestStatus.Released && Model.ReleaseMode == "appointment")
             {
                 <text>Appointment with @patient.FullName on @((Model.AppointmentAt ?? Model.ReleasedAt)?.ToString("dd MMM yyyy, HH:mm")). Result numbers were not sent.</text>
             }
@@ -227,13 +231,13 @@
             {
                 <text>Released to @patient.Email on @Model.ReleasedAt?.ToString("dd MMM yyyy, HH:mm")</text>
             }
-            else if (RequestStatus.CanRelease(Model.Status) && abnormal > 0)
+            else if (Model.CanNotify && abnormal > 0)
             {
-                <text>These results are out of range. Book an appointment to discuss them. The numbers are not sent to the patient.</text>
+                <text>Some results are out of range. E-mail normal results on their own, or book an appointment to discuss the abnormal ones.</text>
             }
-            else if (RequestStatus.CanRelease(Model.Status))
+            else if (Model.CanNotify)
             {
-                <text>The patient cannot see these results until you notify them.</text>
+                <text>The patient cannot see a result until you notify them.</text>
             }
             else
             {
@@ -270,15 +274,14 @@
                     data-dc-eyebrow="Test request">
                 Full history
             </button>
-            @if (RequestStatus.CanRelease(Model.Status))
+            @if (Model.CanNotify)
             {
-                var book = abnormal > 0;
                 <button type="button" class="btn btn-sm"
                         data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = Model.RequestId })"
-                        data-dc-title="@(book ? "Book appointment" : "Notify patient")"
+                        data-dc-title="Notify patient"
                         data-dc-size="lg"
                         data-dc-eyebrow="@Model.RequestNumber">
-                    @(book ? "Book appointment" : "Notify")
+                    Notify
                 </button>
             }
         </span>

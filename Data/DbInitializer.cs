@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NMB_HlabSystem_Backend_.Models;
+using SpecimenStorage = NMB_HlabSystem_Backend_.Doctor.SpecimenStorage;
 using NMB_HlabSystem_Backend_.Models.LabWorkflow;
 using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.Utilities;
@@ -279,7 +280,7 @@ namespace NMB_HlabSystem_Backend_.Data
             if (db.ChangeTracker.HasChanges())
             {
                 await db.SaveChangesAsync();
-                logger?.LogInformation("Seeded lab workflow status lookup tables.");
+                logger?.LogInformation("✓ Seeded lab workflow status lookup tables.");
             }
         }
 
@@ -481,6 +482,180 @@ namespace NMB_HlabSystem_Backend_.Data
             template.PasswordHash = hasher.HashPassword(template, password);
             db.Users.Add(template);
             await db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Runs comprehensive post-seeding validation and repair.
+        /// Ensures all data is properly linked and ready for IIS publishing.
+        /// Call this after all seeding operations are complete.
+        /// </summary>
+        /// <summary>
+        /// Adds the temperature-specific assays when the catalogue is already seeded,
+        /// and stamps every specimen with its storage zone.
+        /// </summary>
+        public static async Task EnsureSpecimenStorageAsync(ApplicationDbContext db, ILogger? logger)
+        {
+            if (!await db.TestTypes.AnyAsync())
+                return;
+
+            var edta = await db.SampleTypes.FirstOrDefaultAsync(s => s.Name.Contains("EDTA"));
+            var fbc = await db.TestCategories.FirstOrDefaultAsync(c => c.CategoryName.Contains("Full Blood"))
+                ?? await db.TestCategories.FirstOrDefaultAsync();
+            var special = await db.TestCategories.FirstOrDefaultAsync(c => c.CategoryName.Contains("Special"))
+                ?? fbc;
+            if (edta != null && fbc != null && special != null)
+            {
+                async Task Add(string name, TestCategory category, string unit, decimal min, decimal max, int minutes)
+                {
+                    if (await db.TestTypes.AnyAsync(t => t.TestName == name))
+                        return;
+
+                    var test = new TestType
+                    {
+                        TestName = name,
+                        CategoryId = category.Id,
+                        SampleTypeId = edta.Id,
+                        UnitOfMeasurement = unit,
+                        NormalRangeMin = min,
+                        NormalRangeMax = max,
+                        TurnaroundTimeMinutes = minutes,
+                        IsActive = true
+                    };
+                    db.TestTypes.Add(test);
+                    await db.SaveChangesAsync();
+
+                    var techs = await db.LabTechnicianProfiles.Select(p => p.UserId).ToListAsync();
+                    foreach (var techId in techs)
+                    {
+                        db.LabTechnicianTestAssignments.Add(new LabTechnicianTestAssignment
+                        {
+                            LabTechnicianUserId = techId,
+                            TestTypeId = test.Id
+                        });
+                    }
+                    await db.SaveChangesAsync();
+                    logger?.LogInformation("Added storage-zone test {Test}.", name);
+                }
+
+                await Add("Delayed CBC", fbc, "x10³/µL", 4m, 11m, 240);
+                await Add("Sample Retention Archive", special, "archive", 0m, 1m, 1440);
+                await Add("Cold Agglutinin", special, "titre", 0m, 64m, 180);
+                await Add("Cryoglobulin", special, "qual", 0m, 0m, 180);
+            }
+
+            var samples = await db.LabSamples
+                .Include(s => s.RequestItems)
+                .ThenInclude(i => i.TestType)
+                .ThenInclude(t => t.Category)
+                .ToListAsync();
+            var changed = 0;
+            foreach (var sample in samples)
+            {
+                if (SpecimenStorage.IsKnown(sample.StorageLocation))
+                    continue;
+                var item = sample.RequestItems.FirstOrDefault();
+                sample.StorageLocation = SpecimenStorage.ZoneFor(
+                    item?.TestType?.TestName,
+                    item?.TestType?.Category?.CategoryName);
+                changed++;
+            }
+            if (changed > 0)
+            {
+                db.AllowInactiveRequestChanges = true;
+                try
+                {
+                    await db.SaveChangesAsync();
+                }
+                finally
+                {
+                    db.AllowInactiveRequestChanges = false;
+                }
+                logger?.LogInformation("Stamped storage zones on {Count} specimen(s).", changed);
+            }
+        }
+
+        public static async Task ValidateAndRepairAsync(ApplicationDbContext db, ILogger logger)
+        {
+            logger.LogInformation("=== Starting post-seeding validation and repair ===");
+
+            try
+            {
+                // Step 1: Ensure all status lookups exist
+                logger.LogInformation("Step 1/5: Ensuring workflow statuses...");
+                await IisSafeSeeder.EnsureWorkflowStatusesExistAsync(db, logger);
+
+                // Step 2: Repair user profiles
+                logger.LogInformation("Step 2/5: Repairing user profiles...");
+                await IisSafeSeeder.RepairUserProfilesAsync(db, logger);
+
+                // Step 3: Repair lab workflow references
+                logger.LogInformation("Step 3/5: Repairing lab workflow references...");
+                await IisSafeSeeder.RepairLabWorkflowReferencesAsync(db, logger);
+
+                // Step 4: Run comprehensive validation
+                logger.LogInformation("Step 4/5: Running comprehensive validation...");
+                var report = await SeedingDataValidator.ValidateAsync(db, logger);
+
+                if (!report.IsValid)
+                {
+                    logger.LogWarning("Validation found {Count} issue(s)", report.Errors.Count);
+                    foreach (var error in report.Errors)
+                    {
+                        logger.LogWarning("  [{Category}] {Message}", error.Category, error.Message);
+                    }
+                    logger.LogWarning("Review warnings above before deploying to production!");
+                }
+                else
+                {
+                    logger.LogInformation("✓ All validation checks passed - database is ready for IIS publishing");
+                }
+
+                logger.LogInformation("Step 5/6: Assigning specimen storage zones...");
+                await EnsureSpecimenStorageAsync(db, logger);
+
+                // Step 6: Summary
+                logger.LogInformation("Step 6/6: Generating summary...");
+                var summary = new
+                {
+                    Users = await db.Users.CountAsync(),
+                    AdminProfiles = await db.AdminProfiles.CountAsync(),
+                    DoctorProfiles = await db.DoctorProfiles.CountAsync(),
+                    PatientProfiles = await db.PatientProfiles.CountAsync(),
+                    LabTechnicianProfiles = await db.LabTechnicianProfiles.CountAsync(),
+                    LabManagerProfiles = await db.LabManagerProfiles.CountAsync(),
+                    TestTypes = await db.TestTypes.CountAsync(),
+                    TestCategories = await db.TestCategories.CountAsync(),
+                    SampleTypes = await db.SampleTypes.CountAsync(),
+                    Consumables = await db.Consumables.CountAsync(),
+                    Suppliers = await db.Suppliers.CountAsync(),
+                    LabTestRequests = await db.LabTestRequests.CountAsync(),
+                    LabTestResults = await db.LabTestResults.CountAsync(),
+                    Orders = await db.Orders.CountAsync(),
+                    ConditionCategories = await db.ConditionCategories.CountAsync(),
+                    AllergyCategories = await db.AllergyCategories.CountAsync(),
+                    MedicationCategories = await db.MedicationCategories.CountAsync()
+                };
+
+                logger.LogInformation("=== Seeding Summary ===");
+                logger.LogInformation("Users: {Users} | Profiles: A:{AdminProfiles} D:{DoctorProfiles} P:{PatientProfiles} T:{LabTechnicianProfiles} M:{LabManagerProfiles}",
+                    summary.Users, summary.AdminProfiles, summary.DoctorProfiles, summary.PatientProfiles,
+                    summary.LabTechnicianProfiles, summary.LabManagerProfiles);
+                logger.LogInformation("Lab: {TestTypes} tests | {TestCategories} categories | {SampleTypes} sample types",
+                    summary.TestTypes, summary.TestCategories, summary.SampleTypes);
+                logger.LogInformation("Catalog: {Consumables} consumables | {Suppliers} suppliers | {Orders} orders",
+                    summary.Consumables, summary.Suppliers, summary.Orders);
+                logger.LogInformation("Workflow: {LabTestRequests} requests | {LabTestResults} results",
+                    summary.LabTestRequests, summary.LabTestResults);
+                logger.LogInformation("Clinical: {ConditionCategories} condition cats | {AllergyCategories} allergy cats | {MedicationCategories} medication cats",
+                    summary.ConditionCategories, summary.AllergyCategories, summary.MedicationCategories);
+
+                logger.LogInformation("=== Validation and repair complete ===");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Validation and repair failed!");
+                throw;
+            }
         }
 
         private static string GenerateUniqueSaId(ApplicationDbContext db, UserRole role)

@@ -98,7 +98,7 @@
                             <td class="td-sm">@r.RequestDate.ToString("dd MMM yyyy")</td>
                             <td class="td-sm">@r.Items.Count</td>
                             <td class="td-sm">@Urgency.Label(r.UrgencyLevel)</td>
-                            <td class="td-sm">@(r.Status == RequestStatus.Released && r.ReleasedAt.HasValue ? RequestStatus.Label(r.Status) : RequestStatus.ShortLabel(r.Status))</td>
+                            <td class="td-sm">@r.ActionStatus</td>
                         </tr>
                     }
                 }

@@ -16,7 +16,7 @@
     <div class="alert-list">
         @foreach (var a in Model)
         {
-            var canNotify = RequestStatus.CanRelease(a.RequestStatusKey);
+            var canNotify = a.CanNotify;
             var edgeClass = a.IsCritical
                 ? "is-critical"
                 : (a.UrgencyLevel == Urgency.Stat || a.UrgencyLevel == Urgency.Urgent)
@@ -33,7 +33,7 @@
                         ? "chip chip--warn no-dot"
                         : "chip chip--danger no-dot";
 
-            <article class="alert-card @edgeClass">
+            <article class="alert-card @edgeClass" data-notif-id="item-@a.RequestItemId" data-abnormal="1">
                 <div class="alert-card__main">
                     <div class="alert-card__title-row">
                         <svg class="alert-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -75,15 +75,15 @@
                         <button type="button"
                                 class="btn btn-sm"
                                 data-dc-modal="@Url.Action("ReleaseForm", "Doctor", new { id = a.RequestId })"
-                                data-dc-title="Book appointment"
+                                data-dc-title="Notify patient"
                                 data-dc-eyebrow="@a.RequestNumber"
                                 data-dc-size="lg">
-                            Book appointment
+                            Notify
                         </button>
                     }
                     else
                     {
-                        <button type="button" class="btn btn-sm" disabled title="Notify is available once the laboratory has completed this request.">
+                        <button type="button" class="btn btn-sm" disabled title="Notify is available once a verified result is back.">
                             Notify Patient
                         </button>
                     }

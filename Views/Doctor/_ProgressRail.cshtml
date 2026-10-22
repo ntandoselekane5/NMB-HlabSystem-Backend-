@@ -34,8 +34,6 @@
     }
     else
     {
-        <span class="chip chip--@RequestStatus.Tone(Model.Status)">@RequestStatus.Outcome(Model.Status, Model.ReleaseMode)</span>
-        <strong>@RequestStatus.Outcome(Model.Status, Model.ReleaseMode).</strong>
         @(Model.Status == RequestStatus.Released && Model.ReleaseMode == "appointment"
             ? $"Appointment booked for {(Model.AppointmentAt ?? Model.ReleasedAt):dd MMM yyyy, HH:mm}. The result numbers were not sent."
             : RequestStatus.Meaning(Model.Status))

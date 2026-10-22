@@ -45,8 +45,35 @@ namespace NMB_HlabSystem_Backend_.Doctor
         /// <summary>Row label. An appointment request is not a release of the result numbers.</summary>
         public static string Outcome(string? status, string? releaseMode) =>
             status == Released && string.Equals(releaseMode, "appointment", StringComparison.OrdinalIgnoreCase)
-                ? "Appointment requested"
+                ? "Appointment Requested"
                 : ShortLabel(status);
+
+        /// <summary>
+        /// Completed is only the state when results have just arrived from the technician.
+        /// After a clinical action the chip lists those actions in the order they happened,
+        /// and Completed is not combined with them.
+        /// </summary>
+        public static string ActionHistory(
+            string? status,
+            DateTime? labCompletedAt,
+            DateTime? resultsReleasedAt,
+            DateTime? appointmentRequestedAt)
+        {
+            _ = labCompletedAt;
+            var marks = new List<(DateTime At, int Tie, string Label)>();
+            if (resultsReleasedAt.HasValue)
+                marks.Add((resultsReleasedAt.Value, 1, "Released"));
+            if (appointmentRequestedAt.HasValue)
+                marks.Add((appointmentRequestedAt.Value, 2, "Appointment Requested"));
+
+            if (marks.Count == 0)
+                return ShortLabel(status);
+
+            return string.Join(" / ", marks
+                .OrderBy(m => m.At)
+                .ThenBy(m => m.Tie)
+                .Select(m => m.Label));
+        }
 
         public static string Tone(string? status) => status switch
         {
@@ -242,6 +269,7 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string Barcode { get; set; } = "";
         public string SampleType { get; set; } = "";
         public string TubeColour { get; set; } = "";
+        public string StorageZone { get; set; } = "";
         public DateTime? ReceivedAt { get; set; }
     }
 
@@ -260,8 +288,13 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string? VerifiedBy { get; set; }
         public DateTime? CompletedAt { get; set; }
         public DateTime? VerifiedAt { get; set; }
+        public DateTime? ReleasedToPatientAt { get; set; }
 
         public bool HasResult => !string.IsNullOrWhiteSpace(ResultValue);
+        public bool ReleasedToPatient => ReleasedToPatientAt.HasValue;
+
+        /// <summary>A verified result the doctor has not e-mailed yet.</summary>
+        public bool CanSend => HasResult && !ReleasedToPatient;
     }
 
     /// <summary>A published result the patient has shared with the current doctor.</summary>
@@ -320,9 +353,15 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string? CancelledBy { get; set; }
 
         public DateTime? ReleasedAt { get; set; }
+        public DateTime? LabCompletedAt { get; set; }
+        public DateTime? ResultsReleasedAt { get; set; }
+        public DateTime? AppointmentRequestedAt { get; set; }
         public DateTime? AppointmentAt { get; set; }
         public string? ReleaseNote { get; set; }
         public string? ReleaseMode { get; set; }
+
+        /// <summary>Status chip that keeps the order of completion, release, and appointment.</summary>
+        public string ActionStatus => RequestStatus.ActionHistory(Status, LabCompletedAt, ResultsReleasedAt, AppointmentRequestedAt);
 
         public bool IsActive { get; set; } = true;
 
@@ -333,6 +372,9 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public bool HasAbnormal => AbnormalCount > 0;
         public int ResultedCount => Items.Count(i => i.HasResult);
         public bool IsInterim => !IsReadOnly && ResultedCount > 0 && ResultedCount < Items.Count;
+
+        /// <summary>At least one verified test can still be e-mailed, even if other tests on the request are still in the lab.</summary>
+        public bool CanNotify => !IsReadOnly && Items.Any(i => i.CanSend);
     }
 
     public class DocAlert
@@ -351,9 +393,30 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string CategoryName { get; set; } = "";
         public string UrgencyLevel { get; set; } = Urgency.Routine;
         public string RequestStatusKey { get; set; } = "";
+        public bool CanNotify { get; set; }
         public DateTime At { get; set; }
         public string PatientSaId { get; set; } = "";
         public string TechnicianNotes { get; set; } = "";
         public bool IsCritical => Flag == "Critical";
+    }
+
+    /// <summary>One row in the doctor notification bell. Unread rows drive the badge.</summary>
+    public class DocNotice
+    {
+        public string Key { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Meta { get; set; } = "";
+        public int RequestId { get; set; }
+        public int? RequestItemId { get; set; }
+        public bool IsAbnormal { get; set; }
+        public bool IsRead { get; set; }
+        public DateTime At { get; set; }
+    }
+
+    public class DocNotificationSnapshot
+    {
+        public List<DocNotice> Notices { get; set; } = new();
+        public int UnreadCount { get; set; }
+        public int AbnormalUnreadCount { get; set; }
     }
 }

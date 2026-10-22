@@ -672,12 +672,32 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     public List<(string SampleType, string TubeColour, List<string> Tests)> RequiredSamples(
         IEnumerable<int> testTypeIds)
     {
+        return AllocateSpecimens(testTypeIds)
+            .Select(a => (a.SampleType, a.TubeColour, a.TestNames))
+            .ToList();
+    }
+
+    public List<SpecimenAllocation> AllocateSpecimens(IEnumerable<int> testTypeIds)
+    {
         return testTypeIds
+            .Distinct()
             .Select(TestTypeOf)
             .Where(t => t != null)
-            .GroupBy(t => (t!.SampleType, t.TubeColour))
-            .Select(g => (g.Key.SampleType, g.Key.TubeColour, g.Select(t => t!.TestName).ToList()))
-            .OrderBy(g => g.SampleType)
+            .GroupBy(t => (
+                Zone: SpecimenStorage.ZoneFor(t!.TestName, CategoryNameOf(t.CategoryId)),
+                t.SampleType,
+                t.TubeColour))
+            .Select(g => new SpecimenAllocation
+            {
+                StorageZone = g.Key.Zone,
+                SampleType = g.Key.SampleType,
+                TubeColour = g.Key.TubeColour,
+                TestTypeIds = g.Select(t => t!.TestTypeId).ToList(),
+                TestNames = g.Select(t => t!.TestName).OrderBy(n => n).ToList()
+            })
+            .OrderBy(a => a.StorageZone)
+            .ThenBy(a => a.SampleType)
+            .ThenBy(a => a.TubeColour)
             .ToList();
     }
 
@@ -833,8 +853,14 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             if (i.SampleId == null || i.SampleId <= 0)
             {
                 var tt = TestTypeOf(i.TestTypeId);
+                var zone = tt == null
+                    ? SpecimenStorage.Ambient
+                    : SpecimenStorage.ZoneFor(tt.TestName, CategoryNameOf(tt.CategoryId));
                 var sample = r.Samples.FirstOrDefault(s =>
-                    tt != null && s.SampleType == tt.SampleType);
+                    tt != null &&
+                    s.SampleType == tt.SampleType &&
+                    (string.IsNullOrWhiteSpace(s.StorageZone) || s.StorageZone == zone))
+                    ?? r.Samples.FirstOrDefault(s => tt != null && s.SampleType == tt.SampleType);
                 i.SampleId = sample?.SampleId;
             }
         }
@@ -860,7 +886,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .Select(c => (c ?? "").Trim().ToUpperInvariant())
             .Where(c => c.Length > 0)
             .ToList();
-        var required = RequiredSamples(tests);
+        var allocations = AllocateSpecimens(tests);
         var urgency = IsKnownUrgency(dto.Urgency) ? dto.Urgency! : Urgency.Routine;
 
         var request = new DocRequest
@@ -874,20 +900,31 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             ClinicalNotes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
             RequestNumber = NextRequestNumber(),
             Items = tests
-                .Select(id => new DocRequestItem
+                .Select(id =>
                 {
-                    TestTypeId = id,
-                    Status = ItemStatus.Submitted
+                    var index = allocations.FindIndex(a => a.TestTypeIds.Contains(id));
+                    return new DocRequestItem
+                    {
+                        TestTypeId = id,
+                        SampleId = index >= 0 ? index + 1 : null,
+                        Status = ItemStatus.Submitted
+                    };
                 })
                 .ToList(),
             Samples = codes
-                .Select((code, i) => new DocSample
+                .Select((code, i) =>
                 {
-                    Barcode = code,
-                    SampleType = i < required.Count
-                        ? required[i].SampleType
-                        : (required.FirstOrDefault().SampleType ?? "EDTA whole blood"),
-                    TubeColour = i < required.Count ? required[i].TubeColour : ""
+                    var alloc = i < allocations.Count ? allocations[i] : null;
+                    return new DocSample
+                    {
+                        SampleId = i + 1,
+                        Barcode = code,
+                        SampleType = alloc?.SampleType
+                            ?? allocations.FirstOrDefault()?.SampleType
+                            ?? "EDTA whole blood",
+                        TubeColour = alloc?.TubeColour ?? "",
+                        StorageZone = alloc?.StorageZone ?? SpecimenStorage.Ambient
+                    };
                 })
                 .ToList()
         };
@@ -943,6 +980,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                 Barcode = string.IsNullOrWhiteSpace(s.Barcode) ? null : s.Barcode.Trim().ToUpperInvariant(),
                 SampleTypeName = s.SampleType,
                 TubeColour = s.TubeColour,
+                StorageLocation = string.IsNullOrWhiteSpace(s.StorageZone) ? SpecimenStorage.Ambient : s.StorageZone,
                 ReceivedAt = s.ReceivedAt
             };
             entity.Samples.Add(sampleEntity);
@@ -1096,36 +1134,66 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .FirstOrDefault(r => r.TestRequestId == dto.RequestId && r.DoctorUserId == CurrentDoctorId);
         if (entity == null) return null;
 
-        var currentStatus = ToDoctorRequestStatus(entity.RequestStatusId);
-        if (!DocRequestStatus.CanRelease(currentStatus))
+        if (ToDoctorRequestStatus(entity.RequestStatusId) == DocRequestStatus.Cancelled)
             return RequestOfForDoctor(entity.TestRequestId);
 
-        // Do not release to the patient until every line has been peer-verified.
-        if (entity.RequestItems.Count == 0
-            || entity.RequestItems.Any(i => i.ProgressStatusId != StatusMapper.ProgressVerified))
+        var ready = entity.RequestItems
+            .Where(i => i.ProgressStatusId == StatusMapper.ProgressVerified
+                        && !string.IsNullOrWhiteSpace(i.ResultValue)
+                        && i.ReleasedToPatientAt == null)
+            .ToList();
+        var wanted = dto.RequestItemIds ?? new List<int>();
+        var chosen = wanted.Count == 0
+            ? ready
+            : ready.Where(i => wanted.Contains(i.RequestItemId)).ToList();
+        if (chosen.Count == 0)
             return RequestOfForDoctor(entity.TestRequestId);
 
         var now = DateTime.Now;
-        // Out-of-range results are discussed in person. The numbers are not released.
-        var abnormal = entity.RequestItems.Any(i => i.IsAbnormal);
-        var mode = abnormal || dto.ReleaseMode == "appointment" ? "appointment" : "results";
-        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+        var mode = string.Equals(dto.ReleaseMode, "appointment", StringComparison.OrdinalIgnoreCase)
+            ? "appointment"
+            : "results";
+        var selectionHasAbnormal = chosen.Any(i => i.IsAbnormal);
+        if (mode == "results" && selectionHasAbnormal)
+            return RequestOfForDoctor(entity.TestRequestId);
+        if (mode == "appointment" && selectionHasAbnormal && !dto.ConsultationConfirmed)
+            return RequestOfForDoctor(entity.TestRequestId);
 
-        entity.RequestStatusId = StatusMapper.RequestReleased;
-        entity.ReleasedAt = now;
-        entity.ReleaseMode = mode;
+        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+        var names = string.Join(", ", chosen.Select(i => i.TestType?.TestName ?? "Test"));
+
         entity.ReleaseNote = note;
-        entity.AppointmentAt = mode == "appointment" ? (dto.AppointmentAt ?? now) : null;
         entity.UpdatedAt = now;
 
-        // PatientTestResults FK PatientProfiles - create a profile if an older row is missing one.
         EnsurePatientProfile(entity.PatientUserId);
 
-        // Only a normal release publishes the numbers. An appointment request leaves them unpublished.
-        if (mode == "results")
+        if (mode == "appointment")
         {
-            foreach (var item in entity.RequestItems)
+            entity.ReleaseMode = "appointment";
+            entity.AppointmentAt = dto.AppointmentAt ?? now;
+            entity.AppointmentRequestedAt ??= now;
+            if (dto.ConsultationConfirmed && entity.ConsultationConfirmedAt == null)
             {
+                entity.ConsultationConfirmedAt = now;
+                entity.ConsultationConfirmedByUserId = CurrentDoctorId;
+                _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
+                {
+                    TestRequestId = entity.TestRequestId,
+                    At = now,
+                    Label = "Direct discussion confirmed",
+                    ByName = DoctorName,
+                    Detail = $"Doctor user id {CurrentDoctorId} confirmed a direct discussion with the patient at {now:yyyy-MM-dd HH:mm}."
+                });
+            }
+        }
+        else
+        {
+            if (entity.ReleaseMode != "appointment")
+                entity.ReleaseMode = "results";
+            entity.ResultsReleasedAt ??= now;
+            foreach (var item in chosen)
+            {
+                item.ReleasedToPatientAt = now;
                 var testName = item.TestType?.TestName ?? "Lab result";
                 var category = item.TestType?.Category?.CategoryName ?? "General";
                 var published = _db.PatientTestResults
@@ -1153,6 +1221,28 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             }
         }
 
+        var stillOpen = entity.RequestItems.Any(i =>
+            i.ProgressStatusId != StatusMapper.ProgressCancelled && i.ReleasedToPatientAt == null);
+        var openItems = entity.RequestItems
+            .Where(i => i.ProgressStatusId != StatusMapper.ProgressCancelled)
+            .ToList();
+        var everyVerified = openItems.Count > 0
+            && openItems.All(i => i.ProgressStatusId == StatusMapper.ProgressVerified);
+        if (everyVerified)
+        {
+            entity.LabCompletedAt ??= openItems
+                .Select(i => i.VerifiedAt)
+                .Where(v => v.HasValue)
+                .Select(v => v!.Value)
+                .DefaultIfEmpty(now)
+                .Max();
+        }
+        if (!stillOpen || (mode == "appointment" && everyVerified))
+        {
+            entity.RequestStatusId = StatusMapper.RequestReleased;
+            entity.ReleasedAt ??= now;
+        }
+
         _db.LabRequestTimelineEvents.Add(new LabRequestTimelineEvent
         {
             TestRequestId = entity.TestRequestId,
@@ -1162,27 +1252,33 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                 : "Patient notified of results",
             ByName = DoctorName,
             Detail = mode == "appointment"
-                ? $"Appointment booked for {entity.AppointmentAt:dd MMM yyyy, HH:mm}."
-                : "Results released to the patient portal."
+                ? $"Appointment booked for {entity.AppointmentAt:dd MMM yyyy, HH:mm}. Result numbers were not included."
+                : $"Sent to the patient: {names}."
         });
 
         _db.SaveChanges();
         if (mode == "results")
             OrderingConsent.Ensure(_db, entity.PatientUserId);
 
+        AcknowledgeAlerts(chosen.Select(i => "item-" + i.RequestItemId));
+
         var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == entity.PatientUserId);
-        if (patient != null && _email != null)
+        var releasedView = RequestOfForDoctor(entity.TestRequestId);
+        if (patient != null && _email != null && releasedView != null)
         {
+            var sentIds = chosen.Select(i => i.RequestItemId).ToHashSet();
+            var mailed = mode == "results"
+                ? CloneForMail(releasedView, sentIds)
+                : releasedView;
             var body = mode == "appointment"
                 ? $"<p>Hello {patient.FirstName},</p><p>Your doctor has booked an appointment with you on <b>{entity.AppointmentAt:dddd d MMMM yyyy}</b> at <b>{entity.AppointmentAt:HH:mm}</b> to discuss your laboratory results for request <b>{entity.RequestNumber}</b>.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note: {System.Net.WebUtility.HtmlEncode(note)}</p>")
-                : $"<p>Hello {patient.FirstName},</p><p>Your laboratory results for request <b>{entity.RequestNumber}</b> are attached and are also available in the patient portal.</p>"
+                : $"<p>Hello {patient.FirstName},</p><p>Laboratory results for <b>{System.Net.WebUtility.HtmlEncode(names)}</b> on request <b>{entity.RequestNumber}</b> are attached and are also available in the patient portal.</p>"
                   + (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Note from your doctor: {System.Net.WebUtility.HtmlEncode(note)}</p>");
 
-            var released = RequestOfForDoctor(entity.TestRequestId);
             byte[]? pdf = null;
-            if (mode == "results" && released != null)
-                pdf = DoctorResultPdf.Build(released, PatientOf(released.PatientId), DoctorName, TestTypeOf, note);
+            if (mode == "results")
+                pdf = DoctorResultPdf.Build(mailed, PatientOf(mailed.PatientId), DoctorName, TestTypeOf, note);
 
             _ = _email.SendAsync(
                 patient.Email,
@@ -1190,12 +1286,34 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                     ? $"Appointment booked - {entity.RequestNumber}"
                     : $"Results available - {entity.RequestNumber}",
                 body,
-                pdf == null ? null : DoctorResultPdf.FileName(released!),
+                pdf == null ? null : DoctorResultPdf.FileName(mailed),
                 pdf);
-            return released;
         }
 
-        return RequestOfForDoctor(entity.TestRequestId);
+        return releasedView;
+    }
+
+    private static DocRequest CloneForMail(DocRequest source, HashSet<int> itemIds)
+    {
+        return new DocRequest
+        {
+            RequestId = source.RequestId,
+            RequestNumber = source.RequestNumber,
+            PatientId = source.PatientId,
+            DoctorId = source.DoctorId,
+            RequestDate = source.RequestDate,
+            UpdatedAt = source.UpdatedAt,
+            Status = source.Status,
+            UrgencyLevel = source.UrgencyLevel,
+            ClinicalNotes = source.ClinicalNotes,
+            ReleasedAt = source.ReleasedAt,
+            AppointmentAt = source.AppointmentAt,
+            ReleaseNote = source.ReleaseNote,
+            ReleaseMode = source.ReleaseMode,
+            Samples = source.Samples,
+            Timeline = source.Timeline,
+            Items = source.Items.Where(i => itemIds.Contains(i.RequestItemId)).ToList()
+        };
     }
 
     public void ApplyFlag(DocRequestItem item)
@@ -1256,6 +1374,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                         CategoryName = CategoryNameOf(tt?.CategoryId ?? 0),
                         UrgencyLevel = r.UrgencyLevel,
                         RequestStatusKey = r.Status,
+                        CanNotify = r.CanNotify,
                         TechnicianNotes = string.IsNullOrWhiteSpace(i.TechnicianNotes)
                             ? "-"
                             : i.TechnicianNotes,
@@ -1273,6 +1392,109 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             !string.IsNullOrWhiteSpace(r.CancelledBy) &&
             !string.Equals(r.CancelledBy, DoctorName, StringComparison.OrdinalIgnoreCase));
 
+    public DocNotificationSnapshot GetNotificationSnapshot(DateTime? from = null, DateTime? to = null)
+    {
+        var start = from ?? DateTime.Now.AddDays(-5);
+        var end = to ?? DateTime.Now;
+        var doctorId = CurrentDoctorId;
+        var read = _db.DoctorAlertReads.AsNoTracking()
+            .Where(r => r.DoctorUserId == doctorId)
+            .Select(r => r.AlertKey)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var notices = new List<DocNotice>();
+        foreach (var request in ForDoctor(doctorId))
+        {
+            if (request.Status == DocRequestStatus.Cancelled &&
+                request.CancelledAt is DateTime cancelledAt &&
+                cancelledAt >= start && cancelledAt <= end &&
+                !string.IsNullOrWhiteSpace(request.CancelledBy) &&
+                !string.Equals(request.CancelledBy, DoctorName, StringComparison.OrdinalIgnoreCase))
+            {
+                var key = "cancel-" + request.RequestId;
+                var patient = PatientOf(request.PatientId);
+                notices.Add(new DocNotice
+                {
+                    Key = key,
+                    Title = $"{request.RequestNumber} cancelled by the lab",
+                    Meta = $"{patient.FullName} · {request.CancelledBy} · {cancelledAt:dd MMM, HH:mm}",
+                    RequestId = request.RequestId,
+                    IsRead = read.Contains(key),
+                    At = cancelledAt
+                });
+            }
+
+            if (request.Status == DocRequestStatus.Cancelled)
+                continue;
+
+            foreach (var item in request.Items.Where(i => i.HasResult))
+            {
+                var at = item.VerifiedAt ?? item.CompletedAt;
+                if (at == null || at < start || at > end)
+                    continue;
+
+                var tt = TestTypeOf(item.TestTypeId);
+                var patient = PatientOf(request.PatientId);
+                var key = "item-" + item.RequestItemId;
+                var testName = tt?.TestName ?? "Result";
+                notices.Add(new DocNotice
+                {
+                    Key = key,
+                    Title = item.IsAbnormal
+                        ? $"{testName} {(item.Flag == "Critical" ? "- critical" : "- abnormal")}"
+                        : $"{testName} ready",
+                    Meta = $"{patient.FullName} · {item.ResultValue} {tt?.Unit} · {at:dd MMM, HH:mm}",
+                    RequestId = request.RequestId,
+                    RequestItemId = item.RequestItemId,
+                    IsAbnormal = item.IsAbnormal,
+                    IsRead = read.Contains(key),
+                    At = at.Value
+                });
+            }
+        }
+
+        var ordered = notices.OrderByDescending(n => n.At).ToList();
+        return new DocNotificationSnapshot
+        {
+            Notices = ordered,
+            UnreadCount = ordered.Count(n => !n.IsRead),
+            AbnormalUnreadCount = ordered.Count(n => n.IsAbnormal && !n.IsRead)
+        };
+    }
+
+    public void AcknowledgeAlerts(IEnumerable<string>? keys)
+    {
+        var wanted = (keys ?? Array.Empty<string>())
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .Select(k => k.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (wanted.Count == 0)
+            return;
+
+        var doctorId = CurrentDoctorId;
+        var existing = _db.DoctorAlertReads
+            .Where(r => r.DoctorUserId == doctorId && wanted.Contains(r.AlertKey))
+            .Select(r => r.AlertKey)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var now = DateTime.Now;
+        foreach (var key in wanted)
+        {
+            if (existing.Contains(key))
+                continue;
+            _db.DoctorAlertReads.Add(new DoctorAlertRead
+            {
+                DoctorUserId = doctorId,
+                AlertKey = key,
+                ReadAt = now
+            });
+        }
+
+        if (wanted.Any(k => !existing.Contains(k)))
+            _db.SaveChanges();
+    }
+
     public DashboardStatsDto GetDashboardStats()
     {
         var mine = ForDoctor().ToList();
@@ -1280,7 +1502,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         return new DashboardStatsDto
         {
             SubmittedToday = mine.Count(r => r.RequestDate.Date == today),
-            AwaitingRelease = mine.Count(r => r.Status == DocRequestStatus.Completed),
+            AwaitingRelease = mine.Count(r => r.CanNotify),
             InLab = mine.Count(r =>
                 r.Status == DocRequestStatus.SamplesReceived ||
                 r.Status == DocRequestStatus.InProgress),
@@ -1513,6 +1735,9 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             CancelledAt = e.CancelledAt,
             CancelledBy = e.CancelledBy,
             ReleasedAt = e.ReleasedAt,
+            LabCompletedAt = e.LabCompletedAt,
+            ResultsReleasedAt = e.ResultsReleasedAt,
+            AppointmentRequestedAt = e.AppointmentRequestedAt,
             AppointmentAt = e.AppointmentAt,
             ReleaseNote = e.ReleaseNote,
             ReleaseMode = e.ReleaseMode,
@@ -1525,6 +1750,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                     Barcode = s.Barcode ?? "",
                     SampleType = s.SampleTypeName,
                     TubeColour = s.TubeColour ?? "",
+                    StorageZone = ZoneForSample(e, s),
                     ReceivedAt = s.ReceivedAt
                 })
                 .ToList(),
@@ -1543,6 +1769,16 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                 })
                 .ToList()
         };
+    }
+
+    private string ZoneForSample(LabTestRequest request, LabSample sample)
+    {
+        if (SpecimenStorage.IsKnown(sample.StorageLocation))
+            return sample.StorageLocation!;
+
+        var item = request.RequestItems.FirstOrDefault(i => i.SampleId == sample.SampleId);
+        var test = item == null ? null : TestTypeOf(item.TestTypeId);
+        return SpecimenStorage.ZoneFor(test?.TestName, test == null ? null : CategoryNameOf(test.CategoryId));
     }
 
     private static DocRequestItem MapItem(LabRequestItem i, int requestId, bool requestCancelled)
@@ -1565,7 +1801,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             PerformedBy = i.PerformedBy,
             VerifiedBy = i.VerifiedBy,
             CompletedAt = i.CompletedAt,
-            VerifiedAt = i.VerifiedAt
+            VerifiedAt = i.VerifiedAt,
+            ReleasedToPatientAt = i.ReleasedToPatientAt
         };
     }
 

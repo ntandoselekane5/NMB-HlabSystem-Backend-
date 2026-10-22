@@ -22,7 +22,7 @@ namespace NMB_HlabSystem_Backend_.Data
 
         public const string Manager = "manager.demo@nmblab.local";
 
-        /// <summary>Accounts that are deactivated once their historic work has been seeded.</summary>
+       /// <summary>Accounts that are deactivated once their historic work has been seeded.</summary>
         public static readonly string[] Retired = { Doctor5, Tech5 };
 
         public static string Patient(int n) => n == 1 ? "patient.demo@nmblab.local" : $"patient{n}.demo@nmblab.local";

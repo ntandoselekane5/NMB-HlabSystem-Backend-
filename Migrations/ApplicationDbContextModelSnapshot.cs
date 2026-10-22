@@ -163,18 +163,21 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("ImageFileName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Purpose")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("Id");
 
@@ -255,7 +258,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("ConsumableName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -412,6 +416,33 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.ToTable("LabTechnicianTestAssignments");
                 });
 
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.DoctorAlertRead", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AlertKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("DoctorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorUserId", "AlertKey")
+                        .IsUnique();
+
+                    b.ToTable("DoctorAlertReads");
+                });
+
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.LabWorkflow.LabRejectionLog", b =>
                 {
                     b.Property<int>("RejectionLogId")
@@ -481,6 +512,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<int>("ProgressStatusId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReleasedToPatientAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("ResultValue")
                         .HasMaxLength(80)
@@ -720,6 +754,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<DateTime?>("AppointmentAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("AppointmentRequestedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -735,11 +772,20 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<DateTime?>("ConsultationConfirmedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ConsultationConfirmedByUserId")
+                        .HasColumnType("int");
+
                     b.Property<int>("DoctorUserId")
                         .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LabCompletedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("PatientUserId")
                         .HasColumnType("int");
@@ -765,6 +811,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<int>("RequestStatusId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResultsReleasedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -1043,7 +1092,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("CancellationReason")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTime?>("DateCancelled")
                         .HasColumnType("datetime2");
@@ -1059,11 +1109,13 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("OrderNumber")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<int>("SupplierId")
                         .HasColumnType("int");
@@ -1087,7 +1139,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("CancellationReason")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<int>("ConsumableId")
                         .HasColumnType("int");
@@ -1106,7 +1159,8 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.HasKey("Id");
 
@@ -1288,14 +1342,16 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("RefrigeratedStabilityMinutes")
                         .HasColumnType("int");
@@ -1326,18 +1382,21 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("ContactPerson")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("EmailAddress")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
                     b.Property<string>("SupplierName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.HasKey("Id");
 
@@ -1358,11 +1417,13 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("CategoryName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -1412,14 +1473,16 @@ namespace NMB_HlabSystem_Backend_.Migrations
 
                     b.Property<string>("TestName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("TurnaroundTimeMinutes")
                         .HasColumnType("int");
 
                     b.Property<string>("UnitOfMeasurement")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.HasKey("Id");
 
