@@ -1,14 +1,14 @@
 ﻿@using NMB_HlabSystem_Backend_.Models
 @model DoctorUser
 @{
-    ViewData["Title"] = "Delete Doctor";
+    ViewData["Title"] = "Archive Doctor";
     Layout = "~/Views/Shared/_LabManagerLayout.cshtml";
 }
 <div class="row justify-content-center">
     <div class="col-md-7 col-lg-5">
         <div class="nmb-confirm" data-tone="danger">
             <div class="nmb-confirm__icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></div>
-            <h2 class="nmb-confirm__title">Deactivate this doctor?</h2>
+            <h2 class="nmb-confirm__title">Archive this doctor?</h2>
             <p class="nmb-confirm__text">Dr. @Model.Name @Model.Surname will lose access to the portal.</p>
             <dl class="nmb-confirm__facts">
                 <dt>Specialty</dt>
@@ -27,7 +27,7 @@
                 <input type="hidden" name="DoctorID" value="@Model.Id" />
                 <div class="nmb-confirm__actions">
                     <a asp-controller="LabManager" asp-action="Doctors" class="nmb-confirm__btn is-ghost">Cancel</a>
-                    <button type="submit" class="nmb-confirm__btn is-danger">Yes, deactivate</button>
+                    <button type="submit" class="nmb-confirm__btn is-danger">Archive</button>
                 </div>
             </form>
         </div>

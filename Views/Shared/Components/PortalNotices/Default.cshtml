@@ -1,0 +1,39 @@
+@model NMB_HlabSystem_Backend_.ViewComponents.PortalNoticesModel
+<div class="app-bell">
+    <button type="button" class="app-icon-btn" data-app-bell aria-expanded="false" aria-controls="portalNoticesPop"
+            title="Notifications" aria-label="Notifications">
+        <i class="bi bi-bell"></i>
+        @if (Model.Count > 0)
+        {
+            <span class="app-notif-count">@Model.Count</span>
+        }
+    </button>
+    <div class="app-bell-pop" id="portalNoticesPop" role="region" aria-label="Notifications">
+        <div class="app-bell-pop__head">
+            <strong>Notifications</strong>
+            @if (!string.IsNullOrEmpty(Model.SeeAllHref))
+            {
+                <a href="@Url.Content(Model.SeeAllHref)">See all</a>
+            }
+        </div>
+        @if (Model.Count == 0)
+        {
+            <p class="app-bell-pop__empty">No notifications right now.</p>
+        }
+        else
+        {
+            <div class="app-bell-pop__list">
+                @foreach (var item in Model.Items)
+                {
+                    <a class="app-bell-pop__item" href="@Url.Content(item.Href)">
+                        <span>@item.Title</span>
+                        @if (!string.IsNullOrEmpty(item.Meta))
+                        {
+                            <small>@item.Meta</small>
+                        }
+                    </a>
+                }
+            </div>
+        }
+    </div>
+</div>

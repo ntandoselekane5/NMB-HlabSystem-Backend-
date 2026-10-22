@@ -1,0 +1,153 @@
+@{
+    var archiveUrl = ViewData["ArchiveUrl"] as string ?? "";
+    var restoreUrl = ViewData["RestoreUrl"] as string ?? "";
+}
+<style>
+    .mgr-show-archived {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 13px;
+        color: #4a5248;
+        white-space: nowrap;
+    }
+
+    .mgr-archive-row.is-archived { display: none; background: #fafafa; }
+    body.mgr-lists-show-archived .mgr-archive-row.is-archived { display: table-row; }
+
+    .mgr-archived-pill {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #eceae6;
+        color: #5c6560;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+    }
+
+    .mgr-archive {
+        border: 0;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 12px;
+        cursor: pointer;
+        background: #f0e8e8;
+        color: #7a3030;
+    }
+
+    .mgr-archive.is-restore { background: #e6f7ee; color: #187342; }
+    .mgr-archive:hover { filter: brightness(0.97); }
+
+    .mgr-archive-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    .mgr-archive-overlay[hidden] { display: none !important; }
+
+    .mgr-archive-dialog {
+        background: #fff;
+        width: min(100%, 420px);
+        border-radius: 14px;
+        padding: 24px;
+    }
+
+    .mgr-archive-dialog h3 { margin: 0 0 10px; font-size: 18px; color: #1e2420; }
+    .mgr-archive-dialog p { margin: 0; font-size: 13px; line-height: 1.5; color: #4a5248; }
+
+    .mgr-archive-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 22px;
+    }
+
+    .mgr-archive-actions button {
+        border-radius: 8px;
+        padding: 9px 15px;
+        cursor: pointer;
+    }
+
+    .mgr-archive-cancel { border: 1px solid #ddd9d2; background: #fff; }
+    .mgr-archive-confirm { border: 0; background: #7a3030; color: #fff; }
+</style>
+<div id="mgrArchiveModal" class="mgr-archive-overlay" hidden
+     data-archive-url="@archiveUrl" data-restore-url="@restoreUrl"
+     role="dialog" aria-modal="true" aria-labelledby="mgrArchiveTitle">
+    <div class="mgr-archive-dialog">
+        <h3 id="mgrArchiveTitle"></h3>
+        <p id="mgrArchiveText"></p>
+        <form id="mgrArchiveForm" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="mgrArchiveId" />
+            <div class="mgr-archive-actions">
+                <button class="mgr-archive-cancel" type="button" id="mgrArchiveCancel">Cancel</button>
+                <button class="mgr-archive-confirm" type="submit" id="mgrArchiveConfirm"></button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var modal = document.getElementById('mgrArchiveModal');
+    if (!modal || modal.dataset.bound === '1') return;
+    modal.dataset.bound = '1';
+    var form = document.getElementById('mgrArchiveForm');
+    var previous = null;
+
+    function applyFilter() {
+        var box = document.querySelector('[data-mgr-show-archived]');
+        var show = !!(box && box.checked);
+        document.body.classList.toggle('mgr-lists-show-archived', show);
+        var shown = 0;
+        document.querySelectorAll('[data-mgr-archive-row]').forEach(function (row) {
+            var archived = row.getAttribute('data-archived') === 'true';
+            if (show || !archived) shown++;
+        });
+        var empty = document.getElementById('mgrArchiveEmpty');
+        if (empty) empty.hidden = shown !== 0;
+    }
+
+    document.querySelectorAll('[data-mgr-show-archived]').forEach(function (box) {
+        box.addEventListener('change', applyFilter);
+    });
+
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('[data-mgr-archive]');
+        if (!button) return;
+        previous = button;
+        var restoring = button.getAttribute('data-archived') === 'true';
+        var name = button.getAttribute('data-name') || 'this record';
+        var note = button.getAttribute('data-note') || '';
+        document.getElementById('mgrArchiveId').value = button.getAttribute('data-id') || '';
+        form.action = restoring ? modal.getAttribute('data-restore-url') : modal.getAttribute('data-archive-url');
+        document.getElementById('mgrArchiveTitle').textContent = (restoring ? 'Restore' : 'Archive') + ' "' + name + '"?';
+        document.getElementById('mgrArchiveText').textContent = restoring
+            ? 'This record will show in the lists again.'
+            : (note || 'It will be hidden from the working lists. You can restore it later from Show archived.');
+        document.getElementById('mgrArchiveConfirm').textContent = restoring ? 'Restore' : 'Archive';
+        modal.hidden = false;
+        document.getElementById('mgrArchiveCancel').focus();
+    });
+
+    document.getElementById('mgrArchiveCancel').addEventListener('click', function () {
+        modal.hidden = true;
+        if (previous) previous.focus();
+    });
+    modal.addEventListener('click', function (e) { if (e.target === modal) modal.hidden = true; });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) modal.hidden = true;
+    });
+    applyFilter();
+})();
+</script>

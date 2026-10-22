@@ -284,7 +284,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 SameSite = SameSiteMode.Lax,
                 Secure = HttpContext.Request.IsHttps,
                 MaxAge = TimeSpan.FromHours(12),
-                Path = "/"
+                Path = HttpContext.Request.PathBase.HasValue ? HttpContext.Request.PathBase.Value! : "/"
             });
         }
     }

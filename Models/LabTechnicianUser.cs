@@ -40,6 +40,9 @@ namespace NMB_HlabSystem_Backend_.Models
         /// <summary>Flag indicating password must be changed on next login.</summary>
         public bool? MustChangePassword { get; set; }
 
+        /// <summary>False when the lab manager has archived this account.</summary>
+        public bool IsActive { get; set; } = true;
+
         /// <summary>Collection of test type IDs the technician is qualified to perform.</summary>
         public ICollection<int> AssignedTestTypeIds { get; set; } = new List<int>();
     }

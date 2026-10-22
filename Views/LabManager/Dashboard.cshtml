@@ -198,6 +198,20 @@
         font-size: 16px;
         color: var(--mgr-text-dark);
         margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .lm-card-count {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--mgr-accent);
+        background: var(--mgr-accent-pale);
+        border-radius: 999px;
+        padding: 2px 8px;
+        flex-shrink: 0;
     }
 
     .lm-card-copy p {
@@ -272,8 +286,28 @@
             <div class="lm-stat-value">@((int)(ViewBag.TestTypeCount ?? 0))</div>
         </div>
         <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-droplet"></i> Sample types</div>
+            <div class="lm-stat-value">@((int)(ViewBag.SampleTypeCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-box2-heart"></i> Consumables</div>
+            <div class="lm-stat-value">@((int)(ViewBag.ConsumableCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-truck"></i> Suppliers</div>
+            <div class="lm-stat-value">@((int)(ViewBag.SupplierCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
             <div class="lm-stat-label"><i class="bi bi-cart4"></i> Purchase orders</div>
             <div class="lm-stat-value">@((int)(ViewBag.OrderCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-person-hearts"></i> Doctors</div>
+            <div class="lm-stat-value">@((int)(ViewBag.DoctorCount ?? 0))</div>
+        </div>
+        <div class="lm-stat">
+            <div class="lm-stat-label"><i class="bi bi-people"></i> Lab technicians</div>
+            <div class="lm-stat-value">@((int)(ViewBag.TechnicianCount ?? 0))</div>
         </div>
     </div>
 
@@ -286,7 +320,7 @@
         <a asp-action="TestCategories" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-diagram-3"></i></div>
             <div class="lm-card-copy">
-                <h3>Test Categories</h3>
+                <h3>Test Categories <span class="lm-card-count">@((int)(ViewBag.CategoryCount ?? 0))</span></h3>
                 <p>Review and manage the categories that structure test workflows and reporting.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -295,7 +329,7 @@
         <a asp-action="TestTypes" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-flask"></i></div>
             <div class="lm-card-copy">
-                <h3>Test Types</h3>
+                <h3>Test Types <span class="lm-card-count">@((int)(ViewBag.TestTypeCount ?? 0))</span></h3>
                 <p>Maintain available tests and keep the catalog aligned with current lab requirements.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -304,7 +338,7 @@
         <a asp-action="SampleTypes" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-droplet"></i></div>
             <div class="lm-card-copy">
-                <h3>Sample Types</h3>
+                <h3>Sample Types <span class="lm-card-count">@((int)(ViewBag.SampleTypeCount ?? 0))</span></h3>
                 <p>Manage specimen classifications and ensure every sample is routed correctly.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -313,7 +347,7 @@
         <a asp-action="Consumables" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-box2-heart"></i></div>
             <div class="lm-card-copy">
-                <h3>Consumables</h3>
+                <h3>Consumables <span class="lm-card-count">@((int)(ViewBag.ConsumableCount ?? 0))</span></h3>
                 <p>Track inventory levels and keep the consumables list up to date for daily use.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -322,7 +356,7 @@
         <a asp-action="Suppliers" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-truck"></i></div>
             <div class="lm-card-copy">
-                <h3>Suppliers</h3>
+                <h3>Suppliers <span class="lm-card-count">@((int)(ViewBag.SupplierCount ?? 0))</span></h3>
                 <p>View procurement partners and keep vendor information accessible for operations.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -331,7 +365,7 @@
         <a asp-action="Orders" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-cart4"></i></div>
             <div class="lm-card-copy">
-                <h3>Orders</h3>
+                <h3>Orders <span class="lm-card-count">@((int)(ViewBag.OrderCount ?? 0))</span></h3>
                 <p>Monitor purchase requests, stock movement, and procurement follow-ups.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -340,7 +374,7 @@
         <a asp-action="Doctors" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-person-hearts"></i></div>
             <div class="lm-card-copy">
-                <h3>Doctors</h3>
+                <h3>Doctors <span class="lm-card-count">@((int)(ViewBag.DoctorCount ?? 0))</span></h3>
                 <p>Access doctor records and keep clinical contact details aligned with operations.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>
@@ -349,7 +383,7 @@
         <a asp-action="LabTechnicians" class="lm-link-card">
             <div class="lm-link-icon"><i class="bi bi-people"></i></div>
             <div class="lm-card-copy">
-                <h3>Lab Technicians</h3>
+                <h3>Lab Technicians <span class="lm-card-count">@((int)(ViewBag.TechnicianCount ?? 0))</span></h3>
                 <p>Review technician assignments and support staffing visibility across the lab.</p>
             </div>
             <span class="lm-card-arrow"><i class="bi bi-chevron-right"></i></span>

@@ -77,6 +77,10 @@
     <a asp-controller="LabManager" asp-action="CreateTestCategory" class="btn mgr-btn-primary">
         <i class="bi bi-plus-circle"></i> Add Category
     </a>
+    @if (Model.Any())
+    {
+        <label class="mgr-show-archived"><input type="checkbox" data-mgr-show-archived /> Show archived</label>
+    }
 </div>
 
 @if (!Model.Any())
@@ -97,8 +101,14 @@ else
         <tbody>
             @foreach (var category in Model)
             {
-                <tr>
-                    <td>@category.CategoryName</td>
+                <tr class="mgr-archive-row@(category.IsActive ? "" : " is-archived")" data-mgr-archive-row data-archived="@(category.IsActive ? "false" : "true")">
+                    <td>
+                        @category.CategoryName
+                        @if (!category.IsActive)
+                        {
+                            <span class="mgr-archived-pill">Archived</span>
+                        }
+                    </td>
                     <td>@category.Description</td>
                     <td>
                         @if (category.IsActive)
@@ -117,24 +127,27 @@ else
                                class="btn btn-sm btn-outline-primary mgr-action-btn">Details</a>
                             <a asp-controller="LabManager" asp-action="EditTestCategory" asp-route-id="@category.Id"
                                class="btn btn-sm btn-outline-secondary mgr-action-btn">Edit</a>
-                            <a asp-controller="LabManager" asp-action="DeleteTestCategory" asp-route-id="@category.Id"
-                               class="btn btn-sm btn-outline-danger mgr-action-btn">Archive</a>
                         }
-                        else
-                        {
-                            <span class="badge text-bg-secondary me-2">Archived</span>
-                            <form asp-controller="LabManager" asp-action="RestoreTestCategory" method="post" class="d-inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@category.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-success mgr-action-btn">Restore</button>
-                            </form>
-                        }
+                        <button type="button" class="mgr-archive@(category.IsActive ? "" : " is-restore")"
+                                data-mgr-archive data-id="@category.Id" data-name="@category.CategoryName"
+                                data-archived="@(category.IsActive ? "false" : "true")"
+                                data-note="Test types in this category are paused with it. Restoring the category turns those test types back on.">
+                            <i class="bi bi-@(category.IsActive ? "archive" : "arrow-counterclockwise")"></i>
+                            @(category.IsActive ? "Archive" : "Restore")
+                        </button>
                     </td>
                 </tr>
             }
         </tbody>
     </table>
+    <p id="mgrArchiveEmpty" hidden class="text-muted mt-3">No active categories. Turn on Show archived to see archived ones.</p>
 }
+
+@{
+    ViewData["ArchiveUrl"] = Url.Action("DeleteTestCategory");
+    ViewData["RestoreUrl"] = Url.Action("RestoreTestCategory");
+}
+<partial name="~/Views/LabManager/_ArchiveDialog.cshtml" />
 
 @if (TempData["StatusMessage"] != null)
 {

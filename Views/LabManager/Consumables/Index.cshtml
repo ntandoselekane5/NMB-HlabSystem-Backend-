@@ -78,6 +78,10 @@
     <a asp-action="CreateConsumable" class="btn mgr-btn-primary">
         <i class="bi bi-plus-circle"></i> Add Consumable
     </a>
+    @if (Model.Any())
+    {
+        <label class="mgr-show-archived"><input type="checkbox" data-mgr-show-archived /> Show archived</label>
+    }
 </div>
 
 @if (!Model.Any())
@@ -99,8 +103,14 @@ else
         <tbody>
             @foreach (var consumable in Model)
             {
-                <tr>
-                    <td>@consumable.ConsumableName</td>
+                <tr class="mgr-archive-row@(consumable.IsActive ? "" : " is-archived")" data-mgr-archive-row data-archived="@(consumable.IsActive ? "false" : "true")">
+                    <td>
+                        @consumable.ConsumableName
+                        @if (!consumable.IsActive)
+                        {
+                            <span class="mgr-archived-pill">Archived</span>
+                        }
+                    </td>
                     <td>@(supplierNames.TryGetValue(consumable.SupplierId, out var supplierName) ? supplierName : "Unassigned")</td>
                     <td>@consumable.ReorderLevel</td>
                     <td>
@@ -118,14 +128,26 @@ else
                            class="btn btn-sm btn-outline-primary mgr-action-btn">Details</a>
                         <a asp-action="EditConsumable" asp-route-id="@consumable.Id"
                            class="btn btn-sm btn-outline-secondary mgr-action-btn">Edit</a>
-                        <a asp-action="DeleteConsumable" asp-route-id="@consumable.Id"
-                           class="btn btn-sm btn-outline-danger mgr-action-btn">Delete</a>
+                        <button type="button" class="mgr-archive@(consumable.IsActive ? "" : " is-restore")"
+                                data-mgr-archive data-id="@consumable.Id" data-name="@consumable.ConsumableName"
+                                data-archived="@(consumable.IsActive ? "false" : "true")"
+                                data-note="It will be hidden from stock lists and new orders. Active tests that still use it must be changed first. You can restore it later.">
+                            <i class="bi bi-@(consumable.IsActive ? "archive" : "arrow-counterclockwise")"></i>
+                            @(consumable.IsActive ? "Archive" : "Restore")
+                        </button>
                     </td>
                 </tr>
             }
         </tbody>
     </table>
+    <p id="mgrArchiveEmpty" hidden class="text-muted mt-3">No active consumables. Turn on Show archived to see archived ones.</p>
 }
+
+@{
+    ViewData["ArchiveUrl"] = Url.Action("DeleteConsumable");
+    ViewData["RestoreUrl"] = Url.Action("RestoreConsumable");
+}
+<partial name="~/Views/LabManager/_ArchiveDialog.cshtml" />
 
 @if (TempData["StatusMessage"] != null)
 {

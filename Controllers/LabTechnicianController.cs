@@ -246,7 +246,17 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public IActionResult SelectedTests()
         {
             ViewData["ActivePage"] = "SelectedTests";
-            return View(MyActiveTests());
+            var tests = MyActiveTests().ToList();
+            var photos = new Dictionary<int, List<EquipmentImageViewModel>>();
+            foreach (var typeId in tests.Select(t => t.TestTypeId).Distinct())
+            {
+                var bench = MapEquipment(typeId);
+                photos[typeId] = bench.Count > 0
+                    ? bench
+                    : TestEquipment.ForCategory(tests.First(t => t.TestTypeId == typeId).TestType?.TestCategory?.CategoryName);
+            }
+            ViewBag.BenchPhotos = photos;
+            return View(tests);
         }
 
         // -- Urgent Tests --

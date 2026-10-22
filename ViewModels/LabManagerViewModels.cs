@@ -12,6 +12,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public decimal NormalRangeMin { get; set; }
         public decimal NormalRangeMax { get; set; }
         public int TurnaroundTimeMinutes { get; set; }
+        public bool IsActive { get; set; } = true;
         public List<string> ConsumableNames { get; set; } = new();
         public List<string> TechnicianNames { get; set; } = new();
         public List<string> EquipmentNames { get; set; } = new();

@@ -9,13 +9,14 @@
 <div class="dc-popover-wrap">
     <button type="button" class="app-icon-btn" id="notifBtn" title="Notifications"
             aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="notifPopover"
+            data-app-bell
             data-ack-url="@Url.Action("AcknowledgeAlerts", "Doctor")"
             data-count-url="@Url.Action("NotificationCounts", "Doctor")">
         <i class="bi bi-bell"></i>
         <span class="app-notif-count" data-notif-count title="Unread abnormal alerts" @(abnormal == 0 ? "hidden" : null)>@abnormal</span>
     </button>
 
-    <div class="dc-popover" id="notifPopover" role="region" aria-label="Recent alerts">
+    <div class="dc-popover app-bell-pop" id="notifPopover" role="region" aria-label="Recent alerts">
         <div class="dc-popover__head">
             <h3>Notifications</h3>
             <label class="dc-notif-filter">

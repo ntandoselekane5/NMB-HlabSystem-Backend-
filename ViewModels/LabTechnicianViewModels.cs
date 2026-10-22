@@ -51,7 +51,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public string FileName { get; set; } = "";
         public string Name { get; set; } = "";
         public string Purpose { get; set; } = "";
-        public string Url => $"/pic/{FileName}";
+        public string Url => "~/pic/" + FileName;
     }
 
     /// <summary>

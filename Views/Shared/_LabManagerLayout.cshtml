@@ -61,19 +61,22 @@
     <div class="app-main">
         <div class="app-page-body mgr-content">
             <partial name="_AppContentHead" />
-            @if (TempData["Success"] != null)
-            {
-                <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
-                    <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
+            @{
+                var statusMessage = TempData["StatusMessage"] as string
+                    ?? TempData["Success"] as string
+                    ?? TempData["Error"] as string;
+                var statusIsError = TempData["Error"] != null
+                    || (statusMessage != null && (
+                        statusMessage.StartsWith("Unable", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.StartsWith("Could not", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.StartsWith("Error", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.Contains("can no longer", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.Contains("cannot", StringComparison.OrdinalIgnoreCase)));
             }
-            @if (TempData["Error"] != null)
+            @if (!string.IsNullOrEmpty(statusMessage))
             {
-                <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
+                <span hidden data-app-notice="@statusMessage" data-app-notice-tone="@(statusIsError ? "error" : "success")" data-app-notice-title="@(statusIsError ? "Not saved" : "Saved")"></span>
             }
 
             @RenderBody()

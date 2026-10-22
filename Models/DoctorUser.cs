@@ -31,5 +31,8 @@ namespace NMB_HlabSystem_Backend_.Models
 
         /// <summary>Flag indicating password must be changed on next login.</summary>
         public bool? MustChangePassword { get; set; }
+
+        /// <summary>False when the lab manager has archived this account.</summary>
+        public bool IsActive { get; set; } = true;
     }
 }

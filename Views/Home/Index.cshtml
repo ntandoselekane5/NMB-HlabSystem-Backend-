@@ -819,17 +819,106 @@
                     font-style: normal;
                 }
 
+            /* ── FAQ ── */
+            .faq-section {
+                width: 100%;
+                padding: clamp(48px, 8vh, 80px) clamp(16px, 4vw, 72px);
+                background: var(--surface);
+            }
+
+            .faq-list {
+                display: grid;
+                gap: 12px;
+                margin-top: 28px;
+            }
+
+            .faq-item {
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: var(--bg);
+                padding: 0 18px;
+            }
+
+            .faq-item summary {
+                cursor: pointer;
+                font-weight: 600;
+                padding: 16px 0;
+                list-style: none;
+            }
+
+            .faq-item summary::-webkit-details-marker { display: none; }
+
+            .faq-item p {
+                margin: 0;
+                padding-bottom: 16px;
+                color: var(--text-mid);
+                line-height: 1.6;
+                max-width: 70ch;
+            }
+
             /* ── FOOTER ── */
             footer {
-                background: var(--surface);
-                border-top: 1px solid var(--border);
-                padding: 28px clamp(16px, 4vw, 48px);
+                background: #1e2420;
+                color: #f4f2ef;
+                padding: clamp(36px, 6vh, 56px) clamp(16px, 4vw, 72px) 22px;
+            }
+
+            .footer-grid {
+                display: grid;
+                grid-template-columns: 1.4fr 1fr 1fr;
+                gap: clamp(24px, 4vw, 48px);
+            }
+
+            .footer-brand {
                 display: flex;
                 align-items: center;
+                gap: 10px;
+                margin-bottom: 12px;
+            }
+
+            .footer-name { color: #fff; }
+
+            .footer-blurb {
+                margin: 0;
+                max-width: 36ch;
+                color: #c9c3ba;
+                line-height: 1.6;
+                font-size: 14px;
+            }
+
+            .footer-grid h3 {
+                font-family: 'DM Sans', sans-serif;
+                font-size: 13px;
+                letter-spacing: 0.6px;
+                text-transform: uppercase;
+                color: #fff;
+                margin: 0 0 12px;
+            }
+
+            .footer-grid p,
+            .footer-grid a {
+                color: #c9c3ba;
+                font-size: 14px;
+                line-height: 1.7;
+                text-decoration: none;
+            }
+
+            .footer-grid a:hover { color: #fff; }
+
+            .footer-base {
+                display: flex;
                 justify-content: space-between;
                 gap: 12px;
                 flex-wrap: wrap;
+                margin-top: 28px;
+                padding-top: 16px;
+                border-top: 1px solid rgba(255,255,255,0.12);
+                color: #a39e96;
+                font-size: 13px;
             }
+
+            .footer-base a { color: #c9c3ba; text-decoration: none; }
+            .footer-base a:hover { color: #fff; }
 
             .footer-brand {
                 display: flex;
@@ -851,19 +940,8 @@
 
             .footer-name {
                 font-family: 'DM Serif Display', serif;
-                font-size: 15px;
-                color: var(--text-dark);
-            }
-
-            .footer-copy {
-                font-size: 12px;
-                color: var(--text-light);
-            }
-
-            .footer-sdg {
-                font-size: 12px;
-                color: var(--accent);
-                font-weight: 600;
+                font-size: 18px;
+                color: #fff;
             }
 
             /* ── ANIMATIONS ── */
@@ -943,9 +1021,11 @@
                 footer {
                     flex-direction: column;
                     gap: 12px;
-                    text-align: center;
+                    text-align: left;
                     padding: 24px;
                 }
+
+                .footer-grid { grid-template-columns: 1fr; }
 
                 .sdg-banner {
                     padding: 14px 24px;
@@ -1086,6 +1166,7 @@
         <ul class="nav-links">
             <li><a href="#features">Features</a></li>
             <li><a href="#workflow">How It Works</a></li>
+            <li><a href="#faq">FAQ</a></li>
             <li><a asp-controller="Account" asp-action="Register" class="nav-cta-outline">Register</a></li>
             <li><a asp-controller="Account" asp-action="Login" class="nav-cta">Log In</a></li>
         </ul>
@@ -1378,14 +1459,57 @@
         </div>
     </section>
 
-    <!-- FOOTER -->
-    <footer>
-        <div class="footer-brand">
-            <img class="footer-logo" src="~/images/nmb-logo.svg" alt="" />
-            <span class="footer-name">NMB-HLabSys</span>
+    <section class="faq-section" id="faq">
+        <div class="section-label">Questions</div>
+        <h2 class="section-heading">Frequently asked questions</h2>
+        <div class="faq-list">
+            <details class="faq-item">
+                <summary>Who can use this system?</summary>
+                <p>Doctors, laboratory technicians, the lab manager, patients, and an administrator each sign in with their own account.</p>
+            </details>
+            <details class="faq-item">
+                <summary>How does a patient see a result?</summary>
+                <p>The result stays in the laboratory until a doctor releases it. The patient can then open it and download the PDF report.</p>
+            </details>
+            <details class="faq-item">
+                <summary>How does a doctor request a test?</summary>
+                <p>Sign in, open a new test request, choose the tests, and record a barcode for each sample.</p>
+            </details>
+            <details class="faq-item">
+                <summary>What do laboratory staff do here?</summary>
+                <p>Technicians receive samples, run the tests, and record results. Another technician checks the result. The lab manager looks after the catalogue, stock, and orders.</p>
+            </details>
+            <details class="faq-item">
+                <summary>Who do I contact?</summary>
+                <p>Email the laboratory at ntandoselekane5@gmail.com. The laboratory is in Nelson Mandela Bay, Gqeberha.</p>
+            </details>
         </div>
-        <span class="footer-copy">&copy; 2026 Nelson Mandela Bay Haematology Diagnostic Laboratories</span>
-        <span class="footer-sdg">UN SDG 3: Good Health and Well-Being</span>
+    </section>
+
+    <footer>
+        <div class="footer-grid">
+            <div>
+                <div class="footer-brand">
+                    <img class="footer-logo" src="~/images/nmb-logo.svg" alt="" />
+                    <span class="footer-name">NMB-HLabSys</span>
+                </div>
+                <p class="footer-blurb">Haematology requests, results, and reports for Nelson Mandela Bay Haematology Diagnostic Laboratories.</p>
+            </div>
+            <div>
+                <h3>Contact</h3>
+                <p>Nelson Mandela Bay Haematology Diagnostic Laboratories<br />Gqeberha, Eastern Cape<br />South Africa</p>
+                <p><a href="mailto:ntandoselekane5@gmail.com">ntandoselekane5@gmail.com</a></p>
+            </div>
+            <div>
+                <h3>Hours</h3>
+                <p>Monday to Friday<br />during laboratory hours</p>
+                <p>UN SDG 3: Good Health and Well-Being</p>
+            </div>
+        </div>
+        <div class="footer-base">
+            <span>&copy; 2026 Nelson Mandela Bay Haematology Diagnostic Laboratories</span>
+            <a href="#faq">Frequently asked questions</a>
+        </div>
     </footer>
 
     <script>

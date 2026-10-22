@@ -1101,7 +1101,7 @@
 
 		// ── Mark notification read when opened in the modal ───────────
 		(function () {
-			document.querySelectorAll('#techNotificationsModal [data-notif-id]').forEach(item => {
+			document.querySelectorAll('#techNotificationsPop [data-notif-id]').forEach(item => {
 				item.addEventListener('click', function () {
 					const id = this.getAttribute('data-notif-id');
 					if (!id) return;

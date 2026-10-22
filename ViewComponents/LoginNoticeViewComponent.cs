@@ -30,7 +30,10 @@ namespace NMB_HlabSystem_Backend_.ViewComponents
                 return Content(string.Empty);
 
             var count = await CountAsync(http.User);
-            http.Response.Cookies.Delete(UserNotice.LoginCookie, new CookieOptions { Path = "/" });
+            var cookiePath = http.Request.PathBase.HasValue ? http.Request.PathBase.Value! : "/";
+            http.Response.Cookies.Delete(UserNotice.LoginCookie, new CookieOptions { Path = cookiePath });
+            if (cookiePath != "/")
+                http.Response.Cookies.Delete(UserNotice.LoginCookie, new CookieOptions { Path = "/" });
             if (count <= 0)
                 return Content(string.Empty);
 
@@ -60,16 +63,8 @@ namespace NMB_HlabSystem_Backend_.ViewComponents
         private async Task<int> PatientCountAsync(ApplicationDbContext db, int userId)
         {
             await EnsurePatientNoticesAsync(db, userId);
-            var unread = await db.UserNotices
-                .Where(n => n.UserId == userId && !n.IsRead)
-                .ToListAsync();
-            if (unread.Count == 0)
-                return 0;
-
-            foreach (var notice in unread)
-                notice.IsRead = true;
-            await db.SaveChangesAsync();
-            return unread.Count;
+            return await db.UserNotices
+                .CountAsync(n => n.UserId == userId && !n.IsRead);
         }
 
         /// <summary>

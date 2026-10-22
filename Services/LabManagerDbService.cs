@@ -91,8 +91,12 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-        public IEnumerable<SampleType> GetSampleTypes() =>
-            _db.SampleTypes.Where(s => s.IsActive).OrderBy(s => s.Name).ToList();
+        public IEnumerable<SampleType> GetSampleTypes(bool includeArchived = false) =>
+            _db.SampleTypes
+                .Where(s => includeArchived || s.IsActive)
+                .OrderByDescending(s => s.IsActive)
+                .ThenBy(s => s.Name)
+                .ToList();
 
         public SampleType? GetSampleType(int id) => _db.SampleTypes.FirstOrDefault(s => s.Id == id);
 
@@ -152,18 +156,30 @@ namespace NMB_HlabSystem_Backend_.Services
         public bool DeleteSampleType(int id)
         {
             var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
-            if (sampleType == null) return false;
+            if (sampleType == null || !sampleType.IsActive) return false;
             if (_db.TestTypes.Any(t => t.IsActive && t.SampleTypeId == id)) return false;
 
             sampleType.IsActive = false;
             _db.SaveChanges();
             return true;
         }
-        public IEnumerable<TestType> GetTestTypes()
+
+        public bool RestoreSampleType(int id)
+        {
+            var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
+            if (sampleType == null || sampleType.IsActive) return false;
+            if (_db.SampleTypes.Any(s => s.IsActive && s.Id != id && s.Name == sampleType.Name)) return false;
+
+            sampleType.IsActive = true;
+            _db.SaveChanges();
+            return true;
+        }
+
+        public IEnumerable<TestType> GetTestTypes(bool includeArchived = false)
         {
             var list = _db.TestTypes
                 .AsNoTracking()
-                .Where(t => t.IsActive)
+                .Where(t => includeArchived || t.IsActive)
                 .Select(t => new TestType
                 {
                     Id = t.Id,
@@ -178,7 +194,8 @@ namespace NMB_HlabSystem_Backend_.Services
                     SampleTypeName = t.SampleType.Name,
                     ConsumableIds = t.Consumables.Select(c => c.Id).ToList()
                 })
-                .OrderBy(t => t.TestName)
+                .OrderByDescending(t => t.IsActive)
+                .ThenBy(t => t.TestName)
                 .ToList();
 
             var typeIds = list.Select(t => t.Id).ToList();
@@ -436,11 +453,25 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
             return true;
         }
-        public IEnumerable<Consumable> GetConsumables()
+
+        public bool RestoreTestType(int id)
+        {
+            var testType = _db.TestTypes.Include(t => t.Category).FirstOrDefault(t => t.Id == id);
+            if (testType == null || testType.IsActive) return false;
+            if (testType.Category == null || !testType.Category.IsActive) return false;
+            if (_db.TestTypes.Any(t => t.IsActive && t.Id != id && t.TestName == testType.TestName)) return false;
+
+            testType.IsActive = true;
+            testType.ArchivedWithCategory = false;
+            _db.SaveChanges();
+            return true;
+        }
+
+        public IEnumerable<Consumable> GetConsumables(bool includeArchived = false)
         {
             return _db.Consumables
                 .Include(c => c.Supplier)
-                .Where(c => c.IsActive)
+                .Where(c => includeArchived || c.IsActive)
                 .Select(c => new Consumable
                 {
                     Id = c.Id,
@@ -451,7 +482,8 @@ namespace NMB_HlabSystem_Backend_.Services
                     SupplierName = c.Supplier.SupplierName,
                     IsActive = c.IsActive
                 })
-                .OrderBy(c => c.ConsumableName)
+                .OrderByDescending(c => c.IsActive)
+                .ThenBy(c => c.ConsumableName)
                 .ToList();
         }
 
@@ -517,6 +549,18 @@ namespace NMB_HlabSystem_Backend_.Services
             return true;
         }
 
+        public bool RestoreConsumable(int id)
+        {
+            var consumable = _db.Consumables.FirstOrDefault(c => c.Id == id);
+            if (consumable == null || consumable.IsActive) return false;
+            if (!_db.Suppliers.Any(s => s.Id == consumable.SupplierId && s.IsActive)) return false;
+            if (_db.Consumables.Any(c => c.IsActive && c.Id != id && c.ConsumableName == consumable.ConsumableName)) return false;
+
+            consumable.IsActive = true;
+            _db.SaveChanges();
+            return true;
+        }
+
         public bool AdjustStock(int consumableId, int value, string mode)
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == consumableId);
@@ -545,8 +589,12 @@ namespace NMB_HlabSystem_Backend_.Services
                 .OrderBy(c => c.QuantityOnHand)
                 .ToList();
         }
-        public IEnumerable<Supplier> GetSuppliers() =>
-            _db.Suppliers.Where(s => s.IsActive).OrderBy(s => s.SupplierName).ToList();
+        public IEnumerable<Supplier> GetSuppliers(bool includeArchived = false) =>
+            _db.Suppliers
+                .Where(s => includeArchived || s.IsActive)
+                .OrderByDescending(s => s.IsActive)
+                .ThenBy(s => s.SupplierName)
+                .ToList();
 
         public Supplier? GetSupplier(int id) => _db.Suppliers.FirstOrDefault(s => s.Id == id);
 
@@ -599,6 +647,17 @@ namespace NMB_HlabSystem_Backend_.Services
                 return false;
 
             supplier.IsActive = false;
+            _db.SaveChanges();
+            return true;
+        }
+
+        public bool RestoreSupplier(int id)
+        {
+            var supplier = _db.Suppliers.FirstOrDefault(s => s.Id == id);
+            if (supplier == null || supplier.IsActive) return false;
+            if (_db.Suppliers.Any(s => s.IsActive && s.Id != id && s.SupplierName == supplier.SupplierName)) return false;
+
+            supplier.IsActive = true;
             _db.SaveChanges();
             return true;
         }
@@ -854,20 +913,27 @@ namespace NMB_HlabSystem_Backend_.Services
             return true;
         }
 
-        public IEnumerable<DoctorUser> GetDoctors()
+        public IEnumerable<DoctorUser> GetDoctors(bool includeArchived = false)
         {
             return _db.Users
-        .Include(u => u.DoctorProfile)
-        .Where(u => u.IsActive && u.DoctorProfile != null)
-        .Select(u => new DoctorUser
-        {
-            Id = u.Id,
-            Name = u.FirstName,
-            Surname = u.Surname,
-            EmailAddress = u.Email,
-            ContactNumber = u.Phone,
-            HpcsaNumber = u.DoctorProfile!.HPCSANumber
-        }).ToList();
+                .Include(u => u.DoctorProfile)
+                .Where(u => u.DoctorProfile != null && u.Role == UserRole.Doctor && (includeArchived || u.IsActive))
+                .Select(u => new DoctorUser
+                {
+                    Id = u.Id,
+                    Name = u.FirstName,
+                    Surname = u.Surname,
+                    EmailAddress = u.Email,
+                    ContactNumber = u.Phone,
+                    HpcsaNumber = u.DoctorProfile!.HPCSANumber,
+                    Specialty = u.DoctorProfile.Specialization,
+                    IsActive = u.IsActive
+                })
+                .ToList()
+                .OrderByDescending(d => d.IsActive)
+                .ThenBy(d => d.Surname, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         public DoctorUser? GetDoctor(int id)
@@ -999,12 +1065,21 @@ namespace NMB_HlabSystem_Backend_.Services
             return true;
         }
 
-        public IEnumerable<LabTechnicianUser> GetLabTechnicians()
+        public bool RestoreDoctor(int id)
+        {
+            var user = _db.Users.FirstOrDefault(u => u.Id == id && u.Role == UserRole.Doctor);
+            if (user == null || user.IsActive) return false;
+            user.IsActive = true;
+            _db.SaveChanges();
+            return true;
+        }
+
+        public IEnumerable<LabTechnicianUser> GetLabTechnicians(bool includeArchived = false)
         {
             var techs = _db.Users
                 .Include(u => u.LabTechnicianProfile)!
                 .ThenInclude(p => p!.Assignments)
-                .Where(u => u.IsActive && u.LabTechnicianProfile != null)
+                .Where(u => u.Role == UserRole.LabTechnician && u.LabTechnicianProfile != null && (includeArchived || u.IsActive))
                 .ToList();
 
             return techs.Select(u => new LabTechnicianUser
@@ -1018,8 +1093,10 @@ namespace NMB_HlabSystem_Backend_.Services
                 EmployeeNumber = u.LabTechnicianProfile!.EmployeeNumber,
                 LabDepartment = u.LabTechnicianProfile.LabDepartment,
                 Shift = u.LabTechnicianProfile.Shift.ToString(),
-                AssignedTestTypeIds = AssignedIdsFor(u.LabTechnicianProfile!)
-            }).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                AssignedTestTypeIds = AssignedIdsFor(u.LabTechnicianProfile!),
+                IsActive = u.IsActive
+            }).OrderByDescending(t => t.IsActive)
+              .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
               .ThenBy(t => t.Surname, StringComparer.OrdinalIgnoreCase)
               .ToList();
         }
@@ -1209,6 +1286,15 @@ namespace NMB_HlabSystem_Backend_.Services
                     && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled))
                 return false;
             user.IsActive = false;
+            _db.SaveChanges();
+            return true;
+        }
+
+        public bool RestoreLabTechnician(int id)
+        {
+            var user = _db.Users.FirstOrDefault(u => u.Id == id && u.Role == UserRole.LabTechnician);
+            if (user == null || user.IsActive) return false;
+            user.IsActive = true;
             _db.SaveChanges();
             return true;
         }

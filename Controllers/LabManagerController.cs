@@ -24,7 +24,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             ViewBag.CategoryCount = Db.TestCategories.Count(c => c.IsActive);
             ViewBag.TestTypeCount = Db.TestTypes.Count(t => t.IsActive);
+            ViewBag.SampleTypeCount = Db.SampleTypes.Count(s => s.IsActive);
+            ViewBag.ConsumableCount = Db.Consumables.Count(c => c.IsActive);
+            ViewBag.SupplierCount = Db.Suppliers.Count(s => s.IsActive);
             ViewBag.OrderCount = Db.Orders.Count(o => o.IsActive);
+            ViewBag.DoctorCount = Db.Users.Count(u => u.IsActive && u.Role == UserRole.Doctor);
+            ViewBag.TechnicianCount = Db.Users.Count(u => u.IsActive && u.Role == UserRole.LabTechnician);
             ViewBag.ConsumableAlertCount = Db.Consumables.Count(c =>
                 c.IsActive && c.QuantityOnHand <= c.ReorderLevel * 1.1m);
             ViewBag.ActiveRequestCount = Db.LabTestRequests.Count(r =>
@@ -42,10 +47,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
         public IActionResult Consumables()
         {
-            ViewBag.SupplierNames = _labManagerService.GetSuppliers()
+            ViewBag.SupplierNames = _labManagerService.GetSuppliers(includeArchived: true)
                 .ToDictionary(x => x.Id, x => x.SupplierName);
 
-            return View("Consumables/Index", _labManagerService.GetConsumables().ToList());
+            return View("Consumables/Index", _labManagerService.GetConsumables(includeArchived: true).ToList());
         }
 
         public IActionResult ConsumableDetails(int id)
@@ -146,8 +151,18 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var deleteId = consumableId ?? id;
             TempData["StatusMessage"] = _labManagerService.DeleteConsumable(deleteId)
-                ? "Consumable deactivated."
-                : "Unable to deactivate this consumable. It may not exist, or active test types still use it.";
+                ? "Consumable archived."
+                : "Unable to archive this consumable. It may not exist, or active test types still use it.";
+            return RedirectToAction(nameof(Consumables));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreConsumable(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreConsumable(id)
+                ? "Consumable restored."
+                : "Unable to restore this consumable. Restore its supplier first, or another active consumable already uses that name.";
             return RedirectToAction(nameof(Consumables));
         }
 
@@ -211,9 +226,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [HttpGet]
         public IActionResult TestTypes()
         {
-            var testTypes = _labManagerService.GetTestTypes();
-            var categories = _labManagerService.GetCategories();
-            var sampleTypes = _labManagerService.GetSampleTypes();
+            var testTypes = _labManagerService.GetTestTypes(includeArchived: true);
+            var categories = _labManagerService.GetCategories(includeArchived: true);
+            var sampleTypes = _labManagerService.GetSampleTypes(includeArchived: true);
 
             var viewModels = testTypes.Select(t => new NMB_HlabSystem_Backend_.ViewModels.TestTypeDetailsViewModel
             {
@@ -224,7 +239,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 UnitOfMeasurement = t.UnitOfMeasurement,
                 NormalRangeMin = t.NormalRangeMin,
                 NormalRangeMax = t.NormalRangeMax,
-                TurnaroundTimeMinutes = t.TurnaroundTimeMinutes
+                TurnaroundTimeMinutes = t.TurnaroundTimeMinutes,
+                IsActive = t.IsActive
             }).ToList();
 
             return View("TestTypes/Index", viewModels);
@@ -442,20 +458,30 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
                 if (success)
                 {
-                    TempData["StatusMessage"] = "Test type successfully deleted.";
+                    TempData["StatusMessage"] = "Test type archived.";
                 }
                 else
                 {
-                    TempData["StatusMessage"] = "Unable to delete test type. It may not exist, or it still has open lab requests.";
+                    TempData["StatusMessage"] = "Unable to archive this test type. It may not exist, or it still has open lab requests.";
                 }
 
                 return RedirectToAction(nameof(TestTypes));
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = Friendly(ex, "Error deleting test type.");
+                TempData["StatusMessage"] = Friendly(ex, "Unable to archive this test type.");
                 return RedirectToAction(nameof(TestTypes));
             }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreTestType(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreTestType(id)
+                ? "Test type restored."
+                : "Unable to restore this test type. Restore its category first, or another active test already uses that name.";
+            return RedirectToAction(nameof(TestTypes));
         }
 
         public IActionResult TestCategories()
@@ -569,7 +595,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         public IActionResult Suppliers()
         {
-            return View("Suppliers/Index", _labManagerService.GetSuppliers().ToList());
+            return View("Suppliers/Index", _labManagerService.GetSuppliers(includeArchived: true).ToList());
         }
 
         public IActionResult SupplierDetails(int id)
@@ -645,14 +671,24 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var deleteId = supplierId ?? id;
             TempData["StatusMessage"] = _labManagerService.DeleteSupplier(deleteId)
-                ? "Supplier deactivated."
-                : "Unable to deactivate this supplier. It may not exist, or active consumables are still supplied by it.";
+                ? "Supplier archived."
+                : "Unable to archive this supplier. It may not exist, active consumables are still supplied by it, or an open order still uses it.";
+            return RedirectToAction(nameof(Suppliers));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreSupplier(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreSupplier(id)
+                ? "Supplier restored."
+                : "Unable to restore this supplier. Another active supplier already uses that name.";
             return RedirectToAction(nameof(Suppliers));
         }
 
         public IActionResult Doctors()
         {
-            return View("Doctors/Index", _labManagerService.GetDoctors().ToList());
+            return View("Doctors/Index", _labManagerService.GetDoctors(includeArchived: true).ToList());
         }
 
         public IActionResult DoctorDetails(int id)
@@ -737,19 +773,29 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var deleteId = doctorId ?? id;
             TempData["StatusMessage"] = _labManagerService.DeleteDoctor(deleteId)
-                ? "Doctor deactivated."
-                : "Unable to deactivate this doctor. The account may not exist, or the doctor still has open lab requests.";
+                ? "Doctor archived. They can no longer sign in."
+                : "Unable to archive this doctor. The account may not exist, or the doctor still has open lab requests.";
+            return RedirectToAction(nameof(Doctors));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreDoctor(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreDoctor(id)
+                ? "Doctor restored. They can sign in again."
+                : "Unable to restore this doctor.";
             return RedirectToAction(nameof(Doctors));
         }
 
         public IActionResult LabTechnicians()
         {
-            return View("LabTechnicians/Index", _labManagerService.GetLabTechnicians().ToList());
+            return View("LabTechnicians/Index", _labManagerService.GetLabTechnicians(includeArchived: true).ToList());
         }
 
         public IActionResult LabTechnicianDetails(int id)
         {
-            var tech = _labManagerService.GetLabTechnicians().FirstOrDefault(t => t.Id == id);
+            var tech = _labManagerService.GetLabTechnician(id);
             if (tech == null) return NotFound();
 
             // Fetch the actual names of the tests assigned to this technician
@@ -855,14 +901,24 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var deleteId = technicianId ?? id;
             TempData["StatusMessage"] = _labManagerService.DeleteLabTechnician(deleteId)
-                ? "Lab technician deactivated."
-                : "Unable to deactivate this technician. The account may not exist, or tests are still in progress or awaiting their recapture.";
+                ? "Lab technician archived. They can no longer sign in."
+                : "Unable to archive this technician. The account may not exist, or tests are still in progress or awaiting their recapture.";
+            return RedirectToAction(nameof(LabTechnicians));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreLabTechnician(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreLabTechnician(id)
+                ? "Lab technician restored. They can sign in again."
+                : "Unable to restore this technician.";
             return RedirectToAction(nameof(LabTechnicians));
         }
 
         public IActionResult SampleTypes()
         {
-            return View("SampleTypes/Index", _labManagerService.GetSampleTypes().ToList());
+            return View("SampleTypes/Index", _labManagerService.GetSampleTypes(includeArchived: true).ToList());
         }
 
         public IActionResult SampleTypeDetails(int id)
@@ -948,15 +1004,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
             try
             {
                 TempData["StatusMessage"] = _labManagerService.DeleteSampleType(id)
-                    ? "Sample type deactivated."
-                    : "Unable to deactivate this sample type. It may not exist, or active test types still use it.";
+                    ? "Sample type archived."
+                    : "Unable to archive this sample type. It may not exist, or active test types still use it.";
                 return RedirectToAction(nameof(SampleTypes));
             }
             catch (Exception ex)
             {
-                TempData["StatusMessage"] = Friendly(ex, "Error deleting sample type.");
+                TempData["StatusMessage"] = Friendly(ex, "Unable to archive this sample type.");
                 return RedirectToAction(nameof(SampleTypes));
             }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RestoreSampleType(int id)
+        {
+            TempData["StatusMessage"] = _labManagerService.RestoreSampleType(id)
+                ? "Sample type restored."
+                : "Unable to restore this sample type. Another active sample type already uses that name.";
+            return RedirectToAction(nameof(SampleTypes));
         }
 
         [HttpGet]

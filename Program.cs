@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -91,6 +92,17 @@ namespace NMB_HlabSystem_Backend_
             {
                 options.Cookie.Name = "NmbHlab.Antiforgery";
                 options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            });
+
+            // Saved messages (after add, edit, or delete) travel in this cookie.
+            // It must be essential, or IIS can drop it and the next page looks unchanged.
+            builder.Services.Configure<CookieTempDataProviderOptions>(options =>
+            {
+                options.Cookie.Name = "NmbHlab.TempData";
+                options.Cookie.IsEssential = true;
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.Cookie.SameSite = SameSiteMode.Lax;
             });
 
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

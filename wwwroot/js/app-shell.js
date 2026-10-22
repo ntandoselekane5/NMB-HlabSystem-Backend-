@@ -35,6 +35,36 @@
 
     narrow.addEventListener && narrow.addEventListener("change", closeDrawer);
 
+    // ── Notification bell (works without Bootstrap, including under an IIS folder) ──
+    document.addEventListener("click", function (e) {
+        var bell = e.target.closest("[data-app-bell]");
+        if (bell) {
+            e.preventDefault();
+            e.stopPropagation();
+            var pop = document.getElementById(bell.getAttribute("aria-controls"));
+            if (!pop) return;
+            var willOpen = !pop.classList.contains("is-open");
+            document.querySelectorAll(".app-bell-pop.is-open").forEach(function (openPop) {
+                openPop.classList.remove("is-open");
+            });
+            document.querySelectorAll("[data-app-bell][aria-expanded='true']").forEach(function (openBell) {
+                openBell.setAttribute("aria-expanded", "false");
+            });
+            if (willOpen) {
+                pop.classList.add("is-open");
+                bell.setAttribute("aria-expanded", "true");
+            }
+            return;
+        }
+        if (e.target.closest(".app-bell-pop")) return;
+        document.querySelectorAll(".app-bell-pop.is-open").forEach(function (pop) {
+            pop.classList.remove("is-open");
+        });
+        document.querySelectorAll("[data-app-bell][aria-expanded='true']").forEach(function (openBell) {
+            openBell.setAttribute("aria-expanded", "false");
+        });
+    });
+
     // ── Profile dropdown ────────────────────────────────────
     var profileBtn = $("appProfileBtn"), profileMenu = $("appProfileMenu");
 

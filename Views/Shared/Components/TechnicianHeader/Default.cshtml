@@ -1,10 +1,12 @@
 ﻿@model NMB_HlabSystem_Backend_.ViewComponents.TechnicianHeaderModel
 
 @* Profile and logout live in the shared top bar; this component contributes the bell only. *@
+<div class="app-bell">
 <button type="button"
         class="app-icon-btn"
-        data-bs-toggle="modal"
-        data-bs-target="#techNotificationsModal"
+        data-app-bell
+        aria-expanded="false"
+        aria-controls="techNotificationsPop"
         aria-label="Notifications"
         title="Notifications">
     <i class="bi bi-bell"></i>
@@ -14,57 +16,31 @@
     }
 </button>
 
-<div class="modal fade" id="techNotificationsModal" tabindex="-1" aria-labelledby="techNotificationsTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="techNotificationsTitle">
-                    <i class="bi bi-bell me-2"></i>Notifications
-                    @if (Model.UnreadNotificationCount > 0)
-                    {
-                        <span class="badge bg-danger ms-2">@Model.UnreadNotificationCount unread</span>
-                    }
-                </h5>
-                <button type="button" class="modal-close btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-0">
-                @if (!Model.Notifications.Any())
-                {
-                    <div class="text-center text-muted py-5">
-                        <i class="bi bi-bell-slash fs-1 d-block mb-2"></i>
-                        No notifications at this time.
-                    </div>
-                }
-                else
-                {
-                    <div class="list-group list-group-flush">
-                        @foreach (var notif in Model.Notifications)
-                        {
-                            <div class="list-group-item @(notif.IsRead ? "" : "bg-light")" data-notif-id="@notif.NotificationId">
-                                <div class="d-flex justify-content-between align-items-start gap-3">
-                                    <div class="flex-grow-1">
-                                        <div class="fw-semibold mb-1">
-                                            @notif.Title
-                                            <span class="@notif.TypeBadgeClass ms-1">@notif.NotificationType</span>
-                                            @if (!notif.IsRead)
-                                            {
-                                                <span class="badge bg-primary rounded-pill ms-1">New</span>
-                                            }
-                                        </div>
-                                        <div class="text-muted small">@notif.Message</div>
-                                        <div class="text-muted small">@notif.CreatedAt.ToString("dd MMM yyyy HH:mm")</div>
-                                    </div>
-                                    @if (notif.RelatedTestRequestId.HasValue)
-                                    {
-                                        <a href="~/LabTechnician/OpenTest?requestId=@notif.RelatedTestRequestId"
-                                           class="btn btn-sm btn-outline-primary tech-action-btn">View</a>
-                                    }
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
+<div class="app-bell-pop" id="techNotificationsPop" role="region" aria-label="Notifications">
+    <div class="app-bell-pop__head">
+        <strong>Notifications</strong>
+        <a href="@Url.Action("Notifications", "LabTechnician")">See all</a>
     </div>
+    @if (!Model.Notifications.Any())
+    {
+        <p class="app-bell-pop__empty">No notifications at this time.</p>
+    }
+    else
+    {
+        <div class="app-bell-pop__list">
+            @foreach (var notif in Model.Notifications)
+            {
+                <div class="app-bell-pop__item @(notif.IsRead ? "" : "is-new")" data-notif-id="@notif.NotificationId">
+                    <span>@notif.Title</span>
+                    <small>@notif.Message</small>
+                    <small>@notif.CreatedAt.ToString("dd MMM yyyy HH:mm")</small>
+                    @if (notif.RelatedTestRequestId.HasValue)
+                    {
+                        <a href="@Url.Action("OpenTest", "LabTechnician", new { requestId = notif.RelatedTestRequestId })">Open the test</a>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
 </div>

@@ -2043,11 +2043,6 @@
         if (notifBtn && notifPop) {
             applyNotifFilter();
             on($("[data-notif-filter]", notifPop), "change", applyNotifFilter);
-            on(notifBtn, "click", function (e) {
-                e.stopPropagation();
-                var open = notifPop.classList.toggle("is-open");
-                notifBtn.setAttribute("aria-expanded", open ? "true" : "false");
-            });
 
             on(document, "click", function (e) {
                 var card = e.target.closest("[data-notif-id]");

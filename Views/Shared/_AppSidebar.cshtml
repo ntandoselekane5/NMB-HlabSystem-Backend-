@@ -190,26 +190,19 @@
     </div>
 </aside>
 <div class="app-backdrop" id="appBackdrop" aria-hidden="true"></div>
-@if (!string.IsNullOrEmpty(role) && role != "Patient")
+@if (!string.IsNullOrEmpty(role))
 {
     <div class="app-float-notify">
         @switch (role)
         {
-            case "Admin":
-                <a href="@AppUrl("/Admin/Notifications")" class="app-icon-btn" title="Notifications" aria-label="Notifications">
-                    <i class="bi bi-bell"></i>
-                </a>
-                break;
             case "Doctor":
                 <partial name="~/Views/Doctor/_DoctorNotifications.cshtml" />
                 break;
             case "LabTechnician":
                 @await Component.InvokeAsync("TechnicianHeader")
                 break;
-            case "LabManager":
-                <a href="@AppUrl("/LabManager/ReorderAlerts")" class="app-icon-btn" title="Reorder alerts" aria-label="Reorder alerts">
-                    <i class="bi bi-bell"></i>
-                </a>
+            default:
+                @await Component.InvokeAsync("PortalNotices")
                 break;
         }
     </div>
