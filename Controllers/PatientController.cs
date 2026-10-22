@@ -32,27 +32,45 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public async Task<IActionResult> Dashboard()
         {
             var items = await _db.LabRequestItems.AsNoTracking()
-                .Include(i => i.TestRequest)
-                .Include(i => i.TestType)
-                .Include(i => i.TestResults)
                 .Where(i => i.TestRequest.PatientUserId == CurrentUserId && i.TestRequest.IsActive)
+                .Select(i => new
+                {
+                    i.TestRequestId,
+                    i.TestRequest.RequestDate,
+                    i.TestRequest.RequestNumber,
+                    i.TestRequest.RequestStatusId
+                })
                 .ToListAsync();
 
-            var rows = items.Select(i => new
-            {
-                Date = i.TestRequest.RequestDate,
-                TestName = i.TestType?.TestName ?? "Test",
-                Status = PatientLineStatus(i),
-                RequestNumber = i.TestRequest.RequestNumber
-            }).ToList();
-
-            ViewBag.RecentRequests = rows
-                .OrderBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(r => r.Date)
+            var requests = items
+                .GroupBy(i => i.TestRequestId)
+                .Select(g =>
+                {
+                    var request = g.First();
+                    return new
+                    {
+                        Date = request.RequestDate,
+                        RequestNumber = request.RequestNumber,
+                        TestCount = g.Count(),
+                        Status = request.RequestStatusId switch
+                        {
+                            StatusMapper.RequestCancelled => "Cancelled",
+                            StatusMapper.RequestReleased => "Released",
+                            StatusMapper.RequestCompleted => "Completed",
+                            StatusMapper.RequestPending => "Submitted",
+                            StatusMapper.RequestSamplesReceived => "Samples received",
+                            _ => "In progress"
+                        }
+                    };
+                })
+                .OrderByDescending(r => r.Date)
+                .ThenByDescending(r => r.RequestNumber, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            ViewBag.TotalCount = rows.Count;
-            ViewBag.PendingCount = rows.Count(r => r.Status is "Submitted" or "Samples received" or "In progress" or "Completed");
-            ViewBag.ReleasedCount = rows.Count(r => r.Status == "Released");
+
+            ViewBag.RecentRequests = requests.Take(5).ToList();
+            ViewBag.TotalCount = requests.Count;
+            ViewBag.PendingCount = requests.Count(r => r.Status is "Submitted" or "Samples received" or "In progress" or "Completed");
+            ViewBag.ReleasedCount = requests.Count(r => r.Status == "Released");
 
             ViewBag.Conditions = await _db.PatientConditions.AsNoTracking()
                 .Where(c => c.UserId == CurrentUserId)
@@ -326,8 +344,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     ResultId = status == "Released" ? verified?.TestResultId ?? 0 : 0,
                     RequestNumber = i.TestRequest.RequestNumber
                 };
-            }).OrderBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(r => r.Date)
+            }).OrderByDescending(r => r.Date)
+                .ThenBy(r => r.RequestNumber, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.TestName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             return View();
@@ -482,7 +501,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 .Select(r => new { r.Id, r.Name, r.Category, r.ResultDateUtc })
                 .ToListAsync();
             var grants = await _db.ResultConsents.AsNoTracking()
-                .Where(c => c.PatientUserId == patientId && c.Result.IsPublished &&
+                .Where(c => c.PatientUserId == patientId && c.RevokedAtUtc == null && c.Result.IsPublished &&
                     c.DoctorProfile.User.IsActive && c.DoctorProfile.User.Role == UserRole.Doctor)
                 .Select(c => new { c.DoctorUserId, c.ResultId }).ToListAsync();
 
@@ -541,8 +560,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 p.User.Role == UserRole.Doctor && p.User.IsActive)) return BadRequest("Choose an active doctor.");
 
             var ids = (request.ResultIds ?? new()).Distinct().ToHashSet();
-            foreach (var lockedId in OrderingConsent.LockedResultIds(_db, patientId, request.DoctorUserId))
-                ids.Add(lockedId);
             var validIds = await _db.PatientTestResults
                 .Where(r => r.PatientUserId == patientId && r.IsPublished && ids.Contains(r.Id))
                 .Select(r => r.Id).ToListAsync();
@@ -551,10 +568,37 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var existing = await _db.ResultConsents
                 .Where(c => c.PatientUserId == patientId && c.DoctorUserId == request.DoctorUserId)
                 .ToListAsync();
-            _db.ResultConsents.RemoveRange(existing.Where(c => !ids.Contains(c.ResultId)));
-            _db.ResultConsents.AddRange(ids.Except(existing.Select(c => c.ResultId))
-                .Select(id => new ResultConsent
-                    { PatientUserId = patientId, DoctorUserId = request.DoctorUserId, ResultId = id }));
+            var changed = false;
+            foreach (var row in existing)
+            {
+                if (ids.Contains(row.ResultId))
+                {
+                    if (row.RevokedAtUtc != null)
+                    {
+                        row.RevokedAtUtc = null;
+                        row.GrantedAtUtc = DateTime.UtcNow;
+                        changed = true;
+                    }
+                }
+                else if (row.RevokedAtUtc == null)
+                {
+                    row.RevokedAtUtc = DateTime.UtcNow;
+                    changed = true;
+                }
+            }
+
+            var known = existing.Select(c => c.ResultId).ToHashSet();
+            foreach (var id in ids.Except(known))
+            {
+                _db.ResultConsents.Add(new ResultConsent
+                {
+                    PatientUserId = patientId,
+                    DoctorUserId = request.DoctorUserId,
+                    ResultId = id,
+                    GrantedAtUtc = DateTime.UtcNow
+                });
+                changed = true;
+            }
 
             // Any pending access request from this doctor is resolved.
             var pending = await _db.ConsentAccessRequests
@@ -565,7 +609,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (ids.Count > 0)
                 await EnsureCareLinkAsync(request.DoctorUserId, patientId);
 
-            if (existing.Any(c => !ids.Contains(c.ResultId)) || ids.Except(existing.Select(c => c.ResultId)).Any())
+            if (changed)
             {
                 _db.AuditEntries.Add(new AuditEntry
                 {
@@ -576,28 +620,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 });
             }
             await _db.SaveChangesAsync();
-            if (ids.Count > 0)
-            {
-                var doctor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.DoctorUserId);
-                var patient = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == patientId);
-                if (doctor != null && patient != null)
-                {
-                    try
-                    {
-                        await _email.SendAsync(
-                            doctor.Email,
-                            "Patient shared previous test results with you",
-                            $"<p>Hello Dr. {doctor.Surname},</p>" +
-                            $"<p>{patient.FirstName} {patient.Surname} has granted you access to {ids.Count} previous test result(s).</p>");
-                    }
-                    catch
-                    {
-                        // Consent stands even if the notification cannot be sent.
-                    }
-                }
-            }
-            TempData["ConsentSuccess"] = "Access settings saved.";
-            return RedirectToAction(nameof(Consent));
+            return Ok();
         }
 
         /// <summary>One-click approve/decline for a doctor's pending ResultConsent request.</summary>
@@ -627,18 +650,26 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
                 var existing = await _db.ResultConsents
                     .Where(c => c.PatientUserId == patientId && c.DoctorUserId == pending.DoctorUserId)
-                    .Select(c => c.ResultId)
                     .ToListAsync();
 
-                foreach (var resultId in publishedIds.Except(existing))
+                foreach (var resultId in publishedIds)
                 {
-                    _db.ResultConsents.Add(new ResultConsent
+                    var row = existing.FirstOrDefault(c => c.ResultId == resultId);
+                    if (row == null)
                     {
-                        PatientUserId = patientId,
-                        DoctorUserId = pending.DoctorUserId,
-                        ResultId = resultId,
-                        GrantedAtUtc = DateTime.UtcNow
-                    });
+                        _db.ResultConsents.Add(new ResultConsent
+                        {
+                            PatientUserId = patientId,
+                            DoctorUserId = pending.DoctorUserId,
+                            ResultId = resultId,
+                            GrantedAtUtc = DateTime.UtcNow
+                        });
+                    }
+                    else if (row.RevokedAtUtc != null)
+                    {
+                        row.RevokedAtUtc = null;
+                        row.GrantedAtUtc = DateTime.UtcNow;
+                    }
                 }
 
                 pending.Status = "Granted";
@@ -702,12 +733,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var patientId)) return Challenge();
             if (!await _db.PatientProfiles.AnyAsync(p => p.UserId == patientId)) return NotFound();
             var grants = await _db.ResultConsents.Where(c => c.PatientUserId == patientId &&
-                c.DoctorUserId == doctorUserId).ToListAsync();
-            var locked = OrderingConsent.LockedResultIds(_db, patientId, doctorUserId);
-            var removable = grants.Where(c => !locked.Contains(c.ResultId)).ToList();
-            if (removable.Count != 0)
+                c.DoctorUserId == doctorUserId && c.RevokedAtUtc == null).ToListAsync();
+            if (grants.Count != 0)
             {
-                _db.ResultConsents.RemoveRange(removable);
+                foreach (var row in grants)
+                    row.RevokedAtUtc = DateTime.UtcNow;
                 _db.AuditEntries.Add(new AuditEntry
                 {
                     UserId = patientId, Actor = User.FindFirstValue(ClaimTypes.Email) ?? "Unknown",
@@ -735,10 +765,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     }
                 }
             }
-            TempData["ConsentSuccess"] = locked.Count == 0
-                ? "Access revoked."
-                : "Other shared results were revoked. Tests this doctor ordered stay available to them.";
-            return RedirectToAction(nameof(Consent));
+            return Ok();
         }
         public async Task<IActionResult> Reports(DateTime? from = null, DateTime? to = null, int[]? testTypeIds = null, bool picked = false)
         {
@@ -1044,6 +1071,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         [HttpGet("/Patient/TrackResults")]
-        public IActionResult TrackResults() => Redirect("/Patient/Reports");
+        public IActionResult TrackResults() => Redirect(Url.Content("~/Patient/Reports"));
     }
 }

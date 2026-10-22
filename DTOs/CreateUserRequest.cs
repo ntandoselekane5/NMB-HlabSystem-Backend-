@@ -11,10 +11,10 @@ namespace NMB_HlabSystem_Backend_.DTOs
         [Required, EmailAddress, MaxLength(256)]
         public string Email { get; set; } = string.Empty;
 
-        [Required, MaxLength(100)]
+        [Required, PersonName, MaxLength(100)]
         public string FirstName { get; set; } = string.Empty;
 
-        [Required, MaxLength(100)]
+        [Required, PersonName, MaxLength(100)]
         public string Surname { get; set; } = string.Empty;
 
         [Required, MaxLength(13), MinLength(13)]
@@ -25,48 +25,48 @@ namespace NMB_HlabSystem_Backend_.DTOs
         [Required]
         public DateTime DateOfBirth { get; set; }
 
-        [Required, Phone, MaxLength(30)]
+        [Required, SaPhone, MaxLength(30)]
         public string Phone { get; set; } = string.Empty;
 
-        [Required, MaxLength(250)]
+        [Required, PostalAddress, MaxLength(250)]
         public string Address { get; set; } = string.Empty;
 
         [Required]
         public UserRole Role { get; set; }
 
         // ---------- Admin ----------
-        [MaxLength(30)]
+        [EmployeeNumber, MaxLength(30)]
         public string? EmployeeNumber { get; set; }
         public AdminAccessLevel? AccessLevel { get; set; }
 
         // ---------- Doctor ----------
-        [MaxLength(30)]
+        [HpcsaNumber, MaxLength(30)]
         public string? HPCSANumber { get; set; }
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         public string? Specialization { get; set; }
-        [MaxLength(150)]
+        [CatalogueName(Max = 150)]
         public string? Qualification { get; set; }
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         public string? Department { get; set; }
 
         // ---------- Patient ----------
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         public string? MedicalAidProvider { get; set; }
-        [MaxLength(50)]
+        [AidNumber, MaxLength(50)]
         public string? MedicalAidNumber { get; set; }
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         public string? EmergencyContactName { get; set; }
-        [MaxLength(30)]
+        [SaPhone, MaxLength(30)]
         public string? EmergencyContactPhone { get; set; }
 
         // ---------- Lab Technician ----------
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         public string? LabDepartment { get; set; }
         public Shift? Shift { get; set; }
         public List<int>? TestTypeIds { get; set; }
 
         // ---------- Lab Manager ----------
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         public string? ManagedDepartment { get; set; }
         [Range(0, 60)]
         public int? YearsOfExperience { get; set; }

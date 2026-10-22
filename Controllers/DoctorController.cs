@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NMB_HlabSystem_Backend_.Doctor;
 using NMB_HlabSystem_Backend_.DTOs;
@@ -11,6 +12,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Mail;
+using NMB_HlabSystem_Backend_.Validation;
 
 namespace NMB_HlabSystem_Backend_.Controllers
 {
@@ -54,8 +56,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewData["AlertCount"] = notices.AbnormalUnreadCount;
             ViewData["UnreadNoticeCount"] = notices.UnreadCount;
 
-            ViewData["ActionNeededCount"] =
-                _doctor.ForDoctor().Count(r => r.Status == RequestStatus.Completed);
+            ViewData["ActionNeededCount"] = Db.LabTestRequests.AsNoTracking().Count(r =>
+                r.DoctorUserId == _doctor.CurrentDoctorId
+                && r.RequestStatusId == StatusMapper.RequestCompleted
+                && r.RequestItems.All(i => i.ProgressStatusId == StatusMapper.ProgressVerified));
 
             ViewData["Notifications"] = notices.Notices;
 
@@ -90,6 +94,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var mine = _doctor.ForDoctor().ToList();
             var today = DateTime.Today;
+            _doctor.PrefetchPatientNames(mine.Select(r => r.PatientId));
 
             ViewBag.SubmittedToday =
                 mine.Count(r => r.Status == RequestStatus.Submitted);
@@ -102,10 +107,20 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     r.Status == RequestStatus.SamplesReceived ||
                     r.Status == RequestStatus.InProgress);
 
-            // Separate key from ViewData["AlertCount"], which is the unread
-            // badge. ViewBag writes into the same dictionary.
-            ViewBag.AbnormalWindow =
-                _doctor.Alerts(DateTime.Now.AddDays(-5), DateTime.Now).Count;
+            // Same window and rules as Alerts(), counted from the requests already loaded.
+            var alertFrom = DateTime.Now.AddDays(-5);
+            var alertTo = DateTime.Now;
+            ViewBag.AbnormalWindow = mine
+                .Where(r => r.Status != RequestStatus.Cancelled)
+                .SelectMany(r => r.Items.Where(i =>
+                    i.IsAbnormal &&
+                    i.HasResult &&
+                    i.CompletedAt.HasValue &&
+                    (i.VerifiedAt.HasValue ||
+                     i.Flag == "Critical" ||
+                     r.Status == RequestStatus.Completed ||
+                     r.Status == RequestStatus.Released)))
+                .Count(i => i.CompletedAt >= alertFrom && i.CompletedAt <= alertTo);
 
             // "Needs you" is the whole point of the dashboard: results the doctor
             // must review and release, urgent work first.
@@ -150,7 +165,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     RequestId = x.Request.RequestId,
                     RequestNumber = x.Request.RequestNumber,
                     PatientName = _doctor.PatientNameOf(x.Request),
-                    When = x.When!.Value
+                    When = x.When!.Value,
+                    BookedAt = x.Request.AppointmentRequestedAt ?? x.Request.ReleasedAt ?? x.When!.Value
                 })
                 .OrderBy(a => a.When)
                 .ToList();
@@ -207,7 +223,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
 
             ViewBag.IsNew = true;
-            return PartialView("_PatientForm", new DocPatient());
+            return View(new DocPatient());
         }
 
         /// <summary>Read-only clinical summary + this patient's request history.</summary>
@@ -287,12 +303,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
             if (string.IsNullOrWhiteSpace(name))
                 errors["name"] = "First name is required.";
             else if (!IsLettersName(name))
-                errors["name"] = "First name may contain letters only - no numbers or symbols.";
+                errors["name"] = "First name may contain letters only. Spaces, hyphens and apostrophes are allowed.";
 
             if (string.IsNullOrWhiteSpace(surname))
                 errors["surname"] = "Surname is required.";
             else if (!IsLettersName(surname))
-                errors["surname"] = "Surname may contain letters only - no numbers or symbols.";
+                errors["surname"] = "Surname may contain letters only. Spaces, hyphens and apostrophes are allowed.";
 
             if (dateOfBirth == null || dateOfBirth.Value.Year < 1900)
                 errors["dateOfBirth"] = "Date of birth is required.";
@@ -402,22 +418,10 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             patient = _doctor.SavePatient(patient);
 
-            return Envelope(
-                true,
-                $"{patient.FullName} was added. Temporary password {patient.TempPassword} was e-mailed to {patient.Email} (their username). They must change it at first sign-in.",
-                new
-                {
-                    close = true,
-                    reload = false,
-                    refresh = new[]
-                    {
-                        new
-                        {
-                            url = Url.Action(nameof(PatientRows)),
-                            target = "#patientRows"
-                        }
-                    }
-                });
+            var notice =
+                $"{patient.FullName} was added. Temporary password {patient.TempPassword} was e-mailed to {patient.Email} (their username). They must change it at first sign-in.";
+            TempData["Flash"] = notice;
+            return Envelope(true, "", new { redirect = Url.Action(nameof(Patients)) });
         }
 
         private static List<string>? ParseCatalogueSelection(
@@ -566,8 +570,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         }
 
         private static bool IsLettersName(string value) =>
-            value.Any(char.IsLetter) &&
-            value.All(c => char.IsLetter(c) || c == ' ');
+            FieldRules.IsPersonName(value);
 
         /// <summary>10-digit SA cellphone: must start with 07, 08 or 04.</summary>
         private static bool IsValidSaCellphone(string phone) =>
@@ -843,6 +846,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
             // Ordering is allowed; ResultConsent gates shared portal results, not new orders.
 
+            if (!string.IsNullOrWhiteSpace(clinicalNotes) && clinicalNotes.Trim().Length > FieldRules.NotesMax)
+                errors["clinicalNotes"] = "Clinical notes cannot be longer than 500 characters.";
+
             if (string.IsNullOrWhiteSpace(urgency))
                 urgency = Urgency.Routine;
             else if (!_doctor.IsKnownUrgency(urgency))
@@ -870,6 +876,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             else if (codes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Count)
                 errors["barcodes"] =
                     "Each sample barcode on a request must be unique.";
+            else if (codes.Any(c => !FieldRules.IsBarcode(c)))
+                errors["barcodes"] =
+                    "A barcode must be 4 to 40 letters, digits or hyphens, for example NMB000241.";
             else
             {
                 var clash = codes.FirstOrDefault(c => _doctor.BarcodeInUse(c));
@@ -1667,20 +1676,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 InRange(start, end));
         }
 
-        /// <summary>Printable HTML report (browser print / save as PDF fallback).</summary>
+        /// <summary>The formatted report. A browser print of the page is not the report.</summary>
         public IActionResult RequestReport(
             DateTime? from = null,
-            DateTime? to = null)
-        {
-            var (start, end) = NormalizeRange(from, to, daysBack: 30);
-
-            ViewBag.From = start;
-            ViewBag.To = end;
-
-            return View(
-                "RequestReport",
-                InRange(start, end));
-        }
+            DateTime? to = null) =>
+            DownloadRequestReport(from, to);
 
         /// <summary>Downloadable PDF of every request this doctor submitted in the range.</summary>
         [HttpGet]
@@ -1707,59 +1707,66 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 "Doctor Test Request Report",
                 $"{_doctor.DoctorName}  |  HPCSA {_doctor.DoctorHpcsa}");
 
+            var ordered = requests
+                .OrderByDescending(r => r.RequestDate)
+                .ThenBy(r => r.RequestNumber, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             pdf.SubHeading("Report details");
             pdf.Text($"Doctor: {_doctor.DoctorName}");
             pdf.Text($"Practice: {_doctor.DoctorPractice}, {_doctor.DoctorCity}");
+            pdf.Text($"HPCSA: {_doctor.DoctorHpcsa}");
             pdf.Text($"Period: {start:d MMMM yyyy} - {end:d MMMM yyyy}");
             pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
-            pdf.Text("Filter: test requests submitted by this doctor in the period above.");
-            pdf.Text("Sorted by request date, newest first.");
+            pdf.Text("Filter: test requests submitted by this doctor during the period above.");
+            pdf.Text("Requests are sorted by request date, newest first, then by request number.");
 
             pdf.Heading("Summary");
-            pdf.Text($"Requests: {requests.Count}");
-            pdf.Text($"Tests: {requests.Sum(r => r.Items.Count)}");
+            pdf.Text($"Requests: {ordered.Count}");
+            pdf.Text($"Tests ordered: {ordered.Sum(r => r.Items.Count)}");
+            pdf.Text($"Abnormal results: {ordered.Sum(r => r.AbnormalCount)}");
+            pdf.Text($"Cancelled requests: {ordered.Count(r => r.Status == RequestStatus.Cancelled)}");
 
-            if (requests.Count == 0)
+            if (ordered.Count == 0)
             {
                 pdf.Space();
                 pdf.Text("No records found for the selected date range.");
                 return pdf.Build();
             }
 
-            float[] widths = { 78, 110, 70, 40, 55, 75 };
+            var byCategory = ordered
+                .SelectMany(r => r.Items.Select(i => _doctor.CategoryOfTest(i.TestTypeId)))
+                .GroupBy(c => string.IsNullOrWhiteSpace(c) ? "Uncategorised" : c)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-            pdf.Heading("All requests in period");
+            float[] categoryWidths = { 360, 139 };
+            pdf.Heading("Tests ordered by category");
+            pdf.TableHeader(new[] { "Category", "Tests ordered" }, categoryWidths);
+            foreach (var group in byCategory)
+                pdf.Row(new[] { group.Key, group.Count().ToString("N0") }, categoryWidths);
+            pdf.Text($"Total: {byCategory.Sum(g => g.Count()):N0}", bold: true);
+
+            float[] widths = { 72, 108, 72, 40, 58, 149 };
+            pdf.Heading("Requests in this period");
             pdf.TableHeader(
-                new[] { "Request", "Patient", "Date", "Tests", "Urgency", "Status" },
+                new[] { "Request", "Patient", "Requested", "Tests", "Urgency", "Status" },
                 widths);
 
-            foreach (var r in requests)
+            foreach (var r in ordered)
             {
                 pdf.Row(new[]
                 {
                     r.RequestNumber,
                     _doctor.PatientNameOf(r),
                     r.RequestDate.ToString("dd MMM yyyy"),
-                    r.Items.Count.ToString(),
+                    r.Items.Count.ToString("N0"),
                     Urgency.Label(r.UrgencyLevel),
-                    RequestStatus.ShortLabel(r.Status)
-                }, widths);
+                    r.ActionStatus
+                }, widths, size: 8f);
             }
 
-            pdf.Rule();
-
-            var byCategory = requests
-                .SelectMany(r => r.Items.Select(i => _doctor.CategoryOfTest(i.TestTypeId)))
-                .GroupBy(c => c)
-                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (byCategory.Any())
-            {
-                pdf.Heading("By test category");
-                foreach (var g in byCategory)
-                    pdf.Text($"{g.Key}: {g.Count()} test(s)");
-            }
+            pdf.Text($"Total: {ordered.Count:N0} request(s), {ordered.Sum(r => r.Items.Count):N0} test(s)", bold: true);
 
             return pdf.Build();
         }
@@ -1846,5 +1853,6 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public string RequestNumber { get; init; } = "";
         public string PatientName { get; init; } = "";
         public DateTime When { get; init; }
+        public DateTime BookedAt { get; init; }
     }
 }

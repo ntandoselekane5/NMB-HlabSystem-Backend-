@@ -1,0 +1,246 @@
+@model DocPatient
+@{
+    ViewData["Title"] = "Add a patient";
+    ViewData["ActiveNav"] = "patients";
+    ViewData["Crumb"] = "Patients";
+    ViewData["CrumbHref"] = Url.Action("Patients");
+    ViewData["CrumbLeaf"] = "Add a patient";
+    Layout = "_DoctorLayout";
+}
+
+<div class="page-header">
+    <div class="page-header__actions">
+        <a class="btn btn-ghost" asp-action="Patients">Back to patients</a>
+    </div>
+</div>
+
+<section class="panel-card">
+    <partial name="_PatientForm" model="Model" />
+</section>
+
+<div id="dcHistBackdrop" class="dc-hist-backdrop"></div>
+<div id="dcHistDrawer" class="dc-hist-drawer" role="dialog" aria-modal="true" aria-labelledby="dcHistTitle" aria-hidden="true" inert>
+    <div class="dc-hist-drawer__head">
+        <h2 id="dcHistTitle">Add item</h2>
+        <button type="button" class="dc-hist-drawer__close" data-hist-close aria-label="Close">&times;</button>
+    </div>
+    <div class="dc-hist-drawer__search">
+        <label class="dc-visually-hidden" for="dcHistSearch">Search the catalogue</label>
+        <input type="search" id="dcHistSearch" placeholder="Start typing to search..." autocomplete="off" />
+    </div>
+    <div class="dc-hist-drawer__body">
+        <div class="dc-hist-drawer__types" id="dcHistTypes" role="tablist" aria-label="Categories"></div>
+        <div class="dc-hist-drawer__list" id="dcHistList"></div>
+    </div>
+    <div class="dc-hist-drawer__foot">
+        <span id="dcHistCount"></span>
+        <button type="button" class="btn" data-hist-close>Done</button>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var drawer = document.getElementById("dcHistDrawer");
+            var backdrop = document.getElementById("dcHistBackdrop");
+            var search = document.getElementById("dcHistSearch");
+            var typeHost = document.getElementById("dcHistTypes");
+            var listHost = document.getElementById("dcHistList");
+            var countHost = document.getElementById("dcHistCount");
+            if (!drawer || !search) return;
+
+            var titles = {
+                conditions: "Add condition",
+                allergies: "Add allergy",
+                medications: "Add medication"
+            };
+            var active = null;
+            var typeFilter = "All";
+
+            function groupOf(field) {
+                return document.querySelector('[data-dc-check-group="' + field + '"]');
+            }
+
+            function catalogue(field) {
+                return Array.prototype.filter.call(
+                    groupOf(field).querySelectorAll('input[type="checkbox"]'),
+                    function (box) { return !box.hasAttribute("data-dc-none"); });
+            }
+
+            function renderChips(field) {
+                var group = groupOf(field);
+                var host = group.querySelector("[data-hist-chips]");
+                host.textContent = "";
+                var chosen = Array.prototype.filter.call(
+                    group.querySelectorAll('input[type="checkbox"]'),
+                    function (box) { return box.checked; });
+                if (!chosen.length) {
+                    var empty = document.createElement("p");
+                    empty.className = "dc-hist__empty";
+                    empty.textContent = host.getAttribute("data-empty") || "Nothing selected yet.";
+                    host.appendChild(empty);
+                    return;
+                }
+                chosen.forEach(function (box) {
+                    var chip = document.createElement("span");
+                    chip.className = "clinical-chip" + (box.hasAttribute("data-dc-none") ? " is-none" : "");
+                    var name = document.createElement("span");
+                    name.className = "clinical-chip__name";
+                    name.textContent = box.value === "None" ? "Nothing applies" : box.value;
+                    chip.appendChild(name);
+                    var category = box.getAttribute("data-category");
+                    if (category) {
+                        var cat = document.createElement("span");
+                        cat.className = "clinical-chip__cat";
+                        cat.textContent = category;
+                        chip.appendChild(cat);
+                    }
+                    var remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "clinical-chip__remove";
+                    remove.setAttribute("aria-label", "Remove " + box.value);
+                    remove.textContent = "\u2715";
+                    remove.addEventListener("click", function () {
+                        box.checked = false;
+                        box.dispatchEvent(new Event("change", { bubbles: true }));
+                    });
+                    chip.appendChild(remove);
+                    host.appendChild(chip);
+                });
+            }
+
+            function renderTypes() {
+                var counts = {};
+                catalogue(active).forEach(function (box) {
+                    var category = box.getAttribute("data-category") || "Other";
+                    counts[category] = (counts[category] || 0) + 1;
+                });
+                var types = Object.keys(counts).sort(function (a, b) { return a.localeCompare(b); });
+                typeHost.textContent = "";
+                ["All"].concat(types).forEach(function (type) {
+                    var button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "dc-hist-type" + (type === typeFilter ? " is-active" : "");
+                    button.setAttribute("role", "tab");
+                    button.setAttribute("aria-selected", type === typeFilter ? "true" : "false");
+                    var label = document.createElement("span");
+                    label.textContent = type;
+                    button.appendChild(label);
+                    var count = document.createElement("span");
+                    count.className = "dc-hist-type__count";
+                    count.textContent = type === "All"
+                        ? String(catalogue(active).length)
+                        : String(counts[type]);
+                    button.appendChild(count);
+                    button.addEventListener("click", function () {
+                        typeFilter = type;
+                        renderTypes();
+                        renderList();
+                    });
+                    typeHost.appendChild(button);
+                });
+            }
+
+            function renderList() {
+                var query = search.value.trim().toLowerCase();
+                var matches = catalogue(active).filter(function (box) {
+                    var category = box.getAttribute("data-category") || "Other";
+                    var name = box.value.toLowerCase();
+                    return (typeFilter === "All" || category === typeFilter) &&
+                        (!query || name.indexOf(query) !== -1);
+                });
+                listHost.textContent = "";
+                if (!matches.length) {
+                    var empty = document.createElement("p");
+                    empty.className = "dc-hist-drawer__empty";
+                    empty.textContent = (query || typeFilter !== "All")
+                        ? "No matches. Try a different search or category."
+                        : "Nothing is in this catalogue.";
+                    listHost.appendChild(empty);
+                }
+                matches.forEach(function (box) {
+                    var row = document.createElement("button");
+                    row.type = "button";
+                    row.className = "dc-hist-item" + (box.checked ? " is-selected" : "");
+                    var nameWrap = document.createElement("span");
+                    nameWrap.className = "dc-hist-item__name";
+                    var mark = document.createElement("i");
+                    mark.className = "bi bi-check-lg";
+                    mark.setAttribute("aria-hidden", "true");
+                    var name = document.createElement("span");
+                    name.textContent = box.value;
+                    nameWrap.append(mark, name);
+                    var category = document.createElement("span");
+                    category.className = "dc-hist-item__cat";
+                    category.textContent = box.getAttribute("data-category") || "";
+                    row.append(nameWrap, category);
+                    row.addEventListener("click", function () {
+                        box.checked = !box.checked;
+                        box.dispatchEvent(new Event("change", { bubbles: true }));
+                    });
+                    listHost.appendChild(row);
+                });
+                var selected = catalogue(active).filter(function (box) { return box.checked; }).length;
+                var none = groupOf(active).querySelector("[data-dc-none]");
+                if (none && none.checked) selected = 0;
+                countHost.textContent = matches.length + " result" + (matches.length === 1 ? "" : "s") +
+                    " · " + selected + " selected";
+            }
+
+            function openDrawer(field) {
+                if (drawer.classList.contains("is-open") && active === field) {
+                    closeDrawer();
+                    return;
+                }
+                active = field;
+                typeFilter = "All";
+                document.getElementById("dcHistTitle").textContent = titles[field] || "Add item";
+                search.value = "";
+                renderTypes();
+                renderList();
+                backdrop.classList.add("is-open");
+                drawer.classList.add("is-open");
+                drawer.setAttribute("aria-hidden", "false");
+                drawer.inert = false;
+                search.focus();
+            }
+
+            function closeDrawer() {
+                drawer.classList.remove("is-open");
+                backdrop.classList.remove("is-open");
+                drawer.setAttribute("aria-hidden", "true");
+                drawer.inert = true;
+                active = null;
+            }
+
+            document.querySelectorAll("[data-hist]").forEach(function (group) {
+                var field = group.getAttribute("data-dc-check-group");
+                group.addEventListener("change", function () {
+                    renderChips(field);
+                    if (active === field) renderList();
+                });
+                var add = group.querySelector("[data-hist-add]");
+                if (add) add.addEventListener("click", function () { openDrawer(field); });
+                var none = group.querySelector("[data-hist-none]");
+                if (none) none.addEventListener("click", function () {
+                    var box = group.querySelector("[data-dc-none]");
+                    if (!box) return;
+                    box.checked = !box.checked;
+                    box.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+                renderChips(field);
+            });
+
+            search.addEventListener("input", function () {
+                if (active) renderList();
+            });
+            document.querySelectorAll("[data-hist-close]").forEach(function (button) {
+                button.addEventListener("click", closeDrawer);
+            });
+            backdrop.addEventListener("click", closeDrawer);
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && active) closeDrawer();
+            });
+        })();
+    </script>
+}

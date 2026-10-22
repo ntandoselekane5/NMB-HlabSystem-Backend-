@@ -7,7 +7,11 @@
         ? ((IEnumerable<dynamic>)ViewBag.LabRequests).ToArray()
         : Array.Empty<dynamic>();
 
-    var distinctTestNames = testRequests.Select(r => (string)r.TestName).Distinct().OrderBy(n => n).ToList();
+    var requestGroups = testRequests
+        .GroupBy(r => (string)r.RequestNumber)
+        .OrderByDescending(g => (DateTime)g.First().Date)
+        .ThenByDescending(g => g.Key, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 }
 
 @section Styles {
@@ -117,8 +121,56 @@
             font-size: 13px;
         }
 
-        .request-row.row-hidden {
-            display: none;
+        .request-group { border-bottom: 1px solid var(--border); }
+        .request-group:last-child { border-bottom: none; }
+        .request-group.row-hidden { display: none; }
+        .request-group summary {
+            list-style: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 13px 16px;
+            font-weight: 700;
+            color: var(--accent, #7a3030);
+            background: #faf6f3;
+        }
+        .request-group summary::-webkit-details-marker { display: none; }
+        .request-chev {
+            width: 8px;
+            height: 8px;
+            border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            transform: rotate(-45deg);
+            transition: transform .15s ease;
+            flex: 0 0 auto;
+        }
+        .request-group[open] .request-chev { transform: rotate(45deg); }
+        .request-number { font-size: 14px; }
+        .request-date {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-mid, #555);
+        }
+        .request-count {
+            margin-left: auto;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-light);
+        }
+        .request-group table { width: 100%; border-collapse: collapse; margin: 0; }
+        .request-group th, .request-group td {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            font-size: 13px;
+        }
+        .request-group th {
+            background: #fff;
+            color: var(--accent, #7a3030);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .03em;
         }
     </style>
 }
@@ -133,17 +185,6 @@
             <label for="searchInput">Search</label>
             <input type="search" id="searchInput" placeholder="Search by request number, test type or category...">
         </div>
-
-        @* <div class="toolbar-field">
-            <label for="testTypeFilter">Test Type</label>
-            <select id="testTypeFilter">
-                <option value="">All types</option>
-                @foreach (var name in distinctTestNames)
-                {
-                    <option value="@name">@name</option>
-                }
-            </select>
-        </div> *@
 
         <div class="toolbar-field">
             <label for="statusFilter">Status</label>
@@ -173,63 +214,69 @@
 
     </div>
 
-    <table class="table" style="margin:0;" id="requestsTable">
-        <thead>
-            <tr>
-                <th>Request #</th>
-                <th>Request Date</th>
-                <th>Test Type</th>
-                <th>Category</th>
-                <th>Status</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-
-        <tbody>
-            @if (testRequests.Length == 0)
-            {
-                <tr>
-                    <td colspan="6">
-                        <div class="empty-state">No test requests yet. When your doctor orders lab work, it will appear here.</div>
-                    </td>
-                </tr>
-            }
-            else
-            {
-                    foreach (var r in testRequests)
-                {
-                    bool canView = r.Status == "Released" && r.ResultId > 0;
-
-                    <tr class="request-row"
-                        data-test="@r.TestName @r.RequestNumber"
-                        data-category="@r.Category"
-                        data-status="@r.Status"
-                        data-date="@r.Date.ToString("yyyy-MM-dd")">
-                        <td style="font-size:12.5px;font-weight:600;">@r.RequestNumber</td>
-                        <td style="font-size:13px;">@r.Date.ToString("dd MMM yyyy")</td>
-                        <td style="font-size:13px;font-weight:500;">@r.TestName</td>
-                        <td style="font-size:13px;color:var(--text-mid);">@r.Category</td>
-                        <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(r.Status)">@r.Status</span></td>
-                        <td>
-                            @if (canView)
-                            {
-                                <a href="~/Patient/ViewResult/@r.ResultId" class="result-btn">
-                                    <i class="bi bi-eye"></i> View Result
-                                </a>
-                            }
-                            else
-                            {
-                                <button type="button" class="result-btn disabled" disabled aria-disabled="true"
-                                        title="Result not available yet">
-                                    <i class="bi bi-eye-slash"></i> View Result
-                                </button>
-                            }
-                        </td>
-                    </tr>
-                }
-            }
-        </tbody>
-    </table>
+    @if (requestGroups.Count == 0)
+    {
+        <div class="empty-state">No test requests yet. When your doctor orders lab work, it will appear here.</div>
+    }
+    else
+    {
+        foreach (var group in requestGroups)
+        {
+            var lines = group.OrderBy(r => (string)r.TestName, StringComparer.OrdinalIgnoreCase).ToList();
+            var first = lines[0];
+            var requested = (DateTime)first.Date;
+            var status = (string)first.Status;
+            var search = string.Join(" ", lines.Select(r => $"{r.TestName} {r.Category}")) + " " + group.Key;
+            <details class="request-group"
+                     data-search="@search"
+                     data-status="@status"
+                     data-date="@requested.ToString("yyyy-MM-dd")">
+                <summary>
+                    <span class="request-chev" aria-hidden="true"></span>
+                    <span class="request-number">@group.Key</span>
+                    <span class="request-date">Requested @requested.ToString("dd MMM yyyy")</span>
+                    <span class="nmb-pill nmb-pill--@StatusPills.Tone(status)">@status</span>
+                    <span class="request-count">@lines.Count @(lines.Count == 1 ? "test" : "tests")</span>
+                </summary>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Test</th>
+                            <th>Category</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in lines)
+                        {
+                            bool canView = r.Status == "Released" && r.ResultId > 0;
+                            <tr>
+                                <td style="font-weight:500;">@r.TestName</td>
+                                <td style="color:var(--text-mid);">@r.Category</td>
+                                <td><span class="nmb-pill nmb-pill--@StatusPills.Tone((string)r.Status)">@r.Status</span></td>
+                                <td>
+                                    @if (canView)
+                                    {
+                                        <a href="~/Patient/ViewResult/@r.ResultId" class="result-btn">
+                                            <i class="bi bi-eye"></i> View Result
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="result-btn disabled" disabled aria-disabled="true"
+                                                title="Result not available yet">
+                                            <i class="bi bi-eye-slash"></i> View Result
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+    }
 
     <div class="empty-state" id="emptyState" style="display:none;">
         No test requests match your search or filters.
@@ -247,7 +294,7 @@
             var dateToFilter = document.getElementById('dateToFilter');
             var clearFiltersBtn = document.getElementById('clearFiltersBtn');
             var emptyState = document.getElementById('emptyState');
-            var rows = document.querySelectorAll('.request-row');
+            var rows = document.querySelectorAll('.request-group');
 
             function applyFilters() {
 
@@ -260,16 +307,11 @@
 
                 rows.forEach(function (row) {
 
-                    var rowTest = row.getAttribute('data-test');
-                    var rowCategory = row.getAttribute('data-category');
+                    var rowText = row.getAttribute('data-search') || '';
                     var rowStatus = row.getAttribute('data-status');
                     var rowDate = row.getAttribute('data-date');
 
-                    // Search
-                    var matchesQuery =
-                        !query ||
-                        rowTest.toLowerCase().includes(query) ||
-                        rowCategory.toLowerCase().includes(query);
+                    var matchesQuery = !query || rowText.toLowerCase().includes(query);
 
                     // Status
                     var matchesStatus =
@@ -296,7 +338,7 @@
                 });
 
                 emptyState.style.display =
-                    visibleCount === 0 ? "block" : "none";
+                    rows.length > 0 && visibleCount === 0 ? "block" : "none";
             }
 
             // Apply filters automatically whenever a value changes

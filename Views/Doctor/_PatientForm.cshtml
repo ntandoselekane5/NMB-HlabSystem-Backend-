@@ -62,45 +62,91 @@
 
     <p class="form-section-title">Clinical background</p>
     <p class="field-help" style="margin-top:-8px;margin-bottom:12px">
-        Choose a category, then a condition. Each choice appears below as a chip. Pick <strong>None</strong> if nothing applies.
+        Open a section to search the catalogue. Choose <strong>Nothing applies</strong> when a section is empty.
     </p>
 
     @{
-        var conditionPicker = new ClinicalPicker
-        {
-            Field = "conditions",
-            Label = "Known medical conditions",
-            Placeholder = "Add a condition…",
-            EmptyText = "No conditions selected yet.",
-            Groups = DoctorData.ConditionCatalogue,
-            Selected = Model.Conditions
-        };
-        var allergyPicker = new ClinicalPicker
-        {
-            Field = "allergies",
-            Label = "Allergies",
-            Placeholder = "Add an allergy…",
-            EmptyText = "No allergies selected yet.",
-            Help = "Shown as a red warning wherever this patient appears.",
-            Groups = DoctorData.AllergyCatalogue,
-            Selected = Model.Allergies
-        };
-        var medicationPicker = new ClinicalPicker
-        {
-            Field = "medications",
-            Label = "Current medication",
-            Placeholder = "Add a medication…",
-            EmptyText = "No medication selected yet.",
-            Groups = DoctorData.MedicationCatalogue,
-            Selected = Model.Medications
-        };
+        var chosenConditions = new HashSet<string>(Model.Conditions ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        var chosenAllergies = new HashSet<string>(Model.Allergies ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        var chosenMedications = new HashSet<string>(Model.Medications ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        var option = 0;
     }
-    <partial name="_ClinicalPicker" model="conditionPicker" />
-    <partial name="_ClinicalPicker" model="allergyPicker" />
-    <partial name="_ClinicalPicker" model="medicationPicker" />
+
+    <div class="dc-hist" data-dc-check-group="conditions" data-hist>
+        <span class="form-label">Known medical conditions <span class="req-star">*</span></span>
+        <div class="dc-hist__chips" data-hist-chips data-empty="No conditions added yet."></div>
+        <div class="dc-hist__actions">
+            <button type="button" class="dc-hist__add" data-hist-add="conditions">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add condition
+            </button>
+            <button type="button" class="dc-hist__none" data-hist-none>Nothing applies</button>
+        </div>
+        <div class="clinical-picker__inputs">
+            @foreach (var group in DoctorData.ConditionCatalogue)
+            {
+                foreach (var item in group.Items)
+                {
+                    var id = "conditions-opt-" + option++;
+                    <input type="checkbox" id="@id" name="conditions" value="@item" data-category="@group.Category"
+                           @(chosenConditions.Contains(item) ? "checked" : null) />
+                }
+            }
+            <input type="checkbox" id="conditions_none" name="conditions" value="None" data-dc-none />
+        </div>
+        <div class="val-msg" id="pf-conditions-msg" data-dc-group-msg="conditions"></div>
+    </div>
+
+    <div class="dc-hist" data-dc-check-group="allergies" data-hist>
+        <span class="form-label">Allergies <span class="req-star">*</span></span>
+        <div class="dc-hist__chips" data-hist-chips data-empty="No allergies added yet."></div>
+        <div class="dc-hist__actions">
+            <button type="button" class="dc-hist__add" data-hist-add="allergies">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add allergy
+            </button>
+            <button type="button" class="dc-hist__none" data-hist-none>Nothing applies</button>
+        </div>
+        <div class="clinical-picker__inputs">
+            @foreach (var group in DoctorData.AllergyCatalogue)
+            {
+                foreach (var item in group.Items)
+                {
+                    var id = "allergies-opt-" + option++;
+                    <input type="checkbox" id="@id" name="allergies" value="@item" data-category="@group.Category"
+                           @(chosenAllergies.Contains(item) ? "checked" : null) />
+                }
+            }
+            <input type="checkbox" id="allergies_none" name="allergies" value="None" data-dc-none />
+        </div>
+        <div class="val-msg" id="pf-allergies-msg" data-dc-group-msg="allergies"></div>
+        <span class="field-help">Shown as a red warning wherever this patient appears.</span>
+    </div>
+
+    <div class="dc-hist" data-dc-check-group="medications" data-hist>
+        <span class="form-label">Current medication <span class="req-star">*</span></span>
+        <div class="dc-hist__chips" data-hist-chips data-empty="No medication added yet."></div>
+        <div class="dc-hist__actions">
+            <button type="button" class="dc-hist__add" data-hist-add="medications">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add medication
+            </button>
+            <button type="button" class="dc-hist__none" data-hist-none>Nothing applies</button>
+        </div>
+        <div class="clinical-picker__inputs">
+            @foreach (var group in DoctorData.MedicationCatalogue)
+            {
+                foreach (var item in group.Items)
+                {
+                    var id = "medications-opt-" + option++;
+                    <input type="checkbox" id="@id" name="medications" value="@item" data-category="@group.Category"
+                           @(chosenMedications.Contains(item) ? "checked" : null) />
+                }
+            }
+            <input type="checkbox" id="medications_none" name="medications" value="None" data-dc-none />
+        </div>
+        <div class="val-msg" id="pf-medications-msg" data-dc-group-msg="medications"></div>
+    </div>
 
     <div class="dc-panel__foot">
-        <button type="button" class="btn btn-ghost" data-dc-close>Cancel</button>
+        <a class="btn btn-ghost" asp-action="Patients">Cancel</a>
         <button type="submit" class="btn">
             @(isNew ? "Add patient" : "Save record")
         </button>

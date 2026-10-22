@@ -20,19 +20,12 @@
         .Where(a => a.When.Year == cal.Year && a.When.Month == cal.Month)
         .OrderBy(a => a.When)
         .ToList();
-    var apptDays = inMonth.Select(a => a.When.Day).ToHashSet();
-    var upcomingDays = apptDays
-        .Where(d => cal.Year > today.Year
-            || (cal.Year == today.Year && cal.Month > today.Month)
-            || (cal.Year == today.Year && cal.Month == today.Month && d >= today.Day))
-        .OrderBy(d => d)
+    var latestAppointments = appointments
+        .OrderByDescending(a => a.BookedAt)
+        .ThenByDescending(a => a.When)
+        .Take(3)
         .ToList();
-    int? picked = apptDays.Count == 0
-        ? null
-        : upcomingDays.Count > 0 ? upcomingDays[0] : apptDays.Max();
-    var pickedLabel = picked.HasValue
-        ? new DateTime(cal.Year, cal.Month, picked.Value).ToString("dddd d MMMM")
-        : "";
+    var apptDays = inMonth.Select(a => a.When.Day).ToHashSet();
     var prev = firstOfMonth.AddMonths(-1);
     var next = firstOfMonth.AddMonths(1);
 
@@ -146,10 +139,10 @@
                     {
                         var when = new DateTime(cal.Year, cal.Month, day);
                         <button type="button"
-                                class="dash-cal__day @(isToday ? "is-today" : "") is-appt @(picked == day ? "is-picked" : "")"
+                                class="dash-cal__day @(isToday ? "is-today" : "") is-appt"
                                 data-cal-day="@day"
                                 data-cal-label="@when.ToString("dddd d MMMM")"
-                                aria-pressed="@(picked == day ? "true" : "false")"
+                                aria-pressed="false"
                                 aria-label="@onDay.Count appointment@(onDay.Count == 1 ? "" : "s") on @when.ToString("d MMMM")">@day</button>
                     }
                     else
@@ -162,16 +155,28 @@
                     <span class="dash-cal__day is-out"></span>
                 }
             </div>
-            @if (inMonth.Count > 0 && picked.HasValue)
+            @if (latestAppointments.Count > 0)
             {
-                <p class="dash-cal__picked" data-cal-caption>@pickedLabel</p>
-                <div class="dash-cal__list">
+                <p class="dash-cal__picked" data-cal-caption>Latest appointments</p>
+                <div class="dash-cal__list" data-cal-latest>
+                    @foreach (var a in latestAppointments)
+                    {
+                        <button type="button"
+                                class="dash-cal__appt"
+                                data-dc-drawer="@Url.Action("RequestDetail", new { id = a.RequestId })"
+                                data-dc-title="@a.RequestNumber"
+                                data-dc-eyebrow="Appointment">
+                            <strong>@a.PatientName</strong>
+                            <span>@a.When.ToString("dd MMM, HH:mm") · @a.RequestNumber</span>
+                        </button>
+                    }
+                </div>
+                <div class="dash-cal__list" data-cal-daylist hidden>
                     @foreach (var a in inMonth)
                     {
                         <button type="button"
                                 class="dash-cal__appt"
                                 data-cal-item="@a.When.Day"
-                                hidden="@(a.When.Day != picked)"
                                 data-dc-drawer="@Url.Action("RequestDetail", new { id = a.RequestId })"
                                 data-dc-title="@a.RequestNumber"
                                 data-dc-eyebrow="Appointment">
@@ -183,7 +188,7 @@
             }
             else
             {
-                <p class="dash-cal__note">No appointments booked this month.</p>
+                <p class="dash-cal__note">No appointments booked yet.</p>
             }
         </section>
     </div>

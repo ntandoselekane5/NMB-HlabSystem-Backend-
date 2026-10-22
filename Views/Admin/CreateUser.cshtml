@@ -327,11 +327,11 @@ FORM
             <div class="form-row">
                 <div class="field">
                     <label for="firstName">First Name <span class="req">*</span></label>
-                    <input id="firstName" type="text" placeholder="First Name" required />
+                    <input id="firstName" type="text" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." placeholder="First Name" required />
                 </div>
                 <div class="field">
                     <label for="surname">Surname <span class="req">*</span></label>
-                    <input id="surname" type="text" placeholder="Surname" required />
+                    <input id="surname" type="text" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." placeholder="Surname" required />
                 </div>
             </div>
 
@@ -350,11 +350,11 @@ FORM
             <div class="form-row">
                 <div class="field">
                     <label for="phone">Phone Number <span class="req">*</span></label>
-                    <input id="phone" type="tel" placeholder="+27 …" required />
+                    <input id="phone" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number, for example 0821234567." placeholder="0821234567" required />
                 </div>
                 <div class="field">
                     <label for="address">Address <span class="req">*</span></label>
-                    <input id="address" type="text" placeholder="Street, City" required />
+                    <input id="address" type="text" maxlength="250" placeholder="Street, City" required />
                 </div>
             </div>
         </div>
@@ -370,7 +370,7 @@ FORM
                 <div class="form-row">
                     <div class="field">
                         <label for="admin_employeeNumber">Employee Number <span class="req">*</span></label>
-                        <input id="admin_employeeNumber" type="text" placeholder="e.g. EMP-0123" />
+                        <input id="admin_employeeNumber" type="text" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example EMP-0123." placeholder="e.g. EMP-0123" />
                     </div>
                     <div class="field">
                         <label for="admin_accessLevel">Access Level <span class="req">*</span></label>
@@ -390,21 +390,21 @@ FORM
                 <div class="form-row">
                     <div class="field">
                         <label for="doctor_hpcsaNumber">HPCSA Number <span class="req">*</span></label>
-                        <input id="doctor_hpcsaNumber" type="text" placeholder="e.g. MP1234567" />
+                        <input id="doctor_hpcsaNumber" type="text" maxlength="10" pattern="[A-Za-z]{2}[0-9]{5,8}" title="Two letters followed by 5 to 8 digits, for example MP1234567." placeholder="e.g. MP1234567" />
                     </div>
                     <div class="field">
                         <label for="doctor_specialization">Specialization <span class="req">*</span></label>
-                        <input id="doctor_specialization" type="text" placeholder="e.g. Pathology" />
+                        <input id="doctor_specialization" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." placeholder="e.g. Pathology" />
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="field">
                         <label for="doctor_qualification">Qualification <span class="optional-tag">(optional)</span></label>
-                        <input id="doctor_qualification" type="text" placeholder="e.g. MBChB" />
+                        <input id="doctor_qualification" type="text" maxlength="150" placeholder="e.g. MBChB" />
                     </div>
                     <div class="field">
                         <label for="doctor_department">Department <span class="optional-tag">(optional)</span></label>
-                        <input id="doctor_department" type="text" placeholder="e.g. Internal Medicine" />
+                        <input id="doctor_department" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." placeholder="e.g. Internal Medicine" />
                     </div>
                 </div>
             </div>
@@ -414,21 +414,21 @@ FORM
                 <div class="form-row">
                     <div class="field">
                         <label for="patient_medicalAidProvider">Medical Aid Provider</label>
-                        <input id="patient_medicalAidProvider" type="text" placeholder="e.g. Discovery Health" />
+                        <input id="patient_medicalAidProvider" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." placeholder="e.g. Discovery Health" />
                     </div>
                     <div class="field">
                         <label for="patient_medicalAidNumber">Medical Aid Number</label>
-                        <input id="patient_medicalAidNumber" type="text" placeholder="e.g. 123456789" />
+                        <input id="patient_medicalAidNumber" type="text" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" title="Letters, digits and hyphens only." placeholder="e.g. DH-448120937" />
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="field">
                         <label for="patient_emergencyName">Emergency Contact Name <span class="req">*</span></label>
-                        <input id="patient_emergencyName" type="text" placeholder="Full name" />
+                        <input id="patient_emergencyName" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." placeholder="Full name" />
                     </div>
                     <div class="field">
                         <label for="patient_emergencyPhone">Emergency Contact Phone <span class="req">*</span></label>
-                        <input id="patient_emergencyPhone" type="tel" placeholder="+27 …" />
+                        <input id="patient_emergencyPhone" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number." placeholder="0821234567" />
                     </div>
                 </div>
             </div>
@@ -438,7 +438,7 @@ FORM
                 <div class="form-row">
                     <div class="field">
                         <label for="labtech_employeeNumber">Employee Number <span class="req">*</span></label>
-                        <input id="labtech_employeeNumber" type="text" placeholder="e.g. EMP-0456" />
+                        <input id="labtech_employeeNumber" type="text" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example LT-2020-014." placeholder="e.g. LT-2020-014" />
                     </div>
                     <div class="field">
                         <label for="labtech_department">Lab Department <span class="req">*</span></label>
@@ -487,7 +487,7 @@ FORM
                 <div class="form-row">
                     <div class="field">
                         <label for="labmgr_employeeNumber">Employee Number <span class="req">*</span></label>
-                        <input id="labmgr_employeeNumber" type="text" placeholder="e.g. EMP-0789" />
+                        <input id="labmgr_employeeNumber" type="text" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example LM-2016-004." placeholder="e.g. LM-2016-004" />
                     </div>
                     <div class="field">
                         <label for="labmgr_department">Managed Department <span class="req">*</span></label>
@@ -504,7 +504,7 @@ FORM
                 </div>
                 <div class="field">
                     <label for="labmgr_yearsExperience">Years of Experience</label>
-                    <input id="labmgr_yearsExperience" type="number" min="0" placeholder="e.g. 8" />
+                    <input id="labmgr_yearsExperience" type="number" min="0" max="60" step="1" placeholder="e.g. 8" />
                 </div>
             </div>
         </div>

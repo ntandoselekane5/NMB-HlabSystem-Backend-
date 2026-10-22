@@ -36,6 +36,7 @@ public interface IDoctorWorkflowService
     DocPatient PatientOf(int id);
     DocPatient? PatientOf(DocRequest r);
     string PatientNameOf(DocRequest r);
+    void PrefetchPatientNames(IEnumerable<int> patientIds);
     DocTestType? TestTypeOf(int id);
     string CategoryNameOf(int categoryId);
     string CategoryOfTest(int testTypeId);

@@ -15,7 +15,7 @@
         <p class="nmb-confirm__text">You will be signed out. Any unsaved changes on this page will be lost.</p>
         <div class="nmb-confirm__actions">
             <button type="button" class="nmb-confirm__btn is-ghost" data-app-modal-close>Cancel</button>
-            <form method="post" action="/Account/Logout">
+            <form method="post" action="@Url.Content("~/Account/Logout")">
                 @Html.AntiForgeryToken()
                 <button type="submit" class="nmb-confirm__btn is-primary">Logout</button>
             </form>

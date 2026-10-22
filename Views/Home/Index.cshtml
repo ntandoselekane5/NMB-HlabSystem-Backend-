@@ -1,5 +1,6 @@
 ﻿@{
     ViewData["Title"] = "NMB-HLabSys - Haematology Laboratory System";
+    Layout = null;
 }
 
 <!DOCTYPE html>
@@ -50,16 +51,21 @@
             }
 
             /* ── NAVBAR ── */
+            .home-screen {
+                min-height: 100vh;
+                min-height: 100dvh;
+                display: flex;
+                flex-direction: column;
+            }
+
             nav {
-                position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
+                position: relative;
                 z-index: 100;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0 48px;
+                flex: 0 0 var(--nav-h);
+                padding: 0 clamp(16px, 4vw, 48px);
                 height: var(--nav-h);
                 background: rgba(244,242,239,0.92);
                 backdrop-filter: blur(12px);
@@ -76,11 +82,8 @@
             .nav-logo {
                 width: 36px;
                 height: 36px;
-                background: var(--accent);
                 border-radius: 8px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
+                display: block;
             }
 
                 .nav-logo i {
@@ -152,34 +155,42 @@
 
             /* ── HERO ── */
             .hero {
-                min-height: calc(100vh - var(--banner-h));
-                display: grid;
-                grid-template-columns: 1fr 1fr;
+                flex: 1;
+                width: 100%;
+                display: flex;
                 align-items: center;
-                padding: calc(var(--nav-h) + 32px) 48px 40px;
-                gap: 60px;
-                max-width: 1200px;
-                margin: 0 auto;
+                justify-content: space-between;
+                gap: clamp(36px, 5vw, 88px);
+                padding: clamp(36px, 6vh, 72px) clamp(28px, 5vw, 88px);
             }
 
             .hero-left {
                 animation: fadeUp 0.8s ease both;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                flex: 1 1 420px;
+                max-width: 640px;
+                min-width: 0;
             }
 
             .hero-eyebrow {
                 display: inline-flex;
                 align-items: center;
+                align-self: flex-start;
                 gap: 8px;
+                max-width: 100%;
                 background: var(--accent-pale);
                 color: var(--accent);
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 600;
-                letter-spacing: 0.8px;
+                letter-spacing: 0.6px;
+                line-height: 1.4;
                 text-transform: uppercase;
-                padding: 6px 14px;
+                padding: 7px 14px;
                 border-radius: 20px;
-                margin-bottom: 24px;
-                border: 1px solid rgba(74,103,65,0.2);
+                margin-bottom: 22px;
+                border: 1px solid rgba(122,48,48,0.16);
             }
 
                 .hero-eyebrow i {
@@ -202,10 +213,10 @@
 
             .hero-desc {
                 font-size: 16px;
-                line-height: 1.7;
+                line-height: 1.6;
                 color: var(--text-mid);
-                max-width: 480px;
-                margin-bottom: 36px;
+                max-width: 38rem;
+                margin-bottom: clamp(16px, 3vh, 32px);
             }
 
             .hero-actions {
@@ -258,9 +269,10 @@
 
             .hero-stats {
                 display: flex;
-                gap: 32px;
-                margin-top: 48px;
-                padding-top: 32px;
+                flex-wrap: wrap;
+                gap: clamp(16px, 3vw, 32px);
+                margin-top: clamp(18px, 3vh, 36px);
+                padding-top: clamp(14px, 2vh, 24px);
                 border-top: 1px solid var(--border);
             }
 
@@ -283,18 +295,26 @@
             /* Hero Right - Visual Panel */
             .hero-right {
                 animation: fadeUp 0.8s 0.2s ease both;
-                height: 100%;
+                flex: 1 1 380px;
                 display: flex;
                 align-items: center;
+                justify-content: flex-end;
+                min-width: 0;
             }
 
             .hero-visual {
-                background: var(--surface);
-                border: 1px solid var(--border);
-                border-radius: 16px;
-                padding: 28px;
-                box-shadow: 0 4px 32px rgba(0,0,0,0.06);
-                width: 100%;
+                width: min(100%, 620px);
+                aspect-ratio: 16 / 10;
+                max-height: min(440px, 52vh);
+                height: auto;
+                padding: 0;
+                border: 1px solid rgba(30, 36, 32, 0.08);
+                border-radius: 18px;
+                box-shadow: 0 18px 40px rgba(30, 36, 32, 0.12);
+                background-color: var(--surface-2);
+                background-size: cover;
+                background-position: center 42%;
+                background-repeat: no-repeat;
             }
 
             .visual-header {
@@ -440,11 +460,11 @@
 
             /* ── SDG BANNER ── */
             .sdg-banner {
-                margin-top: var(--nav-h);
+                flex: 0 0 auto;
                 min-height: var(--banner-h);
                 background: var(--accent);
                 color: #fff;
-                padding: 14px 48px;
+                padding: 10px clamp(16px, 4vw, 48px);
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -468,9 +488,9 @@
 
             /* ── FEATURES ── */
             .section {
-                max-width: 1100px;
+                width: 100%;
                 margin: 0 auto;
-                padding: 80px 48px;
+                padding: clamp(48px, 8vh, 80px) clamp(16px, 4vw, 72px);
                 color: var(--text-light);
             }
 
@@ -501,7 +521,7 @@
 
             .features-grid {
                 display: grid;
-                grid-template-columns: repeat(3, 1fr);
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
                 gap: 20px;
             }
 
@@ -591,14 +611,14 @@
             }
 
             .roles-inner {
-                max-width: 1100px;
+                width: 100%;
                 margin: 0 auto;
-                padding: 0 48px;
+                padding: 0 clamp(16px, 4vw, 72px);
             }
 
             .roles-grid {
                 display: grid;
-                grid-template-columns: repeat(4, 1fr);
+                grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
                 gap: 16px;
                 margin-top: 48px;
             }
@@ -700,9 +720,9 @@
 
             /* ── WORKFLOW ── */
             .workflow-section {
-                max-width: 1100px;
+                width: 100%;
                 margin: 0 auto;
-                padding: 80px 48px;
+                padding: clamp(48px, 8vh, 80px) clamp(16px, 4vw, 72px);
             }
 
             .workflow-steps {
@@ -803,10 +823,12 @@
             footer {
                 background: var(--surface);
                 border-top: 1px solid var(--border);
-                padding: 28px 48px;
+                padding: 28px clamp(16px, 4vw, 48px);
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
+                gap: 12px;
+                flex-wrap: wrap;
             }
 
             .footer-brand {
@@ -818,11 +840,8 @@
             .footer-logo {
                 width: 28px;
                 height: 28px;
-                background: var(--accent);
                 border-radius: 6px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
+                display: block;
             }
 
                 .footer-logo i {
@@ -881,13 +900,27 @@
                 }
 
                 .hero {
-                    grid-template-columns: 1fr;
-                    min-height: auto;
-                    padding: calc(var(--nav-h) + 24px) 24px 60px;
+                    flex-direction: column;
+                    align-items: stretch;
+                    justify-content: center;
+                    gap: 28px;
+                    padding: 28px 20px 36px;
+                }
+
+                .hero-left {
+                    max-width: none;
                 }
 
                 .hero-right {
-                    display: none;
+                    justify-content: center;
+                    order: -1;
+                }
+
+                .hero-visual {
+                    width: 100%;
+                    max-width: none;
+                    aspect-ratio: 16 / 9;
+                    max-height: 240px;
                 }
 
                 .section, .workflow-section {
@@ -928,14 +961,14 @@
             }
 
             .team-inner {
-                max-width: 1200px;
+                width: 100%;
                 margin: 0 auto;
-                padding: 0 48px;
+                padding: 0 clamp(16px, 4vw, 72px);
             }
 
             .team-grid {
                 display: grid;
-                grid-template-columns: repeat(4, 1fr);
+                grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
                 gap: 24px;
                 margin-top: 50px;
             }
@@ -1043,10 +1076,11 @@
 </head>
 <body>
 
+    <div class="home-screen">
     <!-- NAVBAR -->
     <nav>
         <a class="nav-brand" href="#">
-            <div class="nav-logo"><i class="fas fa-flask"></i></div>
+            <img class="nav-logo" src="~/images/nmb-logo.svg" alt="" />
             <span class="nav-brand-text">NMB-<span>HLab</span>Sys</span>
         </a>
         <ul class="nav-links">
@@ -1060,7 +1094,7 @@
     <!-- SDG BANNER -->
     <div class="sdg-banner">
         <i class="fas fa-heartbeat"></i>
-        <p>Aligned with <strong>UN SDG 3 - Good Health and Well-Being</strong> - Ensuring healthy lives and promoting well-being for all at all ages</p>
+        <p>UN SDG 3: <strong>Good Health and Well-Being</strong></p>
     </div>
 
     <!-- HERO -->
@@ -1071,13 +1105,12 @@
                 Nelson Mandela Bay Haematology Diagnostic Laboratories
             </div>
             <h1>
-                Laboratory Test<br>
-                Requests, <em>Simplified</em><br>
-                for Better Care
+                Haematology requests<br>
+                and <em>results</em><br>
+                in one place
             </h1>
             <p class="hero-desc">
-                A secure, web-based system for doctors, technicians, managers, and patients
-                to manage haematology test requests, results, and reports - end to end.
+                Doctors, laboratory staff, and patients use this system to request tests, record results, and issue reports.
             </p>
             <div class="hero-actions">
                 <a asp-controller="Account" asp-action="Login" class="btn-primary">
@@ -1089,69 +1122,63 @@
             </div>
             <div class="hero-stats">
                 <div class="stat-item">
-                    <div class="stat-value">4</div>
-                    <div class="stat-label">User Roles</div>
+                    <div class="stat-value">5</div>
+                    <div class="stat-label">User roles</div>
                 </div>
                 <div class="stat-item">
-                    <div class="stat-value">100%</div>
-                    <div class="stat-label">Paperless Workflow</div>
+                    <div class="stat-value">PDF</div>
+                    <div class="stat-label">Lab reports</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-value">SDG 3</div>
-                    <div class="stat-label">UN Aligned</div>
+                    <div class="stat-label">Good health</div>
                 </div>
             </div>
         </div>
 
         <div class="hero-right">
-            <div class="hero-visual"
-                 style="background-image: url('/images/background.jpg');
-                background-size: cover;
-                background-position: center;
-                height: 400px;
-                border-radius: 16px;">
-            </div>
+            <div class="hero-visual" style="background-image: url('@Url.Content("~/images/background.jpg")');"></div>
         </div>
+    </div>
     </div>
 
     <!-- FEATURES -->
     <section class="section" id="features">
         <div class="section-label">Core Capabilities</div>
-        <h2 class="section-heading">Everything the Laboratory Needs</h2>
+        <h2 class="section-heading">What the laboratory can do</h2>
         <p class="section-sub">
-            From test request submission to verified result delivery - NMB-HLabSys
-            digitises every step of the haematology workflow.
+            Submit a request, process the sample, check the result, and issue the report.
         </p>
         <div class="features-grid">
             <div class="feature-card">
                 <div class="feature-icon-wrap green"><i class="fas fa-file-medical"></i></div>
                 <h3>Digital Test Requests</h3>
-                <p>Doctors submit structured, validated test requests online - eliminating paper forms and e-mail delays.</p>
+                <p>Doctors send test requests from the portal.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon-wrap red"><i class="fas fa-microscope"></i></div>
                 <h3>Technician Workflow</h3>
-                <p>Lab technicians view assigned requests, capture results, and flag urgent cases from a single interface.</p>
+                <p>Technicians see assigned tests and record the results.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon-wrap gold"><i class="fas fa-chart-line"></i></div>
-                <h3>Operational Oversight</h3>
-                <p>Managers monitor throughput, turnaround times, and resource allocation with live dashboards.</p>
+                <h3>Laboratory oversight</h3>
+                <p>Managers follow turnaround times, stock, and reports.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon-wrap teal"><i class="fas fa-user-shield"></i></div>
                 <h3>Secure Patient Access</h3>
-                <p>Patients securely view verified results and download official PDF lab reports at any time.</p>
+                <p>Patients open verified results and download the PDF report.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon-wrap slate"><i class="fas fa-history"></i></div>
                 <h3>Full Test History</h3>
-                <p>Complete longitudinal test history is tracked per patient - enabling trend analysis and informed diagnosis.</p>
+                <p>Each patient keeps a record of previous results.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon-wrap mauve"><i class="fas fa-bell"></i></div>
-                <h3>Smart Notifications</h3>
-                <p>Automated alerts notify doctors when results are verified and patients when reports are ready to download.</p>
+                <h3>Result alerts</h3>
+                <p>Doctors and patients are told when a result is ready.</p>
             </div>
         </div>
     </section>
@@ -1162,9 +1189,7 @@
             <div class="section-label">Access Portal</div>
             <h2 class="section-heading">Sign In As Your Role</h2>
             <p class="section-sub">
-                NMB-HLabSys is built for four distinct user types - each with a tailored
-                interface and permissions aligned to their responsibilities. Sign in and
-                you'll be routed to your dashboard automatically.
+                Sign in with your account. The system opens the pages for your role.
             </p>
             <div class="roles-grid">
                 <a class="role-card" asp-controller="Account" asp-action="Login">
@@ -1206,8 +1231,7 @@
         <div class="section-label">How It Works</div>
         <h2 class="section-heading">From Request to Report in Five Steps</h2>
         <p class="section-sub">
-            A streamlined end-to-end process that replaces paper forms and e-mail chains
-            with a single, trackable digital workflow.
+            A request moves through the laboratory in five steps.
         </p>
         <div class="workflow-steps">
             <div class="workflow-step active">
@@ -1233,7 +1257,7 @@
             <div class="workflow-step">
                 <div class="step-num">5</div>
                 <div class="step-title">Report Issued</div>
-                <div class="step-desc">Doctor and patient are notified - PDF report available</div>
+                <div class="step-desc">Doctor and patient are notified. The PDF report is available.</div>
             </div>
         </div>
     </section>
@@ -1245,13 +1269,11 @@
             <div class="section-label">Development Team</div>
 
             <h2 class="section-heading">
-                Meet the People Behind NMB-HLabSys
+                The project team
             </h2>
 
             <p class="section-sub">
-                NMB-HLabSys was collaboratively designed and developed by a dedicated student team,
-                with each member responsible for building and managing a specific subsystem within
-                the haematology laboratory platform.
+                Each person built one part of the system.
             </p>
 
             <div class="team-grid">
@@ -1271,11 +1293,7 @@
                             Admin & Patient Subsystem Developer
                         </span>
 
-                        <p>
-                            Responsible for designing and developing the Admin and Patient subsystems,
-                            including dashboards, profile management, authentication workflows,
-                            modern UI/UX interfaces, and system integration using ASP.NET MVC.
-                        </p>
+                        <p>Built the admin and patient pages.</p>
 
                         <div class="team-socials">
                             <a href="#"><i class="fab fa-github"></i></a>
@@ -1299,11 +1317,7 @@
                             Lab Manager Subsystem Developer
                         </span>
 
-                        <p>
-                            Developed the Lab Manager subsystem responsible for laboratory oversight,
-                            workflow coordination, reporting functionality, and operational management
-                            within the haematology laboratory environment.
-                        </p>
+                        <p>Built the lab manager pages.</p>
 
                         <div class="team-socials">
                             <a href="#"><i class="fab fa-github"></i></a>
@@ -1327,11 +1341,7 @@
                             Doctor Subsystem Developer
                         </span>
 
-                        <p>
-                            Developed the Doctor subsystem, enabling healthcare professionals to
-                            submit laboratory requests, manage patient records, review results,
-                            and streamline communication with the laboratory.
-                        </p>
+                        <p>Built the doctor pages.</p>
 
                         <div class="team-socials">
                             <a href="#"><i class="fab fa-github"></i></a>
@@ -1355,11 +1365,7 @@
                             Lab Technician Subsystem Developer
                         </span>
 
-                        <p>
-                            Responsible for the Lab Technician subsystem, including test processing
-                            workflows, result capturing, laboratory task management, and support
-                            for efficient diagnostic operations.
-                        </p>
+                        <p>Built the lab technician pages.</p>
 
                         <div class="team-socials">
                             <a href="#"><i class="fab fa-github"></i></a>
@@ -1372,23 +1378,14 @@
         </div>
     </section>
 
-    <!-- TESTIMONIAL -->
-    <section class="testimonial-section">
-        <blockquote>
-            "NMB-HLabSys has eliminated the paper trail entirely. We now track every request in real time -
-            turnaround times have improved significantly and nothing gets lost."
-        </blockquote>
-        <cite>- Dr. A. Petersen, Haematologist, NMBHDL</cite>
-    </section>
-
     <!-- FOOTER -->
     <footer>
         <div class="footer-brand">
-            <div class="footer-logo"><i class="fas fa-flask"></i></div>
+            <img class="footer-logo" src="~/images/nmb-logo.svg" alt="" />
             <span class="footer-name">NMB-HLabSys</span>
         </div>
         <span class="footer-copy">&copy; 2026 Nelson Mandela Bay Haematology Diagnostic Laboratories</span>
-        <span class="footer-sdg">&#9632; UN SDG 3 - Good Health & Well-Being</span>
+        <span class="footer-sdg">UN SDG 3: Good Health and Well-Being</span>
     </footer>
 
     <script>

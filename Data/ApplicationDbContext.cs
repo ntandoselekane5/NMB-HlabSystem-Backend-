@@ -46,6 +46,7 @@ namespace NMB_HlabSystem_Backend_.Data
         public DbSet<ResultConsent> ResultConsents => Set<ResultConsent>();
         public DbSet<DoctorPatientCare> DoctorPatientCares => Set<DoctorPatientCare>();
         public DbSet<ConsentAccessRequest> ConsentAccessRequests => Set<ConsentAccessRequest>();
+        public DbSet<UserNotice> UserNotices => Set<UserNotice>();
 
         // Lab technician workflow
         public DbSet<RequestStatus> RequestStatuses => Set<RequestStatus>();
@@ -375,6 +376,13 @@ namespace NMB_HlabSystem_Backend_.Data
             modelBuilder.Entity<ResultConsent>()
                 .HasOne(rc => rc.Result).WithMany()
                 .HasForeignKey(rc => rc.ResultId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<UserNotice>(notice =>
+            {
+                notice.Property(n => n.SourceKey).HasMaxLength(80).IsRequired();
+                notice.HasIndex(n => new { n.UserId, n.SourceKey }).IsUnique();
+                notice.HasOne(n => n.User).WithMany()
+                    .HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
 
             // Names are unique among live rows only: a retired row may be recreated under the same name.
             modelBuilder.Entity<TestCategory>().HasIndex(c => c.CategoryName).IsUnique().HasFilter("[IsActive] = 1");

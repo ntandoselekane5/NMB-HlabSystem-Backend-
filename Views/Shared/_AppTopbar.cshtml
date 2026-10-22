@@ -69,7 +69,7 @@
         @switch (role)
         {
             case "Admin":
-                <a href="/Admin/Notifications" class="app-icon-btn" title="Notifications" aria-label="Notifications">
+                <a href="@Url.Content("~/Admin/Notifications")" class="app-icon-btn" title="Notifications" aria-label="Notifications">
                     <i class="bi bi-bell"></i>
                 </a>
                 break;
@@ -80,7 +80,7 @@
                 @await Component.InvokeAsync("TechnicianHeader")
                 break;
             case "LabManager":
-                <a href="/LabManager/ReorderAlerts" class="app-icon-btn" title="Reorder alerts" aria-label="Reorder alerts">
+                <a href="@Url.Content("~/LabManager/ReorderAlerts")" class="app-icon-btn" title="Reorder alerts" aria-label="Reorder alerts">
                     <i class="bi bi-bell"></i>
                 </a>
                 break;
@@ -101,10 +101,10 @@
                             <div class="app-user-role" title="@email">@email</div>
                         </div>
                     </div>
-                    <a class="app-dropdown-item" role="menuitem" href="/@role/ProfileSettings">
+                    <a class="app-dropdown-item" role="menuitem" href="@Url.Content($"~/{role}/ProfileSettings")">
                         <i class="bi bi-person-gear"></i> Profile Settings
                     </a>
-                    <a class="app-dropdown-item" role="menuitem" href="/@role/ProfileSettings#password">
+                    <a class="app-dropdown-item" role="menuitem" href="@Url.Content($"~/{role}/ProfileSettings")#password">
                         <i class="bi bi-key"></i> Change Password
                     </a>
                     <div class="app-dropdown-sep"></div>

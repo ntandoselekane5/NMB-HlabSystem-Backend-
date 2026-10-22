@@ -8,26 +8,32 @@ namespace NMB_HlabSystem_Backend_.Data
     /// </summary>
     public static class DemoPeople
     {
-        public const string Doctor1 = "doctor.demo@nmblab.local";
+        public const string Doctor1 = "s225646684@mandela.ac.za";
         public const string Doctor2 = "doctor2.demo@nmblab.local";
         public const string Doctor3 = "doctor3.demo@nmblab.local";
         public const string Doctor4 = "doctor4.demo@nmblab.local";
         public const string Doctor5 = "doctor5.demo@nmblab.local";
 
-        public const string Tech1 = "tech.demo@nmblab.local";
+        public const string Tech1 = "s227284674@mandela.ac.za";
         public const string Tech2 = "tech2.demo@nmblab.local";
         public const string Tech3 = "tech3.demo@nmblab.local";
         public const string Tech4 = "tech4.demo@nmblab.local";
         public const string Tech5 = "tech5.demo@nmblab.local";
 
-        public const string Manager = "manager.demo@nmblab.local";
+        public const string Manager = "s227416333@mandela.ac.za";
+        public const string Manager2 = "manager.demo@nmblab.local";
 
        /// <summary>Accounts that are deactivated once their historic work has been seeded.</summary>
         public static readonly string[] Retired = { Doctor5, Tech5 };
 
-        public static string Patient(int n) => n == 1 ? "patient.demo@nmblab.local" : $"patient{n}.demo@nmblab.local";
+        public static string Patient(int n) => n switch
+        {
+            1 => "s225579693@mandela.ac.za",
+            2 => "patient2.demo@nmblab.local",
+            _ => $"patient{n}.demo@nmblab.local"
+        };
 
-        public const int PatientCount = 12;
+        public const int PatientCount = 40;
 
         /// <summary>Registered by a doctor through the portal and has not signed in yet.</summary>
         public const int NewlyRegisteredPatient = 12;
@@ -36,7 +42,7 @@ namespace NMB_HlabSystem_Backend_.Data
         {
             yield return Doctor(Doctor1, "Sipho", "Mthembu", new DateTime(1976, 4, 18), true, "0824419032",
                 "Suite 4, Netcare Greenacres Hospital, Cape Road, Gqeberha", 1400,
-                "MP0621847", "Clinical Haematologist", "MBChB (UKZN), FCP(SA), Cert Clinical Haematology", "Haematology", "Gqeberha", "6045");
+                "MP1100451", "Clinical Haematologist", "MBChB (UKZN), FCP(SA), Cert Clinical Haematology", "Haematology", "Gqeberha", "6045");
             yield return Doctor(Doctor2, "Ayesha", "Naidoo", new DateTime(1985, 6, 12), false, "0413651200",
                 "Walmer Park Medical Centre, Main Road, Walmer, Gqeberha", 1100,
                 "MP0734512", "General Practitioner", "MBChB (UCT)", "General Practice", "Gqeberha", "6070");
@@ -50,7 +56,7 @@ namespace NMB_HlabSystem_Backend_.Data
                 "Provincial Hospital Oncology Unit, Buckingham Road, Mount Croix, Gqeberha", 2100,
                 "MP0398741", "Medical Oncologist", "MBChB (UKZN), FCP(SA), Cert Medical Oncology", "Oncology", "Gqeberha", "6001");
 
-            yield return Technician(Tech1, "Lebo", "Khumalo", new DateTime(1985, 3, 14), false, "0738821456", 1600, "LT-2019-084", Shift.Morning);
+            yield return Technician(Tech1, "Lebo", "Khumalo", new DateTime(1985, 3, 14), false, "0738821456", 1600, "LT-2020-014", Shift.Morning);
             yield return Technician(Tech2, "Aisha", "Petersen", new DateTime(1988, 8, 8), false, "0820000099", 1200, "LT-2021-033", Shift.Afternoon);
             yield return Technician(Tech3, "Sizwe", "Mokoena", new DateTime(1990, 3, 3), true, "0791234580", 1000, "LT-2022-117", Shift.Night);
             yield return Technician(Tech4, "Charmaine", "Jacobs", new DateTime(1993, 10, 21), false, "0725518834", 420, "LT-2024-006", Shift.Morning);
@@ -60,11 +66,45 @@ namespace NMB_HlabSystem_Backend_.Data
                 "NMB Haematology Diagnostic Laboratory, Livingstone Hospital, Standford Road, Korsten, Gqeberha", 2400,
                 UserRole.LabManager, u => u.LabManagerProfile = new LabManagerProfile
                 {
-                    EmployeeNumber = "LM-2015-012",
+                    EmployeeNumber = "LM-2016-004",
                     ManagedDepartment = "Haematology",
                     YearsOfExperience = 19
                 });
+            yield return Person(Manager2, "Johan", "Bezuidenhout", new DateTime(1974, 11, 2), true, "0413928802",
+                "NMB Haematology Diagnostic Laboratory, Livingstone Hospital, Standford Road, Korsten, Gqeberha", 1800,
+                UserRole.LabManager, u => u.LabManagerProfile = new LabManagerProfile
+                {
+                    EmployeeNumber = "LM-2015-012",
+                    ManagedDepartment = "Haematology",
+                    YearsOfExperience = 16
+                });
+
+            var extraDoctors = new (int N, string First, string Surname, DateTime Dob, bool Male, string Phone, string Hpcsa, string Specialisation, string Qualification)[]
+            {
+                (6, "Thabo", "Nkosi", new DateTime(1980, 1, 9), true, "0826101106", "MP0811006", "Clinical Haematologist", "MBChB (Wits), FCP(SA), Cert Clinical Haematology"),
+                (7, "Lerato", "Molefe", new DateTime(1988, 5, 16), false, "0836101107", "MP0882207", "General Practitioner", "MBChB (UP)"),
+                (8, "Johan", "Pietersen", new DateTime(1968, 8, 30), true, "0416101108", "MP0683308", "Specialist Physician", "MBChB (Stell), FCP(SA)"),
+                (9, "Fatima", "Essop", new DateTime(1982, 3, 4), false, "0826101109", "MP0824409", "Clinical Haematologist", "MBChB (UCT), FCP(SA), Cert Clinical Haematology"),
+                (10, "David", "Kruger", new DateTime(1975, 12, 19), true, "0846101110", "MP0755510", "Specialist Physician", "MBChB (UFS), FCP(SA)"),
+                (11, "Nompumelelo", "Dube", new DateTime(1990, 6, 7), false, "0716101111", "MP0906611", "Paediatrician", "MBChB (UKZN), FC Paed(SA)"),
+                (12, "Ahmed", "Khan", new DateTime(1986, 9, 25), true, "0826101112", "MP0867712", "General Practitioner", "MBChB (Wits)"),
+                (13, "Sarah", "Williams", new DateTime(1979, 2, 11), false, "0836101113", "MP0798813", "Specialist Physician", "MBChB (UCT), FCP(SA)"),
+                (14, "Bongani", "Cele", new DateTime(1984, 10, 3), true, "0796101114", "MP0849914", "Clinical Haematologist", "MBChB (UKZN), FCP(SA), Cert Clinical Haematology"),
+                (15, "Elmarie", "du Plessis", new DateTime(1972, 7, 28), false, "0416101115", "MP0721015", "General Practitioner", "MBChB (Stell)"),
+                (16, "Yusuf", "Abrahams", new DateTime(1981, 4, 6), true, "0826101116", "MP0811116", "Specialist Physician", "MBChB (UWC), FCP(SA)"),
+            };
+            foreach (var d in extraDoctors)
+                yield return Doctor($"doctor{d.N}.demo@nmblab.local", d.First, d.Surname, d.Dob, d.Male, d.Phone,
+                    "NMB Haematology Outpatients, Livingstone Hospital, Gqeberha", 400 + d.N,
+                    d.Hpcsa, d.Specialisation, d.Qualification, d.Specialisation, "Gqeberha", "6020");
+
+            yield return Technician(TechEmail(6), "Noluthando", "Jacobs", new DateTime(1994, 1, 17), false, "0736102206", 300, "LT-2025-061", Shift.Morning);
+            yield return Technician(TechEmail(7), "Pieter", "Swanepoel", new DateTime(1991, 5, 29), true, "0826102207", 280, "LT-2025-072", Shift.Afternoon);
+            yield return Technician(TechEmail(8), "Zinhle", "Mkhize", new DateTime(1996, 8, 8), false, "0716102208", 200, "LT-2025-083", Shift.Night);
+            yield return Technician(TechEmail(9), "Ryan", "Petersen", new DateTime(1992, 11, 13), true, "0846102209", 240, "LT-2025-094", Shift.Morning);
         }
+
+        public static string TechEmail(int n) => n == 1 ? Tech1 : $"tech{n}.demo@nmblab.local";
 
         public static IEnumerable<User> Patients()
         {
@@ -90,6 +130,34 @@ namespace NMB_HlabSystem_Backend_.Data
                 "3 Kragga Kamma Road, Framesby, Gqeberha, 6025", "Marietjie Pretorius", "0823347710", "Discovery Health", "DH-102938475");
             yield return PatientUser(11, "Priya", "Govender", new DateTime(1987, 12, 2), false, "0837715509",
                 "64 Buffelsfontein Road, Walmer Downs, Gqeberha, 6065", "Kevin Govender", "0837715510", "Bonitas", "BN-60177321");
+
+            var more = new (string First, string Surname, int Year, int Month, int Day, bool Male)[]
+            {
+                ("Andile", "Mbeki", 1984, 2, 3, true), ("Busisiwe", "Cele", 1993, 6, 18, false),
+                ("Christiaan", "Meyer", 1958, 9, 9, true), ("Dineo", "Moloi", 2001, 1, 27, false),
+                ("Ebrahim", "Sallie", 1977, 4, 14, true), ("Fikile", "Ntuli", 1966, 12, 1, false),
+                ("Gerhard", "Visser", 1949, 8, 22, true), ("Hlengiwe", "Zungu", 1998, 3, 5, false),
+                ("Imran", "Patel", 1989, 7, 16, true), ("Jabulile", "Sithole", 1973, 10, 30, false),
+                ("Karel", "Nel", 1962, 5, 8, true), ("Lindiwe", "Khoza", 1996, 11, 19, false),
+                ("Mandla", "Radebe", 1981, 2, 25, true), ("Ntombi", "Gumede", 2004, 6, 2, false),
+                ("Oscar", "Fortuin", 1953, 9, 11, true), ("Palesa", "Motaung", 1991, 1, 7, false),
+                ("Quinton", "Adams", 1986, 4, 21, true), ("Refiloe", "Tau", 1970, 8, 15, false),
+                ("Siyabonga", "Hlophe", 1999, 12, 28, true), ("Thandiwe", "Maseko", 1983, 3, 9, false),
+                ("Unathi", "Qongqo", 1964, 7, 4, true), ("Veronica", "Jacobs", 1956, 5, 26, false),
+                ("Wandile", "Buthelezi", 2000, 10, 12, true), ("Xoliswa", "Mda", 1978, 11, 6, false),
+                ("Yanga", "Tofile", 1994, 2, 17, true), ("Zandile", "Mahlangu", 1987, 9, 23, false),
+                ("Arno", "Fourie", 1960, 6, 29, true), ("Buhle", "Nene", 2002, 3, 13, false),
+            };
+            for (var i = 0; i < more.Length; i++)
+            {
+                var p = more[i];
+                var n = 13 + i;
+                yield return PatientUser(n, p.First, p.Surname, new DateTime(p.Year, p.Month, p.Day), p.Male,
+                    $"07{n:D2}{1000 + n}",
+                    $"{n} Kempston Road, Gqeberha",
+                    $"{p.First} next of kin", $"08{n:D2}{2000 + n}",
+                    n % 2 == 0 ? "Discovery Health" : "GEMS", $"AID-{n:D4}");
+            }
         }
 
         /// <summary>The walk-in patient a doctor registers through the portal during the seed.</summary>

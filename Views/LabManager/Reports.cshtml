@@ -9,6 +9,9 @@
     .report-card { background: #fff; border: 1px solid var(--mgr-border, #ddd9d2); border-radius: 16px; padding: 20px; }
     .report-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 16px; }
     .report-row .form-group { min-width: 200px; }
+    .report-section { margin-top: 22px; }
+    .report-section h2 { font-size: 16px; margin: 0 0 8px; }
+    .report-meta { color: #5c5852; font-size: 14px; margin: 0 0 4px; }
 </style>
 
 <div class="report-card">
@@ -28,28 +31,108 @@
         </div>
     </form>
 
-    @if (Model.ReportRows.Any())
-    {
-        <table class="table table-hover mt-3">
-            <thead>
-                <tr>
-                    <th>Category</th>
-                    <th>Total tests performed</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var row in Model.ReportRows)
-                {
+    <p class="report-meta">Period: @Model.StartDate.ToString("d MMMM yyyy") – @Model.EndDate.ToString("d MMMM yyyy")</p>
+    <p class="report-meta">Generated: @Model.GeneratedAt.ToString("d MMMM yyyy HH:mm")</p>
+    <p class="report-meta">The PDF is the formatted report. Stock below is the current position and is not limited to this period.</p>
+
+    <section class="report-section">
+        <h2>Tests completed by category</h2>
+        @if (Model.ReportRows.Any())
+        {
+            <table class="table table-hover">
+                <thead>
                     <tr>
-                        <td>@row.CategoryName</td>
-                        <td>@row.TotalTestsPerformed</td>
+                        <th>Category</th>
+                        <th>Tests completed</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    }
-    else
-    {
-        <div class="alert alert-info mt-3">No report rows found for the selected date range.</div>
-    }
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.ReportRows)
+                    {
+                        <tr>
+                            <td>@row.CategoryName</td>
+                            <td>@row.TotalTestsPerformed.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p><strong>Total: @Model.ReportRows.Sum(r => r.TotalTestsPerformed).ToString("N0")</strong></p>
+        }
+        else
+        {
+            <div class="alert alert-info">No records found for the selected date range.</div>
+        }
+    </section>
+
+    <section class="report-section">
+        <h2>Purchase orders placed</h2>
+        @if (Model.Orders.Any())
+        {
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Supplier</th>
+                        <th>Ordered</th>
+                        <th>Status</th>
+                        <th>Lines</th>
+                        <th>Quantity</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in Model.Orders)
+                    {
+                        <tr>
+                            <td>@order.OrderNumber</td>
+                            <td>@order.Supplier</td>
+                            <td>@order.OrderedOn.ToString("dd MMM yyyy")</td>
+                            <td>@order.Status</td>
+                            <td>@order.Lines.ToString("N0")</td>
+                            <td>@order.Quantity.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p><strong>Total: @Model.Orders.Count.ToString("N0") order(s), @Model.Orders.Sum(o => o.Quantity).ToString("N0") units</strong></p>
+        }
+        else
+        {
+            <div class="alert alert-info">No records found for the selected date range.</div>
+        }
+    </section>
+
+    <section class="report-section">
+        <h2>Consumables at or below reorder</h2>
+        @if (Model.Stock.Any())
+        {
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Consumable</th>
+                        <th>Supplier</th>
+                        <th>On hand</th>
+                        <th>Reorder level</th>
+                        <th>Short by</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Model.Stock)
+                    {
+                        <tr>
+                            <td>@line.Consumable</td>
+                            <td>@line.Supplier</td>
+                            <td>@line.OnHand.ToString("N0")</td>
+                            <td>@line.ReorderLevel.ToString("N0")</td>
+                            <td>@line.Shortfall.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p><strong>Total: @Model.Stock.Count.ToString("N0") consumable(s)</strong></p>
+        }
+        else
+        {
+            <div class="alert alert-info">No consumables are at or below their reorder level.</div>
+        }
+    </section>
 </div>

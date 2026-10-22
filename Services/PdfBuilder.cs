@@ -53,7 +53,8 @@ namespace NMB_HlabSystem_Backend_.Services
             // A new section ends the table, so its header is not repeated underneath.
             _headerCells = null;
             _headerWidths = null;
-            Require(56);
+            // Keep the heading with the first rows that follow it.
+            Require(84);
             Draw(text, Margin, _y, 13, bold: true);
             _y -= 18;
             return this;

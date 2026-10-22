@@ -57,7 +57,7 @@ else
     document.querySelectorAll('[data-notif-id]').forEach(item => {
         item.addEventListener('click', function () {
             const notificationId = this.getAttribute('data-notif-id');
-            fetch('/LabTechnician/MarkNotificationRead?notificationId=' + encodeURIComponent(notificationId), {
+            fetch('@Url.Action("MarkNotificationRead", "LabTechnician")?notificationId=' + encodeURIComponent(notificationId), {
                 method: 'POST',
                 headers: { 'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || '' }
             }).catch(console.error);

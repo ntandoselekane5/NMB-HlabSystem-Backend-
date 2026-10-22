@@ -141,6 +141,32 @@ namespace NMB_HlabSystem_Backend_.Data
                 ["CKD"] = Cond("Chronic kidney disease, stage 3", "REN", "N18.3", "Chronic", "eGFR 30–59 mL/min"),
                 ["HMB"] = Cond("Heavy menstrual bleeding", "GYN", "N92.0", "Moderate", "Menorrhagia with iron loss"),
                 ["ANU"] = Cond("Anaemia, unspecified (legacy code)", "HEM", "D64.9", "Mild", "Replaced by specific anaemia codes", archived: true),
+                ["SICKLE"] = Cond("Sickle cell disease", "HEM", "D57.1", "Severe", "Homozygous sickle cell anaemia"),
+                ["TRAIT"] = Cond("Sickle cell trait", "HEM", "D57.3", "Mild", "Heterozygous HbS"),
+                ["THAL"] = Cond("Beta thalassaemia trait", "HEM", "D56.1", "Mild", "Microcytosis with a raised HbA2"),
+                ["G6PD"] = Cond("G6PD deficiency", "HEM", "D55.0", "Moderate", "X-linked enzyme deficiency with haemolytic risk"),
+                ["VWD"] = Cond("von Willebrand disease", "HEM", "D68.0", "Moderate", "Inherited mucocutaneous bleeding disorder"),
+                ["HEMB"] = Cond("Haemophilia B", "HEM", "D67", "Severe", "Congenital factor IX deficiency"),
+                ["TTP"] = Cond("Thrombotic thrombocytopenic purpura", "HEM", "M31.1", "Severe", "Microangiopathic haemolysis with thrombocytopenia"),
+                ["ET"] = Cond("Essential thrombocythaemia", "HEM", "D47.3", "Chronic", "Myeloproliferative neoplasm with thrombocytosis"),
+                ["MF"] = Cond("Primary myelofibrosis", "HEM", "D47.4", "Severe", "Marrow fibrosis with extramedullary haematopoiesis"),
+                ["AML"] = Cond("Acute myeloid leukaemia", "HEM", "C92.0", "Severe", "Acute leukaemia with myeloid blasts"),
+                ["ALL"] = Cond("Acute lymphoblastic leukaemia", "HEM", "C91.0", "Severe", "Acute leukaemia of lymphoid lineage"),
+                ["MM"] = Cond("Multiple myeloma", "HEM", "C90.0", "Severe", "Clonal plasma-cell neoplasm"),
+                ["HL"] = Cond("Hodgkin lymphoma", "HEM", "C81.9", "Moderate", "Lymphoma under oncology follow-up"),
+                ["IHD"] = Cond("Ischaemic heart disease", "CVD", "I25.9", "Chronic", "Stable coronary artery disease"),
+                ["CCF"] = Cond("Heart failure", "CVD", "I50.9", "Chronic", "Reduced exercise tolerance on treatment"),
+                ["OBES"] = Cond("Obesity", "MET", "E66.9", "Chronic", "Body-mass index above 30"),
+                ["DYSL"] = Cond("Dyslipidaemia", "MET", "E78.5", "Chronic", "Raised cholesterol on a statin"),
+                ["GOUT"] = Cond("Gout", "MET", "M10.9", "Chronic", "Recurrent crystal arthritis"),
+                ["HYPER"] = Cond("Hyperthyroidism", "END", "E05.9", "Moderate", "Over-replacement under review"),
+                ["TB"] = Cond("Pulmonary tuberculosis", "INF", "A15.0", "Moderate", "On a standard six-month regimen"),
+                ["CKD4"] = Cond("Chronic kidney disease, stage 4", "REN", "N18.4", "Severe", "eGFR 15–29 mL/min"),
+                ["PREG"] = Cond("Pregnancy, third trimester", "GYN", "Z34.8", "Mild", "Antenatal booking, iron stores being watched"),
+                ["COPD"] = Cond("Chronic obstructive pulmonary disease", "RES", "J44.9", "Chronic", "Ex-smoker on an inhaler"),
+                ["ASTH"] = Cond("Asthma", "RES", "J45.9", "Moderate", "Well controlled on an inhaled corticosteroid"),
+                ["SPHER"] = Cond("Hereditary spherocytosis", "HEM", "D58.0", "Moderate", "Red-cell membrane disorder with haemolysis"),
+                ["PNH"] = Cond("Paroxysmal nocturnal haemoglobinuria", "HEM", "D59.5", "Severe", "Complement-mediated haemolysis"),
             };
             var allergies = new Dictionary<string, Allergy>
             {
@@ -178,6 +204,20 @@ namespace NMB_HlabSystem_Backend_.Data
                 ["F8"] = Med("Factor VIII concentrate", "Octocog alfa", "HMST", "Injection", "1000 IU"),
                 ["TXA"] = Med("Cyklokapron", "Tranexamic acid", "HMST", "Tablet", "500 mg"),
                 ["ASP"] = Med("Aspirin (legacy entry)", "Acetylsalicylic acid", "ACOG", "Tablet", "300 mg", archived: true),
+                ["ATV"] = Med("Atorvastatin", "Atorvastatin", "AHTN", "Tablet", "20 mg"),
+                ["HCTZ"] = Med("Ridaq", "Hydrochlorothiazide", "AHTN", "Tablet", "12.5 mg"),
+                ["BIS"] = Med("Bisoprolol", "Bisoprolol", "AHTN", "Tablet", "5 mg"),
+                ["GLIC"] = Med("Diamicron", "Gliclazide", "ADIA", "Tablet", "60 mg"),
+                ["INS"] = Med("Actrapid", "Soluble insulin", "ADIA", "Injection", "100 IU/mL"),
+                ["F9"] = Med("Factor IX concentrate", "Nonacog alfa", "HMST", "Injection", "1000 IU"),
+                ["DDAVP"] = Med("DDAVP", "Desmopressin", "HMST", "Nasal spray", "10 mcg"),
+                ["EPO"] = Med("Eprex", "Epoetin alfa", "HAEM", "Injection", "4000 IU"),
+                ["DEFER"] = Med("Exjade", "Deferasirox", "HAEM", "Tablet", "360 mg"),
+                ["ALLO"] = Med("Allopurinol", "Allopurinol", "CYTO", "Tablet", "100 mg"),
+                ["RIF"] = Med("Rifafour", "Rifampicin / isoniazid / pyrazinamide / ethambutol", "ARV", "Tablet", "fixed dose"),
+                ["SALB"] = Med("Asthavent", "Salbutamol", "CORT", "Inhaler", "100 mcg"),
+                ["BUDE"] = Med("Budeflam", "Budesonide", "CORT", "Inhaler", "200 mcg"),
+                ["CARB"] = Med("Neomercazole", "Carbimazole", "THYR", "Tablet", "5 mg"),
             };
             db.MedicalConditions.AddRange(conditions.Values);
             db.Allergies.AddRange(allergies.Values);
@@ -186,8 +226,8 @@ namespace NMB_HlabSystem_Backend_.Data
 
             var history = new (int Patient, string[] Cond, string[] All, string[] Med)[]
             {
-                (1, new[] { "IDA" }, new[] { "PEN", "NUT" }, new[] { "FE", "FOL" }),
-                (2, new[] { "AF", "HTN" }, new[] { "NSAID" }, new[] { "WARF", "AML" }),
+                (1, new[] { "IDA", "HTN", "HMB" }, new[] { "PEN", "NUT" }, new[] { "FE", "FOL", "B12", "FCM", "TXA", "PRED", "AML", "ENAL", "MET", "LEVO" }),
+                (2, new[] { "AF", "HTN" }, new[] { "NSAID", "SHELL" }, new[] { "WARF", "AML", "BIS" }),
                 (3, new[] { "HIV", "IDA" }, new[] { "SULF" }, new[] { "TLD", "FE" }),
                 (4, new[] { "CLL", "T2DM" }, new[] { "SHELL" }, new[] { "MET" }),
                 (5, new[] { "DVT", "HYPO" }, new[] { "HEP", "LATEX" }, new[] { "RIVA", "LEVO" }),
@@ -232,7 +272,8 @@ namespace NMB_HlabSystem_Backend_.Data
             var supB = new Supplier { SupplierName = "Sysmex Diagnostics SA", ContactPerson = "Gerald Naidoo", EmailAddress = "orders@sysmex-diag.co.za", IsActive = true };
             var supC = new Supplier { SupplierName = "MediStain Africa", ContactPerson = "Lindiwe Molefe", EmailAddress = "sales@medistain.africa", IsActive = true };
             var supD = new Supplier { SupplierName = "LabServ Distributors", ContactPerson = "Chris Olivier", EmailAddress = "accounts@labserv.co.za", IsActive = true };
-            db.Suppliers.AddRange(supA, supB, supC, supD);
+            var supE = new Supplier { SupplierName = "Nelson Mandela Bay Scientific", ContactPerson = "Ayanda Jali", EmailAddress = "orders@nmbscientific.co.za", IsActive = true };
+            db.Suppliers.AddRange(supA, supB, supC, supD, supE);
             await db.SaveChangesAsync();
 
             Consumable Con(string name, Supplier s, int reorder) =>
@@ -252,8 +293,14 @@ namespace NMB_HlabSystem_Backend_.Data
             var nmb = Con("New Methylene Blue Stain", supC, 10);
             var needle = Con("Bone Marrow Aspiration Needle", supC, 5);
             var ivy = Con("Ivy Bleeding Time Device", supD, 10);
+            var capillary = Con("Capillary Blood Collection Tube", supD, 40);
+            var pipette = Con("Transfer Pipette 3 mL", supA, 80);
+            var lancet = Con("Safety Lancet", supE, 100);
+            var control = Con("Haematology Control Blood", supB, 12);
+            var cover = Con("Microscope Cover Slip", supC, 150);
+            var swab = Con("Alcohol Swab", supE, 200);
             db.Consumables.AddRange(edtaTube, citTube, westergren, slide, analyser, ptReagent, apttReagent, fibReagent,
-                ddReagent, f8Plasma, wright, nmb, needle, ivy);
+                ddReagent, f8Plasma, wright, nmb, needle, ivy, capillary, pipette, lancet, control, cover, swab);
             await db.SaveChangesAsync();
 
             TestType T(string name, TestCategory cat, SampleType st, string unit, decimal min, decimal max, int tat, params Consumable[] cons)
@@ -292,7 +339,13 @@ namespace NMB_HlabSystem_Backend_.Data
                 T("Delayed CBC", fbc, edta, "x10³/µL", 4m, 11m, 240, edtaTube, analyser),
                 T("Sample Retention Archive", special, edta, "archive", 0m, 1m, 1440, edtaTube),
                 T("Cold Agglutinin", special, edta, "titre", 0m, 64m, 180, edtaTube),
-                T("Cryoglobulin", special, edta, "qual", 0m, 0m, 180, edtaTube));
+                T("Cryoglobulin", special, edta, "qual", 0m, 0m, 180, edtaTube),
+                T("Mean Cell Haemoglobin", fbc, edta, "pg", 27m, 32m, 60, edtaTube, analyser),
+                T("MCHC", fbc, edta, "g/dL", 32m, 36m, 60, edtaTube, analyser),
+                T("Red Cell Distribution Width", fbc, edta, "%", 11m, 15m, 60, edtaTube, analyser),
+                T("Monocytes", diff, edta, "x10³/µL", 0.2m, 1m, 90, analyser, slide, wright),
+                T("Basophils", diff, edta, "x10³/µL", 0m, 0.2m, 90, analyser, slide, wright),
+                T("Sickle Cell Screen", special, edta, "qual", 0m, 0m, 180, edtaTube));
             var bleedingTime = T("Bleeding Time (Ivy)", coag, citrate, "min", 2m, 7m, 30, ivy);
             bleedingTime.IsActive = false;
             db.TestTypes.Add(bleedingTime);
@@ -301,8 +354,8 @@ namespace NMB_HlabSystem_Backend_.Data
             // Scopes overlap so every live test type has at least two qualified technicians (capture + peer verify).
             var scopes = new Dictionary<string, TestCategory[]>
             {
-                [DemoPeople.Tech1] = new[] { fbc, diff, film, bm, special },
-                [DemoPeople.Tech2] = new[] { fbc, diff, coag },
+                [DemoPeople.Tech1] = new[] { fbc, diff, film, bm, special, coag },
+                [DemoPeople.Tech2] = new[] { fbc, diff, coag, film, special },
                 [DemoPeople.Tech3] = new[] { coag, film, bm, special },
                 [DemoPeople.Tech4] = new[] { fbc, diff, coag, special },
                 [DemoPeople.Tech5] = new[] { fbc, diff },
@@ -316,6 +369,21 @@ namespace NMB_HlabSystem_Backend_.Data
                 profile.TestTypeId = types[0].Id;
                 foreach (var t in types)
                     db.LabTechnicianTestAssignments.Add(new LabTechnicianTestAssignment { LabTechnicianUserId = profile.UserId, TestTypeId = t.Id });
+            }
+            await db.SaveChangesAsync();
+
+            var bench = new[] { DemoPeople.Tech1, DemoPeople.Tech2, DemoPeople.Tech3, DemoPeople.Tech4, DemoPeople.TechEmail(6), DemoPeople.TechEmail(7), DemoPeople.TechEmail(8), DemoPeople.TechEmail(9) }
+                .Select(email => U(c, email).Id).ToList();
+            foreach (var test in c.Tests.Values.Where(t => t.IsActive))
+            {
+                var holders = db.LabTechnicianTestAssignments.Where(a => a.TestTypeId == test.Id).Select(a => a.LabTechnicianUserId).ToList();
+                foreach (var techId in bench)
+                {
+                    if (holders.Count >= 2) break;
+                    if (holders.Contains(techId)) continue;
+                    db.LabTechnicianTestAssignments.Add(new LabTechnicianTestAssignment { LabTechnicianUserId = techId, TestTypeId = test.Id });
+                    holders.Add(techId);
+                }
             }
             await db.SaveChangesAsync();
         }
@@ -758,7 +826,116 @@ namespace NMB_HlabSystem_Backend_.Data
             Run(c, r, "Factor VIII Activity", "4", charmaine, sizwe, "Mixing study corrects - factor deficiency.");
             Release(c, d1, r, "Severe haemophilia A (factor VIII 4%) - referred to the haemophilia treatment centre.");
 
+            SeedJudgingCoverage(c, now, Day);
             await c.Db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Extra recent work so the named doctor, technician and patient meet the judging minimums
+        /// and each of those reports fills more than one page.
+        /// </summary>
+        private static void SeedJudgingCoverage(Ctx c, DateTime now, Func<int, double, DateTime> day)
+        {
+            const string doctor = DemoPeople.Doctor1;
+            const string peer = DemoPeople.Tech2;
+            const string bench = DemoPeople.Tech1;
+
+            // Four requests still waiting for the laboratory to receive more than one sample.
+            Submit(c, doctor, 1, "Routine", "Antenatal-style full count and ESR before iron review.", day(2, 8), "Haemoglobin", "ESR");
+            Submit(c, doctor, 3, "Urgent", "Fever and a sore throat. Full count and ESR today.", day(1, 9), "White Cell Count", "ESR");
+            Submit(c, doctor, 4, "STAT", "Bleeding gums. Count and inflammatory marker before theatre.", day(1, 11), "Platelet Count", "ESR");
+            Submit(c, doctor, 8, "Routine", "Monthly hydroxyurea check with an ESR.", now.AddHours(-5), "Haemoglobin", "ESR");
+
+            // Six requests whose samples are in, and none of the tests have been picked up yet.
+            SubmitThen(c, doctor, 5, "STAT", "Pre-operative count, samples just booked in.", day(4, 8), bench, select: false, "Haemoglobin", "Mean Cell Volume");
+            SubmitThen(c, doctor, 6, "Urgent", "Petechiae returning. Samples received, not yet selected.", day(4, 10), bench, select: false, "Platelet Count", "Reticulocyte Count");
+            SubmitThen(c, doctor, 7, "Routine", "B12 follow-up. Queued for selection.", day(5, 9), bench, select: false, "Lymphocytes");
+            SubmitThen(c, doctor, 2, "Urgent", "Warfarin bruise check. Count queued.", day(3, 14), bench, select: false, "Haemoglobin", "Platelet Count");
+            SubmitThen(c, doctor, 9, "STAT", "Dizzy, pale. Samples in the rack.", day(3, 16), bench, select: false, "Haemoglobin", "White Cell Count");
+            SubmitThen(c, doctor, 10, "Routine", "Supportive-care month. Awaiting selection.", day(6, 9), bench, select: false, "Neutrophils", "Haemoglobin");
+
+            // Five tests on this technician's bench, selected but not yet captured.
+            SubmitThen(c, doctor, 1, "Routine", "Iron-course count in progress on the analyser.", day(2, 11), bench, select: true, "Haemoglobin", "White Cell Count");
+            SubmitThen(c, doctor, 3, "Urgent", "Neutrophil count started, not captured.", day(2, 13), bench, select: true, "Platelet Count", "Neutrophils");
+            SubmitThen(c, doctor, 11, "Routine", "Lymphocyte count open on the bench.", now.AddHours(-6), bench, select: true, "Lymphocytes");
+
+            // Five completed requests. Several results sit outside the reference range.
+            Finish(c, doctor, 2, "Routine", "Warfarin review, count only.", day(18, 9), "Haemoglobin", "8.4", "White Cell Count", "6.2");
+            Finish(c, doctor, 4, "Urgent", "CLL progression check.", day(16, 10), "White Cell Count", "46", "Lymphocytes", "39");
+            Finish(c, doctor, 5, "Routine", "Post-operative count.", day(14, 8), "Haemoglobin", "11.2", "Platelet Count", "90");
+            Finish(c, doctor, 7, "Routine", "Macrocytosis still present.", day(12, 9), "Haemoglobin", "9.4", "Mean Cell Volume", "108");
+            Finish(c, doctor, 8, "STAT", "Hydroxyurea hold. Count before the next dose.", day(9, 7.5), "Haemoglobin", "13.1", "Platelet Count", "510");
+
+            // Three further released requests, two of them from other doctors so patient 1's graph and consents span several doctors.
+            ReleasePair(c, DemoPeople.Doctor3, 1, "Shared-care haemoglobin, six-week iron check.", day(11, 9), "Haemoglobin", "11.1", "Haematocrit", "34");
+            ReleasePair(c, DemoPeople.Doctor4, 1, "Family-clinic review of the blood count.", day(7, 10), "Haemoglobin", "12.4", "Platelet Count", "240");
+            ReleasePair(c, "doctor6.demo@nmblab.local", 1, "Second opinion on the recovering haemoglobin.", day(4, 15), "Haemoglobin", "12.8", "White Cell Count", "5.4");
+
+            var cancelA = Submit(c, doctor, 3, "Routine", "Ordered in error before the notes were read.", day(8, 11), "Haemoglobin", "Platelet Count");
+            DoctorService(c, doctor).CancelRequest(new CancelRequestDto { RequestId = cancelA.TestRequestId, CancellationReason = "Duplicate of the request already on the bench." });
+            var cancelB = Submit(c, doctor, 9, "Urgent", "Patient postponed the visit.", day(5, 12), "Haemoglobin", "Mean Cell Volume");
+            DoctorService(c, doctor).CancelRequest(new CancelRequestDto { RequestId = cancelB.TestRequestId, CancellationReason = "Patient postponed the appointment." });
+
+            // Two results waiting for this technician to verify. One has already been sent back twice.
+            var verify = Submit(c, doctor, 2, "Routine", "Peer review queue for the afternoon shift.", day(1, 8), "Haemoglobin", "White Cell Count");
+            Receive(c, verify, peer);
+            Select(c, verify, "Haemoglobin", peer);
+            var hb = Capture(c, verify, "Haemoglobin", peer, "10.2");
+            Reject(c, hb, bench, "Query platelet clumps on the film - please rerun.");
+            Recapture(c, hb, peer, "10.4", "Rerun. No clumps seen.");
+            Reject(c, hb, bench, "QC level 2 drifted. Repeat after recalibration.");
+            Recapture(c, hb, peer, "10.1", "Third run after the QC passed.");
+            Select(c, verify, "White Cell Count", peer);
+            Capture(c, verify, "White Cell Count", peer, "7.4");
+
+            // Two results back with this technician for recapture. One is about to be captured for the third time.
+            var recapture = Submit(c, doctor, 5, "Urgent", "Results returned by the peer reviewer.", now.AddHours(-8), "Haemoglobin", "Platelet Count");
+            Receive(c, recapture, bench);
+            Select(c, recapture, "Haemoglobin", bench);
+            var ownHb = Capture(c, recapture, "Haemoglobin", bench, "9.0");
+            Reject(c, ownHb, peer, "Value does not match the analyser printout.");
+            Recapture(c, ownHb, bench, "9.2", "Read again off the printout.");
+            Reject(c, ownHb, peer, "Still one decimal out. Please recapture from the stored run.");
+            Select(c, recapture, "Platelet Count", bench);
+            var ownPlt = Capture(c, recapture, "Platelet Count", bench, "80");
+            Reject(c, ownPlt, peer, "Film shows clumping. Recollect a count from the EDTA tube.");
+
+            // Enough captured rows in the last month for a two-page technician report and a two-page doctor report.
+            for (var i = 0; i < 14; i++)
+            {
+                var patient = 2 + (i % 8);
+                ReleasePair(c, doctor, patient, "Routine monitoring blood count.", day(20 - i, 9),
+                    "Haemoglobin", (12.2 + (i % 3) * 0.4).ToString("0.0"),
+                    "White Cell Count", (5.1 + i * 0.2).ToString("0.0"));
+            }
+        }
+
+        private static LabTestRequest SubmitThen(Ctx c, string doctor, int patient, string urgency, string notes, DateTime when, string tech, bool select, params string[] tests)
+        {
+            var req = Submit(c, doctor, patient, urgency, notes, when, tests);
+            Receive(c, req, tech);
+            if (select)
+                foreach (var test in tests) Select(c, req, test, tech);
+            return req;
+        }
+
+        private static void Finish(Ctx c, string doctor, int patient, string urgency, string notes, DateTime when, params string[] testThenValue)
+        {
+            var tests = new string[testThenValue.Length / 2];
+            for (var i = 0; i < tests.Length; i++) tests[i] = testThenValue[i * 2];
+            var req = Submit(c, doctor, patient, urgency, notes, when, tests);
+            Receive(c, req, DemoPeople.Tech1);
+            for (var i = 0; i < tests.Length; i++)
+                Run(c, req, tests[i], testThenValue[i * 2 + 1], DemoPeople.Tech1, DemoPeople.Tech2);
+        }
+
+        private static void ReleasePair(Ctx c, string doctor, int patient, string notes, DateTime when, string testA, string valueA, string testB, string valueB)
+        {
+            var req = Submit(c, doctor, patient, "Routine", notes, when, testA, testB);
+            Receive(c, req, DemoPeople.Tech1);
+            Run(c, req, testA, valueA, DemoPeople.Tech1, DemoPeople.Tech2);
+            Run(c, req, testB, valueB, DemoPeople.Tech1, DemoPeople.Tech2);
+            Release(c, doctor, req, notes);
         }
 
         // ── Spread timestamps realistically around each request's submit time ──
@@ -945,7 +1122,7 @@ namespace NMB_HlabSystem_Backend_.Data
             {
                 ["EDTA Vacutainer Tube 4 mL"] = 640,
                 ["Sodium Citrate Tube 3.2% 2.7 mL"] = 185,
-                ["ESR Westergren Tube 3.8%"] = 52,       // within 10% of reorder (50)
+                ["ESR Westergren Tube 3.8%"] = 10,       // below reorder (50)
                 ["Glass Microscope Slide"] = 950,
                 ["Haematology Analyser Reagent Pack"] = 120,
                 ["PT/INR Thromboplastin Reagent"] = 48,
@@ -956,7 +1133,13 @@ namespace NMB_HlabSystem_Backend_.Data
                 ["Wright-Giemsa Stain"] = 21,              // within 10% of reorder (20)
                 ["New Methylene Blue Stain"] = 18,
                 ["Bone Marrow Aspiration Needle"] = 4,     // below reorder (5)
-                ["Ivy Bleeding Time Device"] = 0,
+                ["Ivy Bleeding Time Device"] = 0,           // below reorder (10)
+                ["Capillary Blood Collection Tube"] = 8,   // below reorder (40)
+                ["Transfer Pipette 3 mL"] = 12,            // below reorder (80)
+                ["Safety Lancet"] = 20,                    // below reorder (100)
+                ["Haematology Control Blood"] = 2,         // below reorder (12)
+                ["Microscope Cover Slip"] = 30,            // below reorder (150)
+                ["Alcohol Swab"] = 40,                     // below reorder (200)
             };
             foreach (var (name, qty) in finalStock) cons[name].QuantityOnHand = qty;
 
@@ -1011,12 +1194,11 @@ namespace NMB_HlabSystem_Backend_.Data
                 Line("Factor VIII Deficient Plasma", 5, "Ordered"));
             var open2 = O(0, 1010, "Bay Medical Supplies CC", "Ordered",
                 Line("ESR Westergren Tube 3.8%", 200, "Ordered"));
+            var open3 = O(0, 1011, "Nelson Mandela Bay Scientific", "Ordered",
+                Line("Safety Lancet", 500, "Ordered"),
+                Line("Alcohol Swab", 1000, "Ordered"));
 
-            db.Orders.AddRange(complete1, complete2, complete3, complete4, cancelled1, cancelled2, partial1, partial2, open1, open2);
-
-            // LabServ closed its account: the supplier and its only product are retired.
-            sup["LabServ Distributors"].IsActive = false;
-            cons["Ivy Bleeding Time Device"].IsActive = false;
+            db.Orders.AddRange(complete1, complete2, complete3, complete4, cancelled1, cancelled2, partial1, partial2, open1, open2, open3);
 
             await db.SaveChangesAsync();
         }
@@ -1033,12 +1215,26 @@ namespace NMB_HlabSystem_Backend_.Data
             void Grant(int patient, string doctorEmail, Func<PatientTestResult, bool>? filter = null)
             {
                 var pid = Pat(patient);
+                var doctorId = Doc(doctorEmail);
                 foreach (var r in published.Where(p => p.PatientUserId == pid && (filter == null || filter(p))))
-                    db.ResultConsents.Add(new ResultConsent { PatientUserId = pid, DoctorUserId = Doc(doctorEmail), ResultId = r.Id, GrantedAtUtc = r.ResultDateUtc.AddHours(2) });
+                {
+                    var already = db.ResultConsents.Local.Any(x =>
+                        x.PatientUserId == pid && x.DoctorUserId == doctorId && x.ResultId == r.Id);
+                    if (already) continue;
+                    db.ResultConsents.Add(new ResultConsent
+                    {
+                        PatientUserId = pid,
+                        DoctorUserId = doctorId,
+                        ResultId = r.Id,
+                        GrantedAtUtc = r.ResultDateUtc.AddHours(2)
+                    });
+                }
             }
 
             Grant(1, DemoPeople.Doctor1);
             Grant(1, DemoPeople.Doctor2, p => p.Name == "Haemoglobin");
+            Grant(1, DemoPeople.Doctor3);
+            Grant(1, DemoPeople.Doctor4);
             Grant(2, DemoPeople.Doctor1);
             Grant(3, DemoPeople.Doctor2);
             Grant(4, DemoPeople.Doctor1);

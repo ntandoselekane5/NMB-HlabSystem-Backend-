@@ -9,5 +9,8 @@ namespace NMB_HlabSystem_Backend_.Models
         public int ResultId { get; set; }
         public PatientTestResult Result { get; set; } = null!;
         public DateTime GrantedAtUtc { get; set; } = DateTime.UtcNow;
+
+        /// <summary>Set when the patient withdraws this doctor's access. A row stays so it is not granted again automatically.</summary>
+        public DateTime? RevokedAtUtc { get; set; }
     }
 }

@@ -699,8 +699,8 @@
         }
         if (kind === "letters") {
             if (!val) return { ok: false, text: required || "This field is required." };
-            if (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(val))
-                return { ok: false, text: "Use letters only - no numbers or symbols." };
+            if (!/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(val))
+                return { ok: false, text: "Use letters only. Spaces, hyphens and apostrophes are allowed." };
             return { ok: true };
         }
         if (kind === "sa-id") {
@@ -798,7 +798,10 @@
 
         $$("[data-dc-check-group]", form).forEach(function (group) {
             if (!validateCheckGroup(group) && !first) {
-                first = group.querySelector("[data-picker-select]") || group.querySelector('input[type="checkbox"]');
+                first = group.querySelector("[data-hist-add]") ||
+                    group.querySelector("[data-picker-search]") ||
+                    group.querySelector("[data-picker-select]") ||
+                    group.querySelector('input[type="checkbox"]');
                 ok = false;
             }
         });
@@ -859,10 +862,153 @@
         });
     }
 
+    /** Searchable catalogue: category tabs and checkbox rows post the same field names. */
+    function bindBrowsePicker(group) {
+        var search = group.querySelector("[data-picker-search]");
+        var canvas = group.querySelector("[data-picker-canvas]");
+        var empty = group.querySelector("[data-picker-empty]");
+        var nomatch = group.querySelector("[data-picker-nomatch]");
+        var more = group.querySelector("[data-picker-more]");
+        var count = group.querySelector("[data-picker-count]");
+        var tablist = group.querySelector("[data-picker-tabs]");
+        if (!search || !canvas) return;
+
+        var rows = $$("[data-picker-row]", group);
+        var tabs = $$("[data-picker-cat]", group);
+        var pinnedCategory = "";
+        var query = "";
+        var maxRows = 80;
+        var countLabel = (count && count.getAttribute("data-count-label")) || "Selected";
+
+        function boxes() { return $$('input[type="checkbox"]', group); }
+
+        function chip(name, categoryName, box) {
+            var el = document.createElement("span");
+            el.className = "clinical-chip" + (box.hasAttribute("data-dc-none") ? " is-none" : "");
+            var label = document.createElement("span");
+            label.className = "clinical-chip__name";
+            label.textContent = name;
+            el.appendChild(label);
+            if (categoryName) {
+                var cat = document.createElement("span");
+                cat.className = "clinical-chip__cat";
+                cat.textContent = categoryName;
+                el.appendChild(cat);
+            }
+            var remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "clinical-chip__remove";
+            remove.setAttribute("aria-label", "Remove " + name);
+            remove.textContent = "\u2715";
+            on(remove, "click", function () {
+                box.checked = false;
+                box.dispatchEvent(new Event("change", { bubbles: true }));
+                search.focus();
+            });
+            el.appendChild(remove);
+            return el;
+        }
+
+        function sync() {
+            canvas.textContent = "";
+            var none = boxes().filter(function (b) { return b.hasAttribute("data-dc-none"); })[0];
+            var n = 0;
+            if (none && none.checked) canvas.appendChild(chip("None", "", none));
+            boxes().forEach(function (box) {
+                if (!box.checked || box.hasAttribute("data-dc-none")) return;
+                n++;
+                var row = box.closest("[data-picker-row]");
+                canvas.appendChild(chip(box.value, row ? (row.getAttribute("data-category") || "") : "", box));
+            });
+            if (count) {
+                count.textContent = (none && none.checked)
+                    ? "None selected"
+                    : countLabel + " (" + n + ")";
+            }
+            if (empty) empty.hidden = canvas.childElementCount > 0;
+        }
+
+        function paintTabs(active) {
+            tabs.forEach(function (tab) {
+                var on = (tab.getAttribute("data-picker-cat") || "") === active;
+                tab.classList.toggle("is-active", on);
+                tab.setAttribute("aria-selected", on ? "true" : "false");
+                tab.tabIndex = on ? 0 : -1;
+            });
+            group.setAttribute("data-browse-scope", active ? "category" : "all");
+        }
+
+        function apply() {
+            var q = query.trim().toLowerCase();
+            var active = q ? "" : pinnedCategory;
+            var shown = 0;
+            var matched = 0;
+            rows.forEach(function (row) {
+                if (row.hasAttribute("data-picker-none")) return;
+                var name = (row.getAttribute("data-name") || "").toLowerCase();
+                var cat = (row.getAttribute("data-category") || "").toLowerCase();
+                var hit = (!q || name.indexOf(q) !== -1) &&
+                    (!active || cat === active.toLowerCase());
+                if (!hit) { row.hidden = true; return; }
+                matched++;
+                if (shown >= maxRows) { row.hidden = true; return; }
+                shown++;
+                row.hidden = false;
+            });
+            if (nomatch) nomatch.hidden = matched !== 0;
+            if (more) {
+                more.hidden = matched <= maxRows;
+                if (!more.hidden)
+                    more.textContent = "Showing " + shown + " of " + matched + ". Refine the search to see the rest.";
+            }
+            paintTabs(active);
+        }
+
+        on(search, "input", function () {
+            query = search.value;
+            apply();
+        });
+
+        tabs.forEach(function (tab) {
+            on(tab, "click", function () {
+                pinnedCategory = tab.getAttribute("data-picker-cat") || "";
+                if (query) {
+                    query = "";
+                    search.value = "";
+                }
+                apply();
+            });
+        });
+
+        if (tablist) {
+            on(tablist, "keydown", function (e) {
+                if (["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(e.key) < 0) return;
+                var current = tabs.indexOf(document.activeElement);
+                if (current < 0) return;
+                e.preventDefault();
+                var next = current;
+                if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = tabs.length - 1;
+                else if (e.key === "ArrowRight") next = (current + 1) % tabs.length;
+                else next = (current - 1 + tabs.length) % tabs.length;
+                tabs[next].focus();
+                tabs[next].click();
+            });
+        }
+
+        boxes().forEach(function (box) { on(box, "change", sync); });
+        apply();
+        sync();
+    }
+
     /** Hierarchical clinical picker: the dropdown adds a chip; the hidden checkbox is what the form posts. */
     function bindClinicalPicker(group) {
         if (!group || !group.hasAttribute("data-clinical-picker") || group.dataset.pickerBound === "1") return;
         group.dataset.pickerBound = "1";
+        if (group.hasAttribute("data-picker-browse")) {
+            bindBrowsePicker(group);
+            return;
+        }
         var select = group.querySelector("[data-picker-select]");
         var canvas = group.querySelector("[data-picker-canvas]");
         var empty = group.querySelector("[data-picker-empty]");
@@ -1577,6 +1723,10 @@
                 b.classList.toggle("is-picked", onDay);
                 b.setAttribute("aria-pressed", onDay ? "true" : "false");
             });
+            var latest = cal.querySelector("[data-cal-latest]");
+            var dayList = cal.querySelector("[data-cal-daylist]");
+            if (latest) latest.hidden = true;
+            if (dayList) dayList.hidden = false;
             $$("[data-cal-item]", cal).forEach(function (item) {
                 item.hidden = item.getAttribute("data-cal-item") !== n;
             });
@@ -1825,13 +1975,13 @@
         var nav = ["Backspace", "Delete", "Tab", "Escape", "Enter",
             "Home", "End", "ArrowLeft", "ArrowRight"];
         if (nav.indexOf(e.key) !== -1) return;
-        if (e.key.length === 1 && !/[A-Za-z ]/.test(e.key)) e.preventDefault();
+        if (e.key.length === 1 && !/[A-Za-z '\-]/.test(e.key)) e.preventDefault();
     });
 
     on(document, "input", function (e) {
         var t = e.target;
         if (!lettersOnly(t)) return;
-        var next = String(t.value || "").replace(/[^A-Za-z ]/g, "").replace(/ {2,}/g, " ");
+        var next = String(t.value || "").replace(/[^A-Za-z '\-]/g, "").replace(/ {2,}/g, " ");
         if (t.value !== next) t.value = next;
     });
 

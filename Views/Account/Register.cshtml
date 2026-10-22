@@ -13,7 +13,7 @@
     <title>@ViewData["Title"]</title>
 
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css">
 
     <style>
 
@@ -248,19 +248,19 @@
             <div class="form-row">
                 <div class="form-group">
                     <label asp-for="FirstName">First Name</label>
-                    <input asp-for="FirstName" class="form-control" autocomplete="given-name" />
+                    <input asp-for="FirstName" class="form-control" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." autocomplete="given-name" />
                     <span asp-validation-for="FirstName" class="text-danger"></span>
                 </div>
                 <div class="form-group">
                     <label asp-for="Surname">Surname</label>
-                    <input asp-for="Surname" class="form-control" autocomplete="family-name" />
+                    <input asp-for="Surname" class="form-control" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." autocomplete="family-name" />
                     <span asp-validation-for="Surname" class="text-danger"></span>
                 </div>
             </div>
 
             <div class="form-group">
                 <label asp-for="SouthAfricanIdNumber">South African ID Number</label>
-                <input asp-for="SouthAfricanIdNumber" class="form-control" maxlength="13" />
+                <input asp-for="SouthAfricanIdNumber" class="form-control" maxlength="13" inputmode="numeric" pattern="[0-9]{13}" title="Enter the 13-digit SA ID number." />
                 <span asp-validation-for="SouthAfricanIdNumber" class="text-danger"></span>
             </div>
 
@@ -272,7 +272,7 @@
                 </div>
                 <div class="form-group">
                     <label asp-for="Cellphone">Cellphone Number</label>
-                    <input asp-for="Cellphone" class="form-control" autocomplete="tel" />
+                    <input asp-for="Cellphone" class="form-control" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number, for example 0821234567." autocomplete="tel" />
                     <span asp-validation-for="Cellphone" class="text-danger"></span>
                 </div>
             </div>
@@ -285,7 +285,7 @@
 
             <div class="form-group">
                 <label asp-for="HomeAddress">Home Address</label>
-                <input asp-for="HomeAddress" class="form-control" autocomplete="street-address" />
+                <input asp-for="HomeAddress" class="form-control" maxlength="250" autocomplete="street-address" />
                 <span asp-validation-for="HomeAddress" class="text-danger"></span>
             </div>
 
@@ -293,12 +293,12 @@
             <div class="form-row">
                 <div class="form-group">
                     <label asp-for="EmergencyContactName">Contact Name</label>
-                    <input asp-for="EmergencyContactName" class="form-control" />
+                    <input asp-for="EmergencyContactName" class="form-control" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." />
                     <span asp-validation-for="EmergencyContactName" class="text-danger"></span>
                 </div>
                 <div class="form-group">
                     <label asp-for="EmergencyContactPhone">Contact Number</label>
-                    <input asp-for="EmergencyContactPhone" type="tel" class="form-control" />
+                    <input asp-for="EmergencyContactPhone" type="tel" class="form-control" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number." />
                     <span asp-validation-for="EmergencyContactPhone" class="text-danger"></span>
                 </div>
             </div>
@@ -307,12 +307,12 @@
             <div class="form-row">
                 <div class="form-group">
                     <label asp-for="MedicalAidProvider">Provider</label>
-                    <input asp-for="MedicalAidProvider" class="form-control" />
+                    <input asp-for="MedicalAidProvider" class="form-control" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." />
                     <span asp-validation-for="MedicalAidProvider" class="text-danger"></span>
                 </div>
                 <div class="form-group">
                     <label asp-for="MedicalAidNumber">Membership Number</label>
-                    <input asp-for="MedicalAidNumber" class="form-control" />
+                    <input asp-for="MedicalAidNumber" class="form-control" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" title="Letters, digits and hyphens only." />
                     <span asp-validation-for="MedicalAidNumber" class="text-danger"></span>
                 </div>
             </div>
@@ -354,6 +354,7 @@
 
     </div>
 
+    <script src="~/js/field-rules.js" asp-append-version="true"></script>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <partial name="_ValidationScriptsPartial" />
     <script>

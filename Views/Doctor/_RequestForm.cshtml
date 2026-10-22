@@ -108,7 +108,7 @@
 
         <div class="form-group">
             <label for="@(uid)_notes">Clinical notes</label>
-            <textarea id="@(uid)_notes" name="clinicalNotes" rows="3"
+            <textarea id="@(uid)_notes" name="clinicalNotes" rows="3" maxlength="500"
                       placeholder="Symptoms, duration, relevant history, what you are trying to rule out…"></textarea>
         </div>
 
@@ -615,7 +615,7 @@
 
         barcodeTable.innerHTML =
             '<div class="table-scroll"><table><thead><tr>' +
-            "<th scope=\"col\">Specimen</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
+            "<th scope=\"col\">Sample Type</th><th scope=\"col\">Tube colour</th><th scope=\"col\">Barcode number</th>" +
             "</tr></thead><tbody>" + rows + "</tbody></table></div>";
         syncBarcodeField();
     }

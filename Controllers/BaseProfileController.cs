@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.ViewModels;
@@ -31,6 +32,21 @@ namespace NMB_HlabSystem_Backend_.Controllers
         protected int CurrentUserId =>
             int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+        // A user who does not need a password change stays that way for a short while,
+        // so ordinary pages skip the extra user lookup. A required change is never cached.
+        private async Task<bool> MustChangePasswordAsync(int userId)
+        {
+            var cache = HttpContext.RequestServices.GetService<IMemoryCache>();
+            var key = "pwdchg:" + userId;
+            if (cache != null && cache.TryGetValue(key, out bool mustChange) && !mustChange)
+                return false;
+
+            mustChange = await Db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.MustChangePassword);
+            if (!mustChange)
+                cache?.Set(key, false, TimeSpan.FromSeconds(30));
+            return mustChange;
+        }
+
         private static readonly HashSet<string> ForcedChangeAllowedActions =
             new(StringComparer.OrdinalIgnoreCase) { nameof(UpdatePassword), nameof(ProfileSettings) };
 
@@ -44,7 +60,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 && action != null
                 && !ForcedChangeAllowedActions.Contains(action)
                 && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
-                && await Db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.MustChangePassword))
+                && await MustChangePasswordAsync(userId))
             {
                 var isAjax = Request.Headers.XRequestedWith == "XMLHttpRequest"
                              || Request.Path.StartsWithSegments("/api");

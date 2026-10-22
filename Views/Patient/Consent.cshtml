@@ -535,7 +535,7 @@
 <form id="consentTokenForm" hidden>@Html.AntiForgeryToken()</form>
 <div class="section-heading">Active Consents</div>
 <p style="font-size:13px;color:var(--text-mid,#555);margin:-6px 0 14px;">
-    Published results appear here as soon as the laboratory releases them. The doctor who ordered a test already has access to that result, and that access stays in place. You can give other doctors access, or take it away.
+    Published results appear here as soon as the laboratory releases them. The doctor who ordered a test starts with access. You can take away one test under Manage, or revoke all access for that doctor.
 </p>
 
 <div id="consentGrid" class="consent-grid"></div>
@@ -596,7 +596,7 @@ REVOKE-ALL CONFIRM MODAL
         <p class="nmb-confirm__text" id="revokeModalText">This doctor will immediately lose access to all shared results.</p>
         <div class="nmb-confirm__note">
             <i class="bi bi-exclamation-triangle-fill"></i>
-            <span>Results you shared are withdrawn at once. Results from tests this doctor ordered stay available to them.</span>
+            <span>This doctor loses access at once. Those results move to authorization required until you share them again.</span>
         </div>
 
         <div class="nmb-confirm__actions">
@@ -630,8 +630,10 @@ REVOKE-ALL CONFIRM MODAL
             headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
             body: params.toString()
         });
-        if (!response.ok || response.redirected && !response.url.includes('/Patient/Consent'))
-            throw new Error('Could not save access settings. Please reload and try again.');
+        if (!response.ok) {
+            const message = (await response.text()).trim();
+            throw new Error(message || 'Could not save access settings. Please reload and try again.');
+        }
     }
 
     let drawerDoctorId = null;
@@ -787,7 +789,7 @@ REVOKE-ALL CONFIRM MODAL
                 const locked = (r.orderingDoctorIds || []).includes(drawerDoctorId);
                 return `
                     <label class="result-item">
-                        <input type="checkbox" data-id="${r.id}" ${locked || granted.has(r.id) ? "checked" : ""} ${locked ? "disabled" : ""}>
+                        <input type="checkbox" data-id="${r.id}" ${granted.has(r.id) ? "checked" : ""}>
                         <span class="ri-info">
                             <span class="ri-name">${escapeHtml(r.name)}</span>
                             <span class="ri-meta">${escapeHtml(r.type)} · ${escapeHtml(r.date)}${locked ? " · Ordered by this doctor" : ""}</span>
@@ -797,7 +799,6 @@ REVOKE-ALL CONFIRM MODAL
             }).join("");
 
             list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-                if (cb.disabled) return;
                 cb.addEventListener("change", async () => {
                     if (savingConsent) { cb.checked = !cb.checked; return; }
                     const id = Number(cb.dataset.id);
@@ -820,11 +821,8 @@ REVOKE-ALL CONFIRM MODAL
                         showToast(error.message);
                     } finally {
                         savingConsent = false;
-                        document.querySelectorAll('#pickerList input[type="checkbox"]').forEach(box => {
-                            const result = RESULTS.find(r => r.id === Number(box.dataset.id));
-                            box.disabled = !!(result && (result.orderingDoctorIds || []).includes(drawerDoctorId));
-                        });
                         document.getElementById('doctorSelect').disabled = false;
+                        renderResultsList();
                     }
                 });
             });
@@ -857,7 +855,7 @@ REVOKE-ALL CONFIRM MODAL
         pendingRevokeDoctorId = doctorId;
         const doc = doctorById(doctorId);
         document.getElementById("revokeModalText").textContent =
-            `${doc.name} will lose access to results you shared. Results from tests they ordered stay available to them.`;
+            `${doc.name} will lose access to every result shared with them, including tests they ordered.`;
         document.getElementById("revokeModal").style.display = "flex";
     }
 
@@ -873,8 +871,7 @@ REVOKE-ALL CONFIRM MODAL
         const params = new URLSearchParams({ doctorUserId: String(doctorId) });
         try {
             await postConsent(revokeUrl, params);
-            consents[doctorId] = new Set(
-                RESULTS.filter(r => (r.orderingDoctorIds || []).includes(doctorId)).map(r => r.id));
+            consents[doctorId] = new Set();
             showToast(`Access revoked for ${doc.name}`);
             closeRevokeModal();
             renderConsentCards();

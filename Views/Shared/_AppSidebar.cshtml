@@ -32,11 +32,14 @@
 
     int Count(object? v) => v is int i ? i : 0;
 
+    // IIS hosts this site in an application folder. A link that starts with / skips that folder.
+    string AppUrl(string href) => Url.Content(href.StartsWith("~", StringComparison.Ordinal) ? href : "~" + href);
+
     var sections = new List<(string Label, List<(string Text, string Icon, string Href, string[] Keys, int Badge)> Links)>();
     void Section(string label, params (string Text, string Icon, string Href, string[] Keys, int Badge)[] links) =>
         sections.Add((label, links.ToList()));
-    (string, string, string, string[], int) L(string text, string icon, string href, params string[] keys) => (text, icon, href, keys, 0);
-    (string, string, string, string[], int) B(string text, string icon, string href, int badge, params string[] keys) => (text, icon, href, keys, badge);
+    (string, string, string, string[], int) L(string text, string icon, string href, params string[] keys) => (text, icon, AppUrl(href), keys, 0);
+    (string, string, string, string[], int) B(string text, string icon, string href, int badge, params string[] keys) => (text, icon, AppUrl(href), keys, badge);
 
     var controller = role;
     switch (role)
@@ -124,10 +127,11 @@
             break;
     }
 
-    var home = string.IsNullOrEmpty(role) ? "/" : $"/{controller}/Dashboard";
-    var profileHref = string.IsNullOrEmpty(role) ? "/Account/Login" : $"/{controller}/ProfileSettings";
+    var home = AppUrl(string.IsNullOrEmpty(role) ? "/" : $"/{controller}/Dashboard");
+    var profileHref = AppUrl(string.IsNullOrEmpty(role) ? "/Account/Login" : $"/{controller}/ProfileSettings");
 }
 
+@await Component.InvokeAsync("LoginNotice")
 <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
     <a class="app-brand" href="@home">
         <span class="app-brand-icon" aria-hidden="true"><i class="bi bi-flask"></i></span>
@@ -192,7 +196,7 @@
         @switch (role)
         {
             case "Admin":
-                <a href="/Admin/Notifications" class="app-icon-btn" title="Notifications" aria-label="Notifications">
+                <a href="@AppUrl("/Admin/Notifications")" class="app-icon-btn" title="Notifications" aria-label="Notifications">
                     <i class="bi bi-bell"></i>
                 </a>
                 break;
@@ -203,7 +207,7 @@
                 @await Component.InvokeAsync("TechnicianHeader")
                 break;
             case "LabManager":
-                <a href="/LabManager/ReorderAlerts" class="app-icon-btn" title="Reorder alerts" aria-label="Reorder alerts">
+                <a href="@AppUrl("/LabManager/ReorderAlerts")" class="app-icon-btn" title="Reorder alerts" aria-label="Reorder alerts">
                     <i class="bi bi-bell"></i>
                 </a>
                 break;

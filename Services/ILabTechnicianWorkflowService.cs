@@ -21,6 +21,9 @@ public interface ILabTechnicianWorkflowService
     List<StubTestRequest> RequestsForTechnician(string? userExternalKey = null);
 
     List<StubTestRequest> AllRequests();
+
+    /// <summary>Open lines whose sample has not been received, without loading every work line.</summary>
+    int CountAwaitingSampleReceipt();
     List<StubTestRequest> LinesForRequest(string requestNumber);
     StubTestRequest? GetWorkLine(int requestItemId);
     StubTestRequest Hydrate(StubTestRequest line);

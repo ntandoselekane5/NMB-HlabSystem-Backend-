@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -6,7 +6,7 @@
     <title>@ViewData["Title"] - NMB H-Lab Manager</title>
 
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/css/app-shell.css" asp-append-version="true" />
@@ -88,15 +88,27 @@
     <script src="~/js/app-shell.js" asp-append-version="true"></script>
     <script>
         (function () {
-            var wordNames = /^(Name|Surname|CategoryName|TestName|ContactPerson)$/i;
-            var intNames = /(ReorderLevel|QuantityOnHand|AdjustAmount|NewQuantity|TurnaroundTimeMinutes|ContactNumber|SouthAfricanIdNumber)$/i;
+            var personNames = /^(Surname|ContactPerson|Specialty)$/i;
+            var catalogueNames = /^(CategoryName|TestName|ConsumableName|SupplierName)$/i;
+            var intNames = /(ReorderLevel|QuantityOnHand|AdjustAmount|NewQuantity|TurnaroundTimeMinutes)$/i;
             var decNames = /NormalRange/i;
-            document.querySelectorAll('input:not([type=hidden]):not([type=email]):not([type=password]):not([type=checkbox]):not([type=radio]):not([type=file])').forEach(function (input) {
+            document.querySelectorAll('input:not([type=hidden]):not([type=email]):not([type=password]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea').forEach(function (input) {
                 if (input.dataset.kind) return;
                 var name = input.getAttribute('name') || '';
-                if (wordNames.test(name)) input.dataset.kind = 'words';
+                var action = ((input.form && input.form.getAttribute('action')) || '').toLowerCase();
+                var sampleName = name === 'Name' && action.indexOf('sampletype') >= 0;
+                if (name === 'Name' && !sampleName) input.dataset.kind = 'person';
+                else if (personNames.test(name)) input.dataset.kind = 'person';
+                else if (sampleName || catalogueNames.test(name)) input.dataset.kind = 'catalogue';
+                else if (/^HpcsaNumber$/i.test(name)) input.dataset.kind = 'hpcsa';
+                else if (/^EmployeeNumber$/i.test(name)) input.dataset.kind = 'employee';
+                else if (/^ContactNumber$/i.test(name)) input.dataset.kind = 'phone';
+                else if (/^SouthAfricanIdNumber$/i.test(name)) input.dataset.kind = 'digits13';
+                else if (/^UnitOfMeasurement$/i.test(name)) input.dataset.kind = 'unit';
                 else if (decNames.test(name)) input.dataset.kind = 'decimal';
                 else if (intNames.test(name) || /^Quantity_/i.test(name) || /^UseQuantity_/i.test(name) || input.type === 'number') input.dataset.kind = 'int';
+                else if (/^Description$/i.test(name) && input.maxLength < 0) input.maxLength = 500;
+                else if (/^cancellationReason$/i.test(name) && input.maxLength < 0) input.maxLength = 300;
             });
             document.addEventListener('input', function (event) {
                 var input = event.target;
@@ -104,12 +116,20 @@
                 var kind = input.dataset.kind;
                 var next = input.value;
                 if (kind === 'int') next = next.replace(/\D/g, '');
+                else if (kind === 'digits13') next = next.replace(/\D/g, '').slice(0, 13);
+                else if (kind === 'phone') next = next.replace(/\D/g, '').slice(0, 10);
+                else if (kind === 'hpcsa') next = next.replace(/[^A-Za-z0-9]/g, '').slice(0, 10);
+                else if (kind === 'employee') next = next.replace(/[^A-Za-z0-9\-]/g, '').slice(0, 30);
                 else if (kind === 'decimal') {
                     next = next.replace(/[^\d.]/g, '');
                     var dot = next.indexOf('.');
                     if (dot >= 0) next = next.slice(0, dot + 1) + next.slice(dot + 1).replace(/\./g, '');
-                } else if (kind === 'words') {
-                    next = next.replace(/[^\p{L}\s'./()-]/gu, '');
+                } else if (kind === 'person') {
+                    next = next.replace(/[^\p{L} '\-]/gu, '').replace(/ {2,}/g, ' ');
+                } else if (kind === 'catalogue') {
+                    next = next.replace(/[^\p{L}\p{N}\s'./()&,:+%\-]/gu, '');
+                } else if (kind === 'unit') {
+                    next = next.replace(/[^\p{L}\p{N}\p{No}\s/%^.µμ*×xX\-]/gu, '').slice(0, 40);
                 }
                 if (next !== input.value) {
                     var pos = input.selectionStart;

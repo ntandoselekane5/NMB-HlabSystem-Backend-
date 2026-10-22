@@ -8,6 +8,7 @@ using NMB_HlabSystem_Backend_.Doctor;
 using NMB_HlabSystem_Backend_.DTOs;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Models.LabWorkflow;
+using NMB_HlabSystem_Backend_.Validation;
 
 namespace NMB_HlabSystem_Backend_.Services;
 
@@ -15,6 +16,13 @@ namespace NMB_HlabSystem_Backend_.Services;
 public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 {
     private readonly ApplicationDbContext _db;
+    private readonly Dictionary<int, LabTechnicianProfile?> _technicians = new();
+    private readonly Dictionary<string, List<StubTestRequest>> _requestsByTechnician = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<StubNotification>> _noticesByTechnician = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, (string conditions, string allergies, string medications)> _medical = new();
+    private readonly Dictionary<int, StubTestType?> _testTypes = new();
+    private readonly Dictionary<int, List<StubTestConsumableRequirement>> _consumablesByType = new();
+    private List<StubTestRequest>? _allRequests;
 
     public LabTechnicianWorkflowService(ApplicationDbContext db) => _db = db;
 
@@ -23,10 +31,14 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
     public LabTechnicianProfile? GetTechnician(string? userId = null)
     {
         if (!int.TryParse(userId, out var id)) return null;
-        return _db.LabTechnicianProfiles
+        if (_technicians.TryGetValue(id, out var cached)) return cached;
+
+        var tech = _db.LabTechnicianProfiles
             .Include(t => t.User)
             .Include(t => t.TestType)
             .FirstOrDefault(t => t.UserId == id);
+        _technicians[id] = tech;
+        return tech;
     }
 
     public List<int> AssignedTestTypeIds(string? userExternalKey = null)
@@ -62,27 +74,38 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
     public List<StubTestRequest> RequestsForTechnician(string? userExternalKey = null)
     {
-        var assigned = AssignedTestTypeIds(userExternalKey);
-        return LoadItems(q => q.Where(i => assigned.Contains(i.TestTypeId)))
-            .Select(MapToStub)
-            .Select(Hydrate)
-            .ToList();
+        var key = NormalizeUserId(userExternalKey);
+        if (_requestsByTechnician.TryGetValue(key, out var cached)) return cached;
+
+        var assigned = AssignedTestTypeIds(key);
+        var lines = ToLines(LoadItems(q => q.Where(i => assigned.Contains(i.TestTypeId))));
+        _requestsByTechnician[key] = lines;
+        return lines;
     }
 
-    public List<StubTestRequest> AllRequests() =>
-        LoadItems()
-            .Select(MapToStub)
-            .Select(Hydrate)
-            .ToList();
+    public List<StubTestRequest> AllRequests()
+    {
+        if (_allRequests != null) return _allRequests;
+        _allRequests = ToLines(LoadItems());
+        return _allRequests;
+    }
+
+    public int CountAwaitingSampleReceipt() =>
+        _db.LabRequestItems.AsNoTracking().Count(i =>
+            i.TestRequest.IsActive
+            && i.TestRequest.RequestStatusId != StatusMapper.RequestReleased
+            && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled
+            && i.ProgressStatusId != StatusMapper.ProgressCancelled
+            && (i.ProgressStatusId == StatusMapper.ProgressSubmitted
+                || i.ProgressStatusId == StatusMapper.ProgressInProgress
+                || i.ProgressStatusId == StatusMapper.ProgressToBeReviewed)
+            && (i.SampleId == null || i.Sample!.ReceivedAt == null));
 
     public List<StubTestRequest> LinesForRequest(string requestNumber)
     {
         if (string.IsNullOrWhiteSpace(requestNumber)) return new List<StubTestRequest>();
 
-        return LoadItems(q => q.Where(i => i.TestRequest.RequestNumber == requestNumber))
-            .Select(MapToStub)
-            .Select(Hydrate)
-            .ToList();
+        return ToLines(LoadItems(q => q.Where(i => i.TestRequest.RequestNumber == requestNumber)));
     }
 
     public StubTestRequest? GetWorkLine(int requestItemId)
@@ -97,39 +120,17 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         line.RequestStatus ??= RequestStatusById(line.RequestStatusLookupId);
         line.TestProgressStatus ??= ProgressStatusById(line.TestProgressStatusLookupId);
 
-        if (line.TestResults.Count == 0)
+        foreach (var tr in line.TestResults)
         {
-            line.TestResults = _db.LabTestResults
-                .AsNoTracking()
-                .Include(r => r.ResultStatus)
-                .Where(r => r.RequestItemId == line.TestRequestId)
-                .AsEnumerable()
-                .Select(r => MapResult(r, line))
-                .ToList();
-        }
-        else
-        {
-            foreach (var tr in line.TestResults)
-            {
-                tr.ResultStatus ??= ResultStatusById(tr.ResultStatusLookupId);
-                tr.TestRequest = line;
-            }
+            tr.ResultStatus ??= ResultStatusById(tr.ResultStatusLookupId);
+            tr.TestRequest = line;
         }
 
         return line;
     }
 
-    public List<StubTestResult> ResultsForTechnician(string? userExternalKey = null)
-    {
-        var assigned = AssignedTestTypeIds(userExternalKey);
-        return LoadItems(q => q.Where(i => assigned.Contains(i.TestTypeId)))
-            .SelectMany(i =>
-            {
-                var line = Hydrate(MapToStub(i));
-                return line.TestResults;
-            })
-            .ToList();
-    }
+    public List<StubTestResult> ResultsForTechnician(string? userExternalKey = null) =>
+        RequestsForTechnician(userExternalKey).SelectMany(line => line.TestResults).ToList();
 
     public StubTestResult? GetResult(int testResultId)
     {
@@ -402,6 +403,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
     {
         if (!TryNormalizeNumericResult(dto.ResultData, out var normalized))
             return SelectTestResultDto.Fail("Result value must be numeric (for example 6.8 or 12,5).");
+        if (!FieldRules.Within(dto.Notes, FieldRules.NotesMax))
+            return SelectTestResultDto.Fail("Technician notes cannot be longer than 500 characters.");
 
         var tech = GetTechnician(dto.TechnicianExternalKey);
         if (tech == null)
@@ -565,6 +568,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
     {
         if (string.IsNullOrWhiteSpace(dto.ValidationNotes))
             return SelectTestResultDto.Fail("Rejection notes are required.");
+        if (!FieldRules.Within(dto.ValidationNotes, FieldRules.NotesMax))
+            return SelectTestResultDto.Fail("Rejection notes cannot be longer than 500 characters.");
 
         var tech = GetTechnician(dto.TechnicianExternalKey);
         if (tech == null)
@@ -638,6 +643,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
     {
         if (!TryNormalizeNumericResult(dto.NewResultData, out var normalized))
             return SelectTestResultDto.Fail("Result value must be numeric (for example 6.8 or 12,5).");
+        if (!FieldRules.Within(dto.NewNotes, FieldRules.NotesMax))
+            return SelectTestResultDto.Fail("Technician notes cannot be longer than 500 characters.");
 
         var tech = GetTechnician(dto.TechnicianExternalKey);
         if (tech == null)
@@ -827,16 +834,23 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
     public List<StubTestConsumableRequirement> ConsumablesForTestType(int testTypeId)
     {
+        if (_consumablesByType.TryGetValue(testTypeId, out var cached)) return cached;
+
         var tt = _db.TestTypes.AsNoTracking()
             .Include(t => t.Consumables)
             .Include(t => t.Category)
             .Include(t => t.SampleType)
             .FirstOrDefault(t => t.Id == testTypeId);
 
-        if (tt == null) return new List<StubTestConsumableRequirement>();
+        if (tt == null)
+        {
+            var empty = new List<StubTestConsumableRequirement>();
+            _consumablesByType[testTypeId] = empty;
+            return empty;
+        }
 
         var stubTt = MapTestType(tt);
-        return tt.Consumables.Select(c => new StubTestConsumableRequirement
+        var requirements = tt.Consumables.Select(c => new StubTestConsumableRequirement
         {
             RequirementId = c.Id,
             TestTypeId = testTypeId,
@@ -852,6 +866,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 MinimumThreshold = c.ReorderLevel
             }
         }).ToList();
+        _consumablesByType[testTypeId] = requirements;
+        return requirements;
     }
 
     public List<BenchEquipmentDto> EquipmentForTestType(int testTypeId) =>
@@ -880,6 +896,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
             .FirstOrDefault(t => t.Id == testTypeId);
 
         if (tt == null) return;
+        _consumablesByType.Remove(testTypeId);
 
         foreach (var consumable in tt.Consumables)
             consumable.QuantityOnHand = Math.Max(0, consumable.QuantityOnHand - 1);
@@ -927,69 +944,8 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
     // ── Notifications ────────────────────────────────────────
 
-    public void GenerateNotificationsForTechnician(string? userExternalKey = null)
-    {
-        var tech = GetTechnician(userExternalKey);
-        if (tech == null) return;
-
-        var userId = tech.UserId.ToString();
-        var all = RequestsForTechnician(userId);
-
-        var stale = _db.LabTechnicianNotifications
-            .Where(n => n.LabTechnicianUserId == tech.UserId && n.NotificationType != "Rejection")
-            .ToList();
-        _db.LabTechnicianNotifications.RemoveRange(stale);
-
-        foreach (var req in all.Where(r => r.IsUrgent && r.IsOpen))
-        {
-            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
-            {
-                LabTechnicianUserId = tech.UserId,
-                Title = $"{req.Urgency} Request: {req.RequestNumber}",
-                Message = $"{req.PatientName} - {req.TestType?.TestName ?? "Test"}",
-                NotificationType = "Urgent",
-                CreatedAt = DateTime.Now,
-                IsRead = false,
-                RelatedRequestItemId = req.TestRequestId
-            });
-        }
-
-        foreach (var req in all.Where(r =>
-                     r.IsOpen
-                     && r.DueDate.HasValue
-                     && r.DueDate.Value <= DateTime.Now.AddDays(2)
-                     && r.DueDate.Value > DateTime.Now))
-        {
-            var hoursRemaining = (req.DueDate!.Value - DateTime.Now).TotalHours;
-            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
-            {
-                LabTechnicianUserId = tech.UserId,
-                Title = "Test Approaching TAT Limit",
-                Message = $"{req.RequestNumber} due in {(int)hoursRemaining} hours.",
-                NotificationType = "TAT",
-                CreatedAt = DateTime.Now,
-                IsRead = false,
-                RelatedRequestItemId = req.TestRequestId
-            });
-        }
-
-        foreach (var req in all.Where(r => r.IsOverdue))
-        {
-            var hoursOverdue = (DateTime.Now - req.DueDate!.Value).TotalHours;
-            _db.LabTechnicianNotifications.Add(new LabTechnicianNotification
-            {
-                LabTechnicianUserId = tech.UserId,
-                Title = "Overdue Test",
-                Message = $"{req.RequestNumber} is now {(int)hoursOverdue} hours overdue.",
-                NotificationType = "Overdue",
-                CreatedAt = DateTime.Now,
-                IsRead = false,
-                RelatedRequestItemId = req.TestRequestId
-            });
-        }
-
-        _db.SaveChanges();
-    }
+    public void GenerateNotificationsForTechnician(string? userExternalKey = null) =>
+        EnsureNotices(userExternalKey);
 
     public List<StubNotification> UnreadNotificationsForTechnician(string? userExternalKey = null) =>
         ListStubNotifications(userExternalKey, unreadOnly: true);
@@ -1133,7 +1089,7 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 string.IsNullOrWhiteSpace(r.AssignedTechnicianUserId)
                 && r.SampleReceivedAt.HasValue
                 && r.TestProgressStatusLookupId == StatusMapper.ProgressSubmitted),
-            AwaitingSampleReceipt = AllRequests().Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
+            AwaitingSampleReceipt = CountAwaitingSampleReceipt(),
             WaitingToBeVerified = results.Count(r => r.ResultStatusLookupId == capturedId),
             WaitingToBeReviewed = results.Count(r => r.ResultStatusLookupId == reviewId),
             UrgentTests = all.Count(r => r.IsUrgent && r.IsOpen),
@@ -1168,12 +1124,16 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
     public StubTestType? TestTypeById(int id)
     {
+        if (_testTypes.TryGetValue(id, out var cached)) return cached;
+
         var t = _db.TestTypes.AsNoTracking()
             .Include(tt => tt.Category)
             .Include(tt => tt.SampleType)
             .FirstOrDefault(tt => tt.Id == id);
 
-        return t == null ? null : MapTestType(t);
+        var mapped = t == null ? null : MapTestType(t);
+        _testTypes[id] = mapped;
+        return mapped;
     }
 
     public void ApplyFlag(LabRequestItem item)
@@ -1236,7 +1196,13 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         if (filter != null)
             q = filter(q);
 
-        return q.ToList();
+        return q.AsSplitQuery().ToList();
+    }
+
+    private List<StubTestRequest> ToLines(List<LabRequestItem> items)
+    {
+        PrefetchMedical(items.Select(i => i.TestRequest.PatientUserId));
+        return items.Select(MapToStub).Select(Hydrate).ToList();
     }
 
     private StubTestRequest MapToStub(LabRequestItem item)
@@ -1389,20 +1355,89 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
 
     private List<StubNotification> ListStubNotifications(string? userExternalKey, bool unreadOnly)
     {
-        var tech = GetTechnician(userExternalKey);
-        if (tech == null) return new List<StubNotification>();
+        var all = EnsureNotices(userExternalKey);
+        return unreadOnly ? all.Where(n => !n.IsRead).ToList() : all;
+    }
 
-        var q = _db.LabTechnicianNotifications.AsNoTracking()
-            .Where(n => n.LabTechnicianUserId == tech.UserId);
+    /// <summary>
+    /// Urgent, turnaround and overdue notices are derived from the current queue.
+    /// Rewriting them on every page was a full reload plus a delete-and-insert.
+    /// Rejection notices stay in the database because a technician can mark those read.
+    /// </summary>
+    private List<StubNotification> EnsureNotices(string? userExternalKey)
+    {
+        var key = NormalizeUserId(userExternalKey);
+        if (_noticesByTechnician.TryGetValue(key, out var cached)) return cached;
 
-        if (unreadOnly) q = q.Where(n => !n.IsRead);
+        var tech = GetTechnician(key);
+        if (tech == null)
+            return _noticesByTechnician[key] = new List<StubNotification>();
 
-        return q.OrderByDescending(n => n.CreatedAt)
-            .AsEnumerable()
-            .Select(n => new StubNotification
+        var all = RequestsForTechnician(key);
+        var list = new List<StubNotification>();
+        var seq = -1;
+
+        foreach (var req in all.Where(r => r.IsUrgent && r.IsOpen))
+        {
+            list.Add(new StubNotification
+            {
+                NotificationId = seq--,
+                TechnicianUserId = key,
+                Title = $"{req.Urgency} Request: {req.RequestNumber}",
+                Message = $"{req.PatientName} - {req.TestType?.TestName ?? "Test"}",
+                NotificationType = "Urgent",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedTestRequestId = req.TestRequestId
+            });
+        }
+
+        foreach (var req in all.Where(r =>
+                     r.IsOpen
+                     && r.DueDate.HasValue
+                     && r.DueDate.Value <= DateTime.Now.AddDays(2)
+                     && r.DueDate.Value > DateTime.Now))
+        {
+            var hoursRemaining = (req.DueDate!.Value - DateTime.Now).TotalHours;
+            list.Add(new StubNotification
+            {
+                NotificationId = seq--,
+                TechnicianUserId = key,
+                Title = "Test Approaching TAT Limit",
+                Message = $"{req.RequestNumber} due in {(int)hoursRemaining} hours.",
+                NotificationType = "TAT",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedTestRequestId = req.TestRequestId
+            });
+        }
+
+        foreach (var req in all.Where(r => r.IsOverdue))
+        {
+            var hoursOverdue = (DateTime.Now - req.DueDate!.Value).TotalHours;
+            list.Add(new StubNotification
+            {
+                NotificationId = seq--,
+                TechnicianUserId = key,
+                Title = "Overdue Test",
+                Message = $"{req.RequestNumber} is now {(int)hoursOverdue} hours overdue.",
+                NotificationType = "Overdue",
+                CreatedAt = DateTime.Now,
+                IsRead = false,
+                RelatedTestRequestId = req.TestRequestId
+            });
+        }
+
+        var rejections = _db.LabTechnicianNotifications.AsNoTracking()
+            .Where(n => n.LabTechnicianUserId == tech.UserId && n.NotificationType == "Rejection")
+            .OrderByDescending(n => n.CreatedAt)
+            .ToList();
+        foreach (var n in rejections)
+        {
+            list.Add(new StubNotification
             {
                 NotificationId = n.NotificationId,
-                TechnicianUserId = tech.UserId.ToString(),
+                TechnicianUserId = key,
                 Title = n.Title,
                 Message = n.Message,
                 NotificationType = n.NotificationType,
@@ -1410,8 +1445,12 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
                 IsRead = n.IsRead,
                 RelatedTestRequestId = n.RelatedRequestItemId,
                 RelatedTestResultId = n.RelatedTestResultId
-            })
-            .ToList();
+            });
+        }
+
+        var ordered = list.OrderByDescending(n => n.CreatedAt).ToList();
+        _noticesByTechnician[key] = ordered;
+        return ordered;
     }
 
     private static StubResultDelivery MapDelivery(LabResultDelivery d) => new()
@@ -1447,27 +1486,45 @@ public class LabTechnicianWorkflowService : ILabTechnicianWorkflowService
         }
     };
 
+    private void PrefetchMedical(IEnumerable<int> patientIds)
+    {
+        var missing = patientIds.Where(id => id > 0 && !_medical.ContainsKey(id)).Distinct().ToList();
+        if (missing.Count == 0) return;
+
+        var conditions = _db.PatientConditions.AsNoTracking()
+            .Where(pc => missing.Contains(pc.UserId))
+            .Select(pc => new { pc.UserId, Name = pc.Condition.Name })
+            .ToList();
+        var allergies = _db.PatientAllergies.AsNoTracking()
+            .Where(pa => missing.Contains(pa.UserId))
+            .Select(pa => new { pa.UserId, Name = pa.Allergy.Name })
+            .ToList();
+        var medications = _db.PatientMedications.AsNoTracking()
+            .Where(pm => missing.Contains(pm.UserId))
+            .Select(pm => new { pm.UserId, Name = pm.Medication.Name })
+            .ToList();
+
+        var conditionNames = conditions.GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => JoinNames(g.Select(x => x.Name)));
+        var allergyNames = allergies.GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => JoinNames(g.Select(x => x.Name)));
+        var medicationNames = medications.GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => JoinNames(g.Select(x => x.Name)));
+
+        foreach (var id in missing)
+        {
+            _medical[id] = (
+                conditionNames.GetValueOrDefault(id) ?? "",
+                allergyNames.GetValueOrDefault(id) ?? "",
+                medicationNames.GetValueOrDefault(id) ?? "");
+        }
+    }
+
     private (string conditions, string allergies, string medications) GetPatientMedicalSnapshots(int patientUserId)
     {
-        var conditions = _db.PatientConditions.AsNoTracking()
-            .Include(pc => pc.Condition)
-            .Where(pc => pc.UserId == patientUserId)
-            .Select(pc => pc.Condition.Name)
-            .ToList();
-
-        var allergies = _db.PatientAllergies.AsNoTracking()
-            .Include(pa => pa.Allergy)
-            .Where(pa => pa.UserId == patientUserId)
-            .Select(pa => pa.Allergy.Name)
-            .ToList();
-
-        var medications = _db.PatientMedications.AsNoTracking()
-            .Include(pm => pm.Medication)
-            .Where(pm => pm.UserId == patientUserId)
-            .Select(pm => pm.Medication.Name)
-            .ToList();
-
-        return (JoinNames(conditions), JoinNames(allergies), JoinNames(medications));
+        if (_medical.TryGetValue(patientUserId, out var hit)) return hit;
+        PrefetchMedical(new[] { patientUserId });
+        return _medical.TryGetValue(patientUserId, out hit) ? hit : ("", "", "");
     }
 
     private static string NormalizeUserId(string? userId) =>

@@ -97,7 +97,7 @@
                     </div>
                 </div>
                 <div class="ps-card-body">
-                    <form id="psProfileForm" method="post" action="/@controller/UpdateProfile" novalidate>
+                    <form id="psProfileForm" method="post" action="@Url.Content($"~/{controller}/UpdateProfile")" novalidate>
                         @Html.AntiForgeryToken()
 
                         <div class="ps-row">
@@ -167,7 +167,7 @@
                     <span class="ps-chip"><i class="bi bi-clock-history"></i> Last changed: @(lastChange.HasValue ? lastChange.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm") : "never")</span>
                 </div>
 
-                <form id="psPasswordForm" method="post" action="/@controller/UpdatePassword" novalidate data-forced="@(forced ? "true" : "false")">
+                <form id="psPasswordForm" method="post" action="@Url.Content($"~/{controller}/UpdatePassword")" novalidate data-forced="@(forced ? "true" : "false")">
                     @Html.AntiForgeryToken()
 
                     <div class="ps-field">
@@ -271,7 +271,7 @@
         var profileForm = byId("psProfileForm");
         if (profileForm) {
             var emailRe = /^[^\s@@]+@@[^\s@@]+\.[^\s@@]{2,}$/;
-            var phoneRe = /^\+?[0-9\s\-()]{7,20}$/;
+            var nameRe = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
             var fields = {
                 first: byId("psFirstName"), surname: byId("psSurname"), phone: byId("psPhone"),
                 email: byId("psEmail"), username: byId("psUsername"), password: byId("psProfilePassword")
@@ -294,10 +294,14 @@
                 Object.keys(fields).forEach(function (k) { v[k] = fields[k].value.trim(); });
 
                 if (!v.first) fail(fields.first, "First name is required.");
+                else if (!nameRe.test(v.first)) fail(fields.first, "Use letters only. Spaces, hyphens and apostrophes are allowed.");
                 if (!v.surname) fail(fields.surname, "Surname is required.");
+                else if (!nameRe.test(v.surname)) fail(fields.surname, "Use letters only. Spaces, hyphens and apostrophes are allowed.");
+                var phoneDigits = v.phone.replace(/\D/g, "");
+                if (phoneDigits.indexOf("27") === 0 && phoneDigits.length === 11) phoneDigits = "0" + phoneDigits.slice(2);
                 if (!v.phone) fail(fields.phone, "Phone number is required.");
-                else if (!phoneRe.test(v.phone) || v.phone.replace(/\D/g, "").length < 7)
-                    fail(fields.phone, "Enter a valid phone number (digits, spaces, + or -).");
+                else if (!/^0\d{9}$/.test(phoneDigits))
+                    fail(fields.phone, "Enter a 10-digit South African number, for example 0821234567.");
                 if (!v.email) fail(fields.email, "Email is required.");
                 else if (!emailRe.test(v.email)) fail(fields.email, "Enter a valid email address.");
                 if (!v.username) fail(fields.username, "Username is required.");

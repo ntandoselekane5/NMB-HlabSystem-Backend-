@@ -78,7 +78,7 @@
 
             <div class="mb-3">
                 <label class="form-label fw-semibold">HPCSA Number</label>
-                <input name="HpcsaNumber" class="form-control" value="@Model.HpcsaNumber" required />
+                <input name="HpcsaNumber" class="form-control" maxlength="10" pattern="[A-Za-z]{2}[0-9]{5,8}" title="Two letters followed by 5 to 8 digits, for example MP1234567." value="@Model.HpcsaNumber" required />
             </div>
 
             <div class="row">
@@ -88,7 +88,7 @@
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Contact Number</label>
-                    <input name="ContactNumber" class="form-control" value="@Model.ContactNumber" required />
+                    <input name="ContactNumber" class="form-control" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number, for example 0821234567." value="@Model.ContactNumber" required />
                 </div>
             </div>
 

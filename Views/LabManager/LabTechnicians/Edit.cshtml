@@ -72,11 +72,11 @@
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">South African ID Number</label>
-                    <input name="SouthAfricanIdNumber" class="form-control" value="@Model.SouthAfricanIdNumber" required />
+                    <input name="SouthAfricanIdNumber" class="form-control" inputmode="numeric" maxlength="13" pattern="[0-9]{13}" title="Enter the 13-digit SA ID number." value="@Model.SouthAfricanIdNumber" required />
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Employee Number</label>
-                    <input name="EmployeeNumber" class="form-control" value="@Model.EmployeeNumber" required />
+                    <input name="EmployeeNumber" class="form-control" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example LT-2020-014." value="@Model.EmployeeNumber" required />
                 </div>
             </div>
 
@@ -87,7 +87,7 @@
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Contact Number</label>
-                    <input name="ContactNumber" class="form-control" value="@Model.ContactNumber" required />
+                    <input name="ContactNumber" class="form-control" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number, for example 0821234567." value="@Model.ContactNumber" required />
                 </div>
             </div>
 

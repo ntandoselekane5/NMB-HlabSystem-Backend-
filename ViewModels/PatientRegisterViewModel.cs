@@ -12,11 +12,11 @@ namespace NMB_HlabSystem_Backend_.ViewModels
                 yield return new ValidationResult(error, new[] { nameof(DateOfBirth) });
         }
 
-        [Required, MaxLength(100)]
+        [Required, PersonName, MaxLength(100)]
         [Display(Name = "First name")]
         public string FirstName { get; set; } = string.Empty;
 
-        [Required, MaxLength(100)]
+        [Required, PersonName, MaxLength(100)]
         public string Surname { get; set; } = string.Empty;
 
         [Required]
@@ -29,7 +29,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [Display(Name = "Date of birth")]
         public DateTime DateOfBirth { get; set; }
 
-        [Required, Phone, MaxLength(30)]
+        [Required, SaPhone, MaxLength(30)]
         [Display(Name = "Cellphone number")]
         public string Cellphone { get; set; } = string.Empty;
 
@@ -37,7 +37,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [Display(Name = "Email address")]
         public string Email { get; set; } = string.Empty;
 
-        [Required, MaxLength(250)]
+        [Required, PostalAddress, MaxLength(250)]
         [Display(Name = "Home address")]
         public string HomeAddress { get; set; } = string.Empty;
 
@@ -49,19 +49,19 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [MaxLength(256)]
         public string Username { get; set; } = string.Empty;
 
-        [Required, MaxLength(150)]
+        [Required, PersonName, MaxLength(150)]
         [Display(Name = "Emergency contact name")]
         public string EmergencyContactName { get; set; } = string.Empty;
 
-        [Required, Phone, MaxLength(30)]
+        [Required, SaPhone, MaxLength(30)]
         [Display(Name = "Emergency contact number")]
         public string EmergencyContactPhone { get; set; } = string.Empty;
 
-        [MaxLength(150)]
+        [PersonName, MaxLength(150)]
         [Display(Name = "Medical aid provider")]
         public string? MedicalAidProvider { get; set; }
 
-        [MaxLength(50)]
+        [AidNumber, MaxLength(50)]
         [Display(Name = "Medical aid number")]
         public string? MedicalAidNumber { get; set; }
 

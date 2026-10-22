@@ -97,11 +97,7 @@
                             </span>
                             <h4>No patients yet</h4>
                             <p>Add a patient record and you can order tests for them straight away.</p>
-                            <button type="button" class="btn"
-                                    data-dc-modal="@Url.Action("PatientForm", "Doctor")"
-                                    data-dc-title="Add a patient">
-                                Add New Patient
-                            </button>
+                            <a class="btn" asp-action="PatientForm">Add New Patient</a>
                         </div>
                     </td>
                 </tr>

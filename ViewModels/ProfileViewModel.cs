@@ -8,15 +8,15 @@ namespace NMB_HlabSystem_Backend_.ViewModels
     public class UpdateProfileViewModel
     {
         [Required(ErrorMessage = "First name is required")]
-        [MaxLength(100)]
+        [PersonName, MaxLength(100)]
         public string FirstName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Surname is required")]
-        [MaxLength(100)]
+        [PersonName, MaxLength(100)]
         public string Surname { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Phone number is required")]
-        [Phone]
+        [SaPhone, MaxLength(30)]
         public string Phone { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Email is required")]

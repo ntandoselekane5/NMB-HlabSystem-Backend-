@@ -22,30 +22,21 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
         public IActionResult Dashboard()
         {
-            var categories = _labManagerService.GetCategories().ToList();
-            var testTypes = _labManagerService.GetTestTypes().ToList();
-            var orders = _labManagerService.GetOrders().ToList();
-            var alerts = _labManagerService.GetReorderAlerts().Count();
-
-            var activeRequests = Db.LabTestRequests.Count(r =>
+            ViewBag.CategoryCount = Db.TestCategories.Count(c => c.IsActive);
+            ViewBag.TestTypeCount = Db.TestTypes.Count(t => t.IsActive);
+            ViewBag.OrderCount = Db.Orders.Count(o => o.IsActive);
+            ViewBag.ConsumableAlertCount = Db.Consumables.Count(c =>
+                c.IsActive && c.QuantityOnHand <= c.ReorderLevel * 1.1m);
+            ViewBag.ActiveRequestCount = Db.LabTestRequests.Count(r =>
                 r.RequestStatusId != StatusMapper.RequestReleased
                 && r.RequestStatusId != StatusMapper.RequestCancelled);
-            // Captured results still waiting for a second technician to verify them.
-            var awaitingReview = Db.LabRequestItems.Count(i =>
+            ViewBag.AwaitingReviewCount = Db.LabRequestItems.Count(i =>
                 i.ProgressStatusId == StatusMapper.ProgressCompleted
                 && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled);
-            var urgent = Db.LabTestRequests.Count(r =>
+            ViewBag.UrgentCount = Db.LabTestRequests.Count(r =>
                 (r.Urgency == "Stat" || r.Urgency == "STAT" || r.Urgency == "Urgent")
                 && r.RequestStatusId != StatusMapper.RequestReleased
                 && r.RequestStatusId != StatusMapper.RequestCancelled);
-
-            ViewBag.CategoryCount = categories.Count;
-            ViewBag.TestTypeCount = testTypes.Count;
-            ViewBag.ConsumableAlertCount = alerts;
-            ViewBag.OrderCount = orders.Count;
-            ViewBag.ActiveRequestCount = activeRequests;
-            ViewBag.AwaitingReviewCount = awaitingReview;
-            ViewBag.UrgentCount = urgent;
 
             return View();
         }
@@ -1033,8 +1024,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
                             // Look up the specific quantity field for THIS consumable ID
                             string quantityFieldName = $"Quantity_{consumableId}";
 
-                            if (!int.TryParse(form[quantityFieldName], out int quantity) || quantity < 1)
-                                throw new InvalidOperationException("Enter a whole number of 1 or more for each selected consumable.");
+                            if (!int.TryParse(form[quantityFieldName], out int quantity) || quantity < 1 || quantity > 100_000)
+                                throw new InvalidOperationException("Enter a whole number from 1 to 100 000 for each selected consumable.");
                             orderedItems.Add((consumableId, quantity));
                         }
                     }
@@ -1166,9 +1157,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var model = new ReportsViewModel
             {
                 StartDate = startDate ?? DateTime.Today.AddDays(-30),
-                EndDate = endDate ?? DateTime.Today,
-                ReportRows = _labManagerService.GetReports(startDate ?? DateTime.Today.AddDays(-30), endDate ?? DateTime.Today).ToList()
+                EndDate = endDate ?? DateTime.Today
             };
+            _labManagerService.PopulateReport(model);
             return View("Reports", model);
         }
 
@@ -1176,7 +1167,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult Reports(ReportsViewModel model)
         {
-            model.ReportRows = _labManagerService.GetReports(model.StartDate, model.EndDate).ToList();
+            _labManagerService.PopulateReport(model);
             return View("Reports", model);
         }
 
@@ -1253,8 +1244,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 if (!int.TryParse(val, out var id)) continue;
                 var raw = form[$"UseQuantity_{id}"].ToString().Trim();
-                if (!int.TryParse(raw, out var qty) || qty < 1)
-                    throw new InvalidOperationException("Enter a quantity of at least 1 for each selected consumable.");
+                if (!int.TryParse(raw, out var qty) || qty < 1 || qty > 1000)
+                    throw new InvalidOperationException("Enter a quantity from 1 to 1000 for each selected consumable.");
                 result[id] = qty;
             }
             return result;

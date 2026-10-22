@@ -267,11 +267,11 @@
             <div class="form-row cols-2">
                 <div class="form-group">
                     <label for="nameInput">First Name</label>
-                    <input id="nameInput" name="firstName" class="form-control" value="@firstName" placeholder="First Name" autocomplete="given-name" required />
+                    <input id="nameInput" name="firstName" class="form-control" value="@firstName" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." placeholder="First Name" autocomplete="given-name" required />
                 </div>
                 <div class="form-group">
                     <label for="surnameInput">Surname</label>
-                    <input id="surnameInput" name="surname" class="form-control" value="@surname" placeholder="Surname" autocomplete="family-name" required />
+                    <input id="surnameInput" name="surname" class="form-control" value="@surname" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." placeholder="Surname" autocomplete="family-name" required />
                 </div>
             </div>
 
@@ -294,7 +294,7 @@
             <div class="form-row cols-2">
                 <div class="form-group">
                     <label for="phoneInput">Phone Number</label>
-                    <input id="phoneInput" name="phone" type="tel" class="form-control" value="@phone" placeholder="+27 …" autocomplete="tel" required />
+                    <input id="phoneInput" name="phone" type="tel" class="form-control" value="@phone" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number, for example 0821234567." placeholder="0821234567" autocomplete="tel" required />
                 </div>
                 <div class="form-group">
                     <label for="emailInput">Email Address</label>
@@ -304,7 +304,7 @@
 
             <div class="form-group">
                 <label for="addressInput">Address</label>
-                <input id="addressInput" name="address" class="form-control" value="@address" placeholder="Street, City" autocomplete="street-address" required />
+                <input id="addressInput" name="address" class="form-control" value="@address" maxlength="250" placeholder="Street, City" autocomplete="street-address" required />
             </div>
 
             
@@ -324,7 +324,7 @@
         <h3>Change Password</h3>
         <p class="card-desc">Choose a strong password with at least 8 characters, including uppercase, a number, and a special character.</p>
 
-        <a href="/Patient/ProfileSettings#password" class="btn-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+        <a href="@Url.Content("~/Patient/ProfileSettings")#password" class="btn-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
             <i class="bi bi-shield-lock"></i>
             Change Password
         </a>
@@ -340,19 +340,19 @@
     <div class="form-row cols-2">
         <div class="form-group">
             <label for="medicalAidProvider">Medical Aid Provider</label>
-            <input id="medicalAidProvider" name="medicalAidProvider" form="profileForm" class="form-control" value="@medicalAidProvider" maxlength="150" />
+            <input id="medicalAidProvider" name="medicalAidProvider" form="profileForm" class="form-control" value="@medicalAidProvider" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." />
         </div>
         <div class="form-group">
             <label for="medicalAidNumber">Medical Aid Number</label>
-            <input id="medicalAidNumber" name="medicalAidNumber" form="profileForm" class="form-control" value="@medicalAidNumber" maxlength="50" />
+            <input id="medicalAidNumber" name="medicalAidNumber" form="profileForm" class="form-control" value="@medicalAidNumber" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" title="Letters, digits and hyphens only." />
         </div>
         <div class="form-group">
             <label for="emergencyContactName">Emergency Contact Name</label>
-            <input id="emergencyContactName" name="emergencyContactName" form="profileForm" class="form-control" value="@emergencyContactName" maxlength="150" required />
+            <input id="emergencyContactName" name="emergencyContactName" form="profileForm" class="form-control" value="@emergencyContactName" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." required />
         </div>
         <div class="form-group">
             <label for="emergencyContactPhone">Emergency Contact Phone</label>
-            <input id="emergencyContactPhone" name="emergencyContactPhone" form="profileForm" class="form-control" value="@emergencyContactPhone" maxlength="30" required />
+            <input id="emergencyContactPhone" name="emergencyContactPhone" form="profileForm" class="form-control" value="@emergencyContactPhone" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number." required />
         </div>
     </div>
 </section>

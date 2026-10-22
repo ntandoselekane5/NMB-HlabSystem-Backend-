@@ -59,11 +59,11 @@
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Consumable Name</label>
-                    <input name="ConsumableName" class="form-control" placeholder="e.g. EDTA Tube" />
+                    <input name="ConsumableName" class="form-control" maxlength="100" placeholder="e.g. EDTA Tube" required />
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Supplier</label>
-                    <select name="SupplierId" class="form-select">
+                    <select name="SupplierId" class="form-select" required>
                         <option value="">Select a supplier</option>
                         @foreach (var supplier in ViewBag.Suppliers as List<Supplier>)
                         {
@@ -76,11 +76,11 @@
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Reorder Level</label>
-                    <input name="ReorderLevel" class="form-control" type="number" min="0" />
+                    <input name="ReorderLevel" class="form-control" type="number" min="0" max="1000000" step="1" required />
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-semibold">Quantity on Hand</label>
-                    <input name="QuantityOnHand" class="form-control" type="number" min="0" />
+                    <input name="QuantityOnHand" class="form-control" type="number" min="0" max="1000000" step="1" required />
                 </div>
             </div>
 

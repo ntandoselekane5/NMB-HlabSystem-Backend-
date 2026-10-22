@@ -392,6 +392,17 @@ namespace NMB_HlabSystem_Backend_.Controllers
             return StatusCode(StatusCodes.Status201Created, response);
         }
 
+        private static int ReportStatusRank(string label) => label switch
+        {
+            "Pending" => 0,
+            "Samples Received" => 1,
+            "In Progress" => 2,
+            "Completed" => 3,
+            "Released" => 4,
+            "Cancelled" => 5,
+            _ => 9
+        };
+
         private static string RoleLabel(UserRole role) => role switch
         {
             UserRole.LabTechnician => "Lab Technician",
@@ -1206,7 +1217,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
             pdf.SubHeading("Report details");
             pdf.Text($"Period: {model.From:d MMMM yyyy} - {model.To:d MMMM yyyy}");
             pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
-            pdf.Text("Filters: requests created, tests verified, releases, cancellations and audit activity in this period.");
+            pdf.Text("Filters: requests created in this period; tests verified in this period; releases, cancellations and rejections dated in this period; audit entries recorded in this period.");
+            pdf.Text("Active users are the accounts that are active now. That section is not limited to the date range.");
+            pdf.Text("Request statuses follow the laboratory workflow. Categories and roles are alphabetical. Audit activity is sorted by count, highest first.");
 
             var activity = model.RequestsCreated + model.TestsVerified + model.ResultsReleased
                 + model.RequestsCancelled + model.Rejections;
@@ -1250,9 +1263,9 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             float[] widths = { 360, 139 };
             pdf.TableHeader(new[] { "Item", "Count" }, widths);
-            foreach (var row in rows.OrderBy(r => r.Label, StringComparer.OrdinalIgnoreCase))
-                pdf.Row(new[] { row.Label, row.Count.ToString() }, widths);
-            pdf.Text($"Total: {rows.Sum(r => r.Count)}", bold: true);
+            foreach (var row in rows)
+                pdf.Row(new[] { row.Label, row.Count.ToString("N0") }, widths);
+            pdf.Text($"Total: {rows.Sum(r => r.Count):N0}", bold: true);
         }
 
         private async Task<AdminReportsViewModel> BuildActivityReport(DateTime? from, DateTime? to)
@@ -1286,10 +1299,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Rejections = await _db.LabRejectionLogs.AsNoTracking().CountAsync(l => l.RejectedAt >= start && l.RejectedAt < endExclusive),
                 AverageTurnaroundHours = turnaround.Count == 0 ? null
                     : Math.Round(turnaround.Average(t => (t.Released - t.RequestDate).TotalHours), 1),
-                RequestsByStatus = await requests
+                RequestsByStatus = (await requests
                     .GroupBy(r => r.RequestStatus.StatusName)
-                    .OrderBy(g => g.Key)
-                    .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync(),
+                    .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync())
+                    .OrderBy(r => ReportStatusRank(r.Label))
+                    .ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
                 TestsByCategory = await verifiedItems
                     .GroupBy(i => i.TestType.Category.CategoryName)
                     .OrderBy(g => g.Key)
@@ -1297,12 +1312,15 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 ActiveUsersByRole = (await _db.Users.AsNoTracking().Where(u => u.IsActive)
                     .GroupBy(u => u.Role).Select(g => new { g.Key, Count = g.Count() }).ToListAsync())
                     .Select(g => new AdminCountRow(RoleLabel(g.Key), g.Count))
-                    .OrderBy(r => r.Label).ToList(),
-                ActivityByAction = await _db.AuditEntries.AsNoTracking()
+                    .OrderBy(r => r.Label, StringComparer.OrdinalIgnoreCase).ToList(),
+                ActivityByAction = (await _db.AuditEntries.AsNoTracking()
                     .Where(a => a.OccurredAtUtc >= fromUtc && a.OccurredAtUtc < toUtc)
                     .GroupBy(a => a.Action)
-                    .OrderBy(a => a.Key)
-                    .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync()
+                    .Select(g => new AdminCountRow(g.Key, g.Count()))
+                    .ToListAsync())
+                    .OrderByDescending(r => r.Count)
+                    .ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
             };
         }
 

@@ -1,6 +1,10 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Services;
@@ -49,6 +53,12 @@ namespace NMB_HlabSystem_Backend_
             builder.Services.AddControllersWithViews(options =>
                 options.Filters.Add<InactiveRequestExceptionFilter>());
             builder.Services.AddHttpContextAccessor();
+            builder.Services.AddMemoryCache();
+            builder.Services.AddResponseCompression(options =>
+            {
+                options.EnableForHttps = true;
+                options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "image/svg+xml" });
+            });
 
             builder.Services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -61,9 +71,33 @@ namespace NMB_HlabSystem_Backend_
             builder.Services.AddScoped<ILabTechnicianWorkflowService, LabTechnicianWorkflowService>();
             builder.Services.AddScoped<IDoctorWorkflowService, DoctorWorkflowService>();
 
+            var keysDirectory = Path.Combine(builder.Environment.ContentRootPath, "dpkeys");
+            try
+            {
+                Directory.CreateDirectory(keysDirectory);
+                var probe = Path.Combine(keysDirectory, ".write-test");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                builder.Services.AddDataProtection()
+                    .PersistKeysToFileSystem(new DirectoryInfo(keysDirectory))
+                    .SetApplicationName("NMB-HlabSystem");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Data-protection keys will stay in memory: " + ex.Message);
+            }
+
+            builder.Services.AddAntiforgery(options =>
+            {
+                options.Cookie.Name = "NmbHlab.Antiforgery";
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            });
+
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(options =>
                 {
+                    options.Cookie.Name = "NmbHlab.Auth";
+                    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                     options.LoginPath = "/Account/Login";
                     options.AccessDeniedPath = "/Account/AccessDenied";
                     options.LogoutPath = "/Account/Logout";
@@ -73,24 +107,49 @@ namespace NMB_HlabSystem_Backend_
                     {
                         var idValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
                         var stamp = context.Principal?.FindFirstValue(User.SecurityStampClaim);
+                        if (!int.TryParse(idValue, out var userId) || string.IsNullOrEmpty(stamp))
+                        {
+                            context.RejectPrincipal();
+                            context.HttpContext.Items["AuditSkipLogout"] = true;
+                            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                            return;
+                        }
+
+                        var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
+                        var cacheKey = "auth:" + userId + ":" + stamp;
+                        if (cache.TryGetValue(cacheKey, out bool active) && active)
+                            return;
+
                         var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
-                        if (!int.TryParse(idValue, out var userId) || string.IsNullOrEmpty(stamp) ||
-                            !await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && u.SecurityStamp == stamp))
+                        active = await db.Users.AsNoTracking().AnyAsync(u =>
+                            u.Id == userId && u.IsActive && u.SecurityStamp == stamp);
+                        if (!active)
                         {
                             context.RejectPrincipal();
                             // Automatic session revocation is not a voluntary Logout event.
                             context.HttpContext.Items["AuditSkipLogout"] = true;
                             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                            return;
                         }
+
+                        cache.Set(cacheKey, true, TimeSpan.FromSeconds(30));
                     };
 
                     options.Events.OnSigningIn = context =>
-                        AuditCookieEvents.RecordAsync(context.HttpContext, context.Principal, "Login");
+                    {
+                        if (context.Request.PathBase.HasValue)
+                            context.CookieOptions.Path = context.Request.PathBase.Value!;
+                        return AuditCookieEvents.RecordAsync(context.HttpContext, context.Principal, "Login");
+                    };
 
                     options.Events.OnSigningOut = context =>
-                        context.HttpContext.Items.ContainsKey("AuditSkipLogout")
+                    {
+                        if (context.Request.PathBase.HasValue)
+                            context.CookieOptions.Path = context.Request.PathBase.Value!;
+                        return context.HttpContext.Items.ContainsKey("AuditSkipLogout")
                             ? Task.CompletedTask
                             : AuditCookieEvents.RecordAsync(context.HttpContext, context.HttpContext.User, "Logout");
+                    };
 
                     options.Events.OnRedirectToLogin = context =>
                     {
@@ -139,6 +198,7 @@ namespace NMB_HlabSystem_Backend_
                 app.UseHsts();
             }
 
+            app.UseResponseCompression();
             app.UseHttpsRedirection();
             app.UseRouting();
             app.UseAuthentication();

@@ -308,11 +308,11 @@ FORM (STATIC PROTOTYPE)
             <div class="form-row">
                 <div class="field">
                     <label for="firstName">First Name <span class="req">*</span></label>
-                    <input id="firstName" name="FirstName" type="text" value="@(Model.FirstName)" required />
+                    <input id="firstName" name="FirstName" type="text" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." value="@(Model.FirstName)" required />
                 </div>
                 <div class="field">
                     <label for="surname">Surname <span class="req">*</span></label>
-                    <input id="surname" name="Surname" type="text" value="@(Model.Surname)" required />
+                    <input id="surname" name="Surname" type="text" maxlength="100" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only. Spaces, hyphens and apostrophes are allowed." value="@(Model.Surname)" required />
                 </div>
             </div>
 
@@ -331,11 +331,11 @@ FORM (STATIC PROTOTYPE)
             <div class="form-row">
                 <div class="field">
                     <label for="phone">Phone Number <span class="req">*</span></label>
-                    <input id="phone" name="Phone" type="tel" value="@(Model.Phone)" required />
+                    <input id="phone" name="Phone" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number, for example 0821234567." value="@(Model.Phone)" required />
                 </div>
                 <div class="field">
                     <label for="address">Address <span class="req">*</span></label>
-                    <input id="address" name="Address" type="text" value="@(Model.Address)" required />
+                    <input id="address" name="Address" type="text" maxlength="250" value="@(Model.Address)" required />
                 </div>
             </div>
         </div>
@@ -351,7 +351,7 @@ FORM (STATIC PROTOTYPE)
                 <div class="form-row">
                     <div class="field">
                         <label for="admin_employeeNumber">Employee Number <span class="req">*</span></label>
-                        <input id="admin_employeeNumber" name="AdminEmployeeNumber" type="text" placeholder="e.g. EMP-0123" value="@(Model.AdminProfile?.EmployeeNumber)" />
+                        <input id="admin_employeeNumber" name="AdminEmployeeNumber" type="text" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example EMP-0123." placeholder="e.g. EMP-0123" value="@(Model.AdminProfile?.EmployeeNumber)" />
                     </div>
                     <div class="field">
                         <label for="admin_accessLevel">Access Level <span class="req">*</span></label>
@@ -371,21 +371,21 @@ FORM (STATIC PROTOTYPE)
                 <div class="form-row">
                     <div class="field">
                         <label for="doctor_hpcsaNumber">HPCSA Number <span class="req">*</span></label>
-                        <input id="doctor_hpcsaNumber" name="HPCSANumber" type="text" value="@(Model.DoctorProfile?.HPCSANumber)" />
+                        <input id="doctor_hpcsaNumber" name="HPCSANumber" type="text" maxlength="10" pattern="[A-Za-z]{2}[0-9]{5,8}" title="Two letters followed by 5 to 8 digits, for example MP1234567." value="@(Model.DoctorProfile?.HPCSANumber)" />
                     </div>
                     <div class="field">
                         <label for="doctor_specialization">Specialization <span class="req">*</span></label>
-                        <input id="doctor_specialization" name="Specialization" type="text" value="@(Model.DoctorProfile?.Specialization)" />
+                        <input id="doctor_specialization" name="Specialization" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." value="@(Model.DoctorProfile?.Specialization)" />
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="field">
                         <label for="doctor_qualification">Qualification</label>
-                        <input id="doctor_qualification" name="Qualification" type="text" value="@(Model.DoctorProfile?.Qualification)" />
+                        <input id="doctor_qualification" name="Qualification" type="text" maxlength="150" value="@(Model.DoctorProfile?.Qualification)" />
                     </div>
                     <div class="field">
                         <label for="doctor_department">Department</label>
-                        <input id="doctor_department" name="Department" type="text" value="@(Model.DoctorProfile?.Department)" />
+                        <input id="doctor_department" name="Department" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." value="@(Model.DoctorProfile?.Department)" />
                     </div>
                 </div>
             </div>
@@ -395,21 +395,21 @@ FORM (STATIC PROTOTYPE)
                 <div class="form-row">
                     <div class="field">
                         <label for="patient_medicalAidProvider">Medical Aid Provider</label>
-                        <input id="patient_medicalAidProvider" name="MedicalAidProvider" type="text" placeholder="e.g. Discovery Health" value="@(Model.PatientProfile?.MedicalAidProvider)" />
+                        <input id="patient_medicalAidProvider" name="MedicalAidProvider" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." placeholder="e.g. Discovery Health" value="@(Model.PatientProfile?.MedicalAidProvider)" />
                     </div>
                     <div class="field">
                         <label for="patient_medicalAidNumber">Medical Aid Number</label>
-                        <input id="patient_medicalAidNumber" name="MedicalAidNumber" type="text" placeholder="e.g. 123456789" value="@(Model.PatientProfile?.MedicalAidNumber)" />
+                        <input id="patient_medicalAidNumber" name="MedicalAidNumber" type="text" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" title="Letters, digits and hyphens only." placeholder="e.g. DH-448120937" value="@(Model.PatientProfile?.MedicalAidNumber)" />
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="field">
                         <label for="patient_emergencyName">Emergency Contact Name <span class="req">*</span></label>
-                        <input id="patient_emergencyName" name="EmergencyContactName" type="text" placeholder="Full name" value="@(Model.PatientProfile?.EmergencyContactName)" />
+                        <input id="patient_emergencyName" name="EmergencyContactName" type="text" maxlength="150" pattern="[A-Za-z]+(?:[ '\-][A-Za-z]+)*" title="Use letters only." placeholder="Full name" value="@(Model.PatientProfile?.EmergencyContactName)" />
                     </div>
                     <div class="field">
                         <label for="patient_emergencyPhone">Emergency Contact Phone <span class="req">*</span></label>
-                        <input id="patient_emergencyPhone" name="EmergencyContactPhone" type="tel" placeholder="+27 …" value="@(Model.PatientProfile?.EmergencyContactPhone)" />
+                        <input id="patient_emergencyPhone" name="EmergencyContactPhone" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" title="Enter a 10-digit South African number." placeholder="0821234567" value="@(Model.PatientProfile?.EmergencyContactPhone)" />
                     </div>
                 </div>
             </div>
@@ -419,7 +419,7 @@ FORM (STATIC PROTOTYPE)
                 <div class="form-row">
                     <div class="field">
                         <label for="labtech_employeeNumber">Employee Number <span class="req">*</span></label>
-                        <input id="labtech_employeeNumber" name="TechnicianEmployeeNumber" type="text" placeholder="e.g. EMP-0456" value="@(Model.LabTechnicianProfile?.EmployeeNumber)" />
+                        <input id="labtech_employeeNumber" name="TechnicianEmployeeNumber" type="text" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example LT-2020-014." placeholder="e.g. LT-2020-014" value="@(Model.LabTechnicianProfile?.EmployeeNumber)" />
                     </div>
                     <div class="field">
                         <label for="labtech_department">Lab Department <span class="req">*</span></label>
@@ -454,7 +454,7 @@ FORM (STATIC PROTOTYPE)
                 <div class="form-row">
                     <div class="field">
                         <label for="labmgr_employeeNumber">Employee Number <span class="req">*</span></label>
-                        <input id="labmgr_employeeNumber" name="ManagerEmployeeNumber" type="text" placeholder="e.g. EMP-0789" value="@(Model.LabManagerProfile?.EmployeeNumber)" />
+                        <input id="labmgr_employeeNumber" name="ManagerEmployeeNumber" type="text" maxlength="30" pattern="(?=.*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" title="Letters, digits and hyphens, for example LM-2016-004." placeholder="e.g. LM-2016-004" value="@(Model.LabManagerProfile?.EmployeeNumber)" />
                     </div>
                     <div class="field">
                         <label for="labmgr_department">Managed Department <span class="req">*</span></label>
@@ -475,7 +475,7 @@ FORM (STATIC PROTOTYPE)
                 </div>
                 <div class="field">
                     <label for="labmgr_yearsExperience">Years of Experience</label>
-                    <input id="labmgr_yearsExperience" name="YearsOfExperience" type="number" min="0" placeholder="e.g. 8" value="@(Model.LabManagerProfile?.YearsOfExperience)" />
+                    <input id="labmgr_yearsExperience" name="YearsOfExperience" type="number" min="0" max="60" step="1" placeholder="e.g. 8" value="@(Model.LabManagerProfile?.YearsOfExperience)" />
                 </div>
             </div>
         </div>

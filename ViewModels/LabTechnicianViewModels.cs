@@ -216,6 +216,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [Required(ErrorMessage = "Result value is required.")]
         [RegularExpression(@"^-?\d+([.,]\d+)?$", ErrorMessage = "Enter a numeric result value.")]
         public string? ResultData { get; set; }
+        [MaxLength(500, ErrorMessage = "Technician notes cannot be longer than 500 characters.")]
         public string? TechnicianNotes { get; set; }
     }
 
@@ -372,6 +373,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         [Required(ErrorMessage = "New result value is required.")]
         [RegularExpression(@"^-?\d+([.,]\d+)?$", ErrorMessage = "Enter a numeric result value.")]
         public string? NewResultData { get; set; }
+        [MaxLength(500, ErrorMessage = "Technician notes cannot be longer than 500 characters.")]
         public string? NewTechnicianNotes { get; set; }
 
         public List<string> MedicalConditions { get; set; } = new();

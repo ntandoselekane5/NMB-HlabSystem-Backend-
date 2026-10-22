@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Utilities;
+using NMB_HlabSystem_Backend_.Validation;
 
 
 namespace NMB_HlabSystem_Backend_.Services
@@ -32,8 +33,8 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public TestCategory CreateCategory(string categoryName, string description)
         {
-            categoryName = Words(categoryName, "Category name");
-            description = description?.Trim() ?? string.Empty;
+            categoryName = Label(categoryName, "Category name");
+            description = Cap(description, 500, "Description");
             if (_db.TestCategories.Any(x => x.IsActive && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
 
@@ -47,8 +48,8 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var category = _db.TestCategories.FirstOrDefault(c => c.Id == id);
             if (category == null) return null;
-            categoryName = Words(categoryName, "Category name");
-            description = description?.Trim() ?? string.Empty;
+            categoryName = Label(categoryName, "Category name");
+            description = Cap(description, 500, "Description");
 
             if (_db.TestCategories.Any(x => x.IsActive && x.Id != id && x.CategoryName == categoryName))
                 throw new InvalidOperationException("A category with that name already exists.");
@@ -97,8 +98,9 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public SampleType CreateSampleType(string name, string description, string? tubeColour, int specimenViabilityMinutes, int refrigeratedStabilityMinutes)
         {
-            name = Required(name, "Sample type name");
-            description = description?.Trim() ?? string.Empty;
+            name = Label(name, "Sample type name");
+            description = Cap(description, 500, "Description");
+            tubeColour = Tube(tubeColour);
             StabilityWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
             if (_db.SampleTypes.Any(x => x.IsActive && x.Name == name))
                 throw new InvalidOperationException("A sample type with that name already exists.");
@@ -121,8 +123,9 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var sampleType = _db.SampleTypes.FirstOrDefault(s => s.Id == id);
             if (sampleType == null) return null;
-            name = Required(name, "Sample type name");
-            description = description?.Trim() ?? string.Empty;
+            name = Label(name, "Sample type name");
+            description = Cap(description, 500, "Description");
+            tubeColour = Tube(tubeColour);
             StabilityWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
 
             if (_db.SampleTypes.Any(x => x.IsActive && x.Id != id && x.Name == name))
@@ -160,7 +163,6 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var list = _db.TestTypes
                 .AsNoTracking()
-                .AsSplitQuery()
                 .Where(t => t.IsActive)
                 .Select(t => new TestType
                 {
@@ -174,15 +176,25 @@ namespace NMB_HlabSystem_Backend_.Services
                     TurnaroundTimeMinutes = t.TurnaroundTimeMinutes,
                     IsActive = t.IsActive,
                     SampleTypeName = t.SampleType.Name,
-                    ConsumableIds = t.Consumables.Select(c => c.Id).ToList(),
-                    TechnicianIds = _db.LabTechnicianTestAssignments
-                        .Where(a => a.TestTypeId == t.Id)
-                        .Select(a => a.LabTechnicianUserId)
-                        .Distinct()
-                        .ToList()
+                    ConsumableIds = t.Consumables.Select(c => c.Id).ToList()
                 })
                 .OrderBy(t => t.TestName)
                 .ToList();
+
+            var typeIds = list.Select(t => t.Id).ToList();
+            var technicians = _db.LabTechnicianTestAssignments.AsNoTracking()
+                .Where(a => typeIds.Contains(a.TestTypeId))
+                .Select(a => new { a.TestTypeId, a.LabTechnicianUserId })
+                .ToList()
+                .GroupBy(a => a.TestTypeId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(x => x.LabTechnicianUserId).Distinct().ToList());
+            foreach (var test in list)
+            {
+                if (technicians.TryGetValue(test.Id, out var assigned))
+                    test.TechnicianIds = assigned;
+            }
 
             AttachConsumableQuantities(list);
             return list;
@@ -222,7 +234,8 @@ namespace NMB_HlabSystem_Backend_.Services
             IReadOnlyDictionary<int, int> consumableQuantities, IEnumerable<int> technicianIds,
             IEnumerable<int> equipmentIds, int? specimenViabilityMinutes, int? refrigeratedStabilityMinutes)
         {
-            testName = ValidateTestType(testName, categoryId, sampleTypeId, minRange, maxRange, turnaroundTimeMinutes);
+            unitOfMeasurement = unitOfMeasurement?.Trim() ?? string.Empty;
+            testName = ValidateTestType(testName, categoryId, sampleTypeId, unitOfMeasurement, minRange, maxRange, turnaroundTimeMinutes);
             OptionalWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
             if (_db.TestTypes.Any(x => x.IsActive && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
@@ -264,7 +277,8 @@ namespace NMB_HlabSystem_Backend_.Services
                 .FirstOrDefault(t => t.Id == id);
 
             if (testType == null) return null;
-            testName = ValidateTestType(testName, categoryId, sampleTypeId, minRange, maxRange, turnaroundTimeMinutes);
+            unitOfMeasurement = unitOfMeasurement?.Trim() ?? string.Empty;
+            testName = ValidateTestType(testName, categoryId, sampleTypeId, unitOfMeasurement, minRange, maxRange, turnaroundTimeMinutes);
             OptionalWindow(specimenViabilityMinutes, refrigeratedStabilityMinutes);
             if (_db.TestTypes.Any(x => x.IsActive && x.Id != id && x.TestName == testName))
                 throw new InvalidOperationException("A test type with that name already exists.");
@@ -361,10 +375,12 @@ namespace NMB_HlabSystem_Backend_.Services
             _db.SaveChanges();
         }
 
-        private string ValidateTestType(string testName, int categoryId, int sampleTypeId,
+        private string ValidateTestType(string testName, int categoryId, int sampleTypeId, string unitOfMeasurement,
             decimal minRange, decimal maxRange, int turnaroundTimeMinutes)
         {
-            testName = Words(testName, "Test name");
+            testName = Label(testName, "Test name");
+            if (!FieldRules.IsUnit(unitOfMeasurement))
+                throw new InvalidOperationException("Unit of measurement must include a letter or %, for example g/dL.");
             if (!_db.TestCategories.Any(c => c.Id == categoryId && c.IsActive))
                 throw new InvalidOperationException("Please select a valid test category.");
             if (!_db.SampleTypes.Any(s => s.Id == sampleTypeId && s.IsActive))
@@ -443,9 +459,11 @@ namespace NMB_HlabSystem_Backend_.Services
 
         private string ValidateConsumable(string name, int reorderLevel, int quantityOnHand, int supplierId)
         {
-            name = Required(name, "Consumable name");
+            name = Label(name, "Consumable name");
             if (reorderLevel < 0) throw new InvalidOperationException("Reorder level cannot be negative.");
             if (quantityOnHand < 0) throw new InvalidOperationException("Quantity on hand cannot be negative.");
+            if (reorderLevel > 1_000_000 || quantityOnHand > 1_000_000)
+                throw new InvalidOperationException("Stock quantities cannot be greater than 1 000 000.");
             if (!_db.Suppliers.Any(s => s.Id == supplierId && s.IsActive))
                 throw new InvalidOperationException("Please select a valid supplier.");
             return name;
@@ -502,7 +520,7 @@ namespace NMB_HlabSystem_Backend_.Services
         public bool AdjustStock(int consumableId, int value, string mode)
         {
             var consumable = _db.Consumables.FirstOrDefault(c => c.Id == consumableId);
-            if (consumable == null || !consumable.IsActive || value < 0) return false;
+            if (consumable == null || !consumable.IsActive || value < 0 || value > 1_000_000) return false;
 
             if (mode.Equals("set", StringComparison.OrdinalIgnoreCase))
                 consumable.QuantityOnHand = value;
@@ -534,8 +552,8 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public Supplier CreateSupplier(string supplierName, string contactPerson, string emailAddress)
         {
-            supplierName = Required(supplierName, "Supplier name");
-            contactPerson = Required(contactPerson, "Contact person");
+            supplierName = Label(supplierName, "Supplier name");
+            contactPerson = Words(contactPerson, "Contact person");
             emailAddress = RequiredEmail(emailAddress);
             if (_db.Suppliers.Any(x => x.IsActive && x.SupplierName == supplierName))
                 throw new InvalidOperationException("A supplier with that name already exists.");
@@ -557,8 +575,8 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var supplier = _db.Suppliers.FirstOrDefault(s => s.Id == id);
             if (supplier == null) return null;
-            supplierName = Required(supplierName, "Supplier name");
-            contactPerson = Required(contactPerson, "Contact person");
+            supplierName = Label(supplierName, "Supplier name");
+            contactPerson = Words(contactPerson, "Contact person");
             emailAddress = RequiredEmail(emailAddress);
             if (_db.Suppliers.Any(x => x.IsActive && x.Id != id && x.SupplierName == supplierName))
                 throw new InvalidOperationException("A supplier with that name already exists.");
@@ -597,6 +615,8 @@ namespace NMB_HlabSystem_Backend_.Services
             var itemList = items.Where(i => i.Quantity > 0).ToList();
             if (itemList.Count == 0)
                 throw new InvalidOperationException("An order must contain at least one consumable item.");
+            if (itemList.Any(i => i.Quantity > 100_000))
+                throw new InvalidOperationException("Each order quantity must be a whole number from 1 to 100 000.");
 
             var itemIds = itemList.Select(i => i.ConsumableId).Distinct().ToList();
             var fromSupplier = _db.Consumables
@@ -763,6 +783,9 @@ namespace NMB_HlabSystem_Backend_.Services
             if (order == null) return false;
             if (order.Status != "Ordered") return false;
             if (order.Items.Any(i => i.Status == "Received")) return false;
+            reason = Cap(reason, 300, "Cancellation reason");
+            if (reason.Length < 3)
+                throw new InvalidOperationException("Enter a short reason for the cancellation.");
 
             order.Status = "Cancelled";
             order.CancellationReason = reason;
@@ -792,7 +815,8 @@ namespace NMB_HlabSystem_Backend_.Services
 
         public bool CancelOrderItem(int orderId, int orderItemId, string reason)
         {
-            if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3)
+            reason = Cap(reason, 300, "Cancellation reason");
+            if (reason.Length < 3)
                 throw new InvalidOperationException("Enter a short reason for cancelling this item.");
 
             var order = _db.Orders
@@ -868,9 +892,10 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             name = Words(name, "First name");
             surname = Words(surname, "Surname");
-            hpcsaNumber = Required(hpcsaNumber, "HPCSA number");
+            hpcsaNumber = Hpcsa(hpcsaNumber);
+            specialization = Words(specialization, "Specialty");
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Digits(contactNumber, "Contact number");
+            contactNumber = Phone(contactNumber, "Contact number");
 
             if (_db.DoctorProfiles.Any(p => p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
@@ -896,7 +921,7 @@ namespace NMB_HlabSystem_Backend_.Services
             };
             user.PasswordHash = _hasher.HashPassword(user, tempPassword);
 
-            var specialty = string.IsNullOrWhiteSpace(specialization) ? "General" : specialization.Trim();
+            var specialty = specialization;
             user.DoctorProfile = new DoctorProfile
             {
                 HPCSANumber = hpcsaNumber.Trim(),
@@ -938,9 +963,12 @@ namespace NMB_HlabSystem_Backend_.Services
 
             name = Words(name, "First name");
             surname = Words(surname, "Surname");
-            hpcsaNumber = Required(hpcsaNumber, "HPCSA number");
+            hpcsaNumber = Hpcsa(hpcsaNumber);
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Digits(contactNumber, "Contact number");
+            contactNumber = Phone(contactNumber, "Contact number");
+            if (string.IsNullOrWhiteSpace(specialization))
+                throw new InvalidOperationException("Specialty is required.");
+            specialization = Words(specialization, "Specialty");
             if (_db.DoctorProfiles.Any(p => p.UserId != id && p.HPCSANumber == hpcsaNumber))
                 throw new InvalidOperationException("A doctor with that HPCSA number already exists.");
             if (_db.Users.Any(u => u.Id != id && (u.Email.ToLower() == emailAddress.ToLower() || u.Username.ToLower() == emailAddress.ToLower())))
@@ -952,7 +980,7 @@ namespace NMB_HlabSystem_Backend_.Services
             user.Username = emailAddress;
             user.Phone = contactNumber;
             user.DoctorProfile.HPCSANumber = hpcsaNumber;
-            user.DoctorProfile.Specialization = string.IsNullOrWhiteSpace(specialization) ? user.DoctorProfile.Specialization : specialization.Trim();
+            user.DoctorProfile.Specialization = specialization;
 
             _db.SaveChanges();
             return GetDoctor(id);
@@ -1035,9 +1063,9 @@ namespace NMB_HlabSystem_Backend_.Services
 
             name = Words(name, "First name");
             surname = Words(surname, "Surname");
-            employeeNumber = Required(employeeNumber, "Employee number");
+            employeeNumber = Employee(employeeNumber);
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Digits(contactNumber, "Contact number");
+            contactNumber = Phone(contactNumber, "Contact number");
             southAfricanIdNumber = Required(southAfricanIdNumber, "South African ID number");
             var dob = DobFromSaId(southAfricanIdNumber);
 
@@ -1134,9 +1162,9 @@ namespace NMB_HlabSystem_Backend_.Services
 
             name = Words(name, "First name");
             surname = Words(surname, "Surname");
-            employeeNumber = Required(employeeNumber, "Employee number");
+            employeeNumber = Employee(employeeNumber);
             emailAddress = RequiredEmail(emailAddress);
-            contactNumber = Digits(contactNumber, "Contact number");
+            contactNumber = Phone(contactNumber, "Contact number");
             southAfricanIdNumber = Required(southAfricanIdNumber, "South African ID number");
             var dob = DobFromSaId(southAfricanIdNumber);
             if (_db.LabTechnicianProfiles.Any(p => p.UserId != id && p.EmployeeNumber == employeeNumber))
@@ -1220,16 +1248,54 @@ namespace NMB_HlabSystem_Backend_.Services
         private static string Words(string? value, string label)
         {
             var text = Required(value, label);
-            if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^[\p{L}][\p{L}\s'./()-]*$"))
-                throw new InvalidOperationException($"{label} can only contain letters.");
+            if (!FieldRules.IsPersonName(text))
+                throw new InvalidOperationException($"{label} can only contain letters. Spaces, hyphens and apostrophes are allowed.");
+            return text.Trim();
+        }
+
+        private static string Label(string? value, string label, int max = 100)
+        {
+            var text = Required(value, label);
+            if (!FieldRules.IsCatalogueName(text, max))
+                throw new InvalidOperationException($"{label} must include letters and cannot be numbers only.");
+            return text.Trim();
+        }
+
+        private static string Phone(string? value, string label)
+        {
+            var digits = FieldRules.PhoneDigits(value);
+            if (digits == null)
+                throw new InvalidOperationException($"{label} must be a 10-digit South African number, for example 0821234567.");
+            return digits;
+        }
+
+        private static string Hpcsa(string? value)
+        {
+            var text = Required(value, "HPCSA number").Trim().ToUpperInvariant();
+            if (!FieldRules.IsHpcsa(text))
+                throw new InvalidOperationException("HPCSA number must be two letters followed by 5 to 8 digits, for example MP1234567.");
             return text;
         }
 
-        private static string Digits(string? value, string label)
+        private static string Employee(string? value)
         {
-            var text = Required(value, label);
-            if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^\d+$"))
-                throw new InvalidOperationException($"{label} can only contain numbers.");
+            var text = Required(value, "Employee number").Trim().ToUpperInvariant();
+            if (!FieldRules.IsEmployeeNumber(text))
+                throw new InvalidOperationException("Employee number must contain letters and may include digits and hyphens, for example LT-2020-014.");
+            return text;
+        }
+
+        private static string? Tube(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            return Words(value, "Tube colour");
+        }
+
+        private static string Cap(string? value, int max, string label)
+        {
+            var text = value?.Trim() ?? string.Empty;
+            if (text.Length > max)
+                throw new InvalidOperationException($"{label} cannot be longer than {max} characters.");
             return text;
         }
 
@@ -1255,16 +1321,13 @@ namespace NMB_HlabSystem_Backend_.Services
         }
         public IEnumerable<ReportRow> GetReports(DateTime startDate, DateTime endDate)
         {
-            var end = endDate.Date.AddDays(1);
+            var (start, endExclusive) = ReportWindow(startDate, endDate);
             return _db.LabRequestItems
                 .AsNoTracking()
-                .Include(i => i.TestType)!
-                .ThenInclude(t => t!.Category)
                 .Where(i => i.CompletedAt != null
-                    && i.CompletedAt >= startDate.Date
-                    && i.CompletedAt < end)
-                .AsEnumerable()
-                .GroupBy(i => i.TestType?.Category?.CategoryName ?? "Uncategorised")
+                    && i.CompletedAt >= start
+                    && i.CompletedAt < endExclusive)
+                .GroupBy(i => i.TestType!.Category!.CategoryName)
                 .Select(g => new ReportRow
                 {
                     CategoryName = g.Key,
@@ -1274,37 +1337,134 @@ namespace NMB_HlabSystem_Backend_.Services
                 .ToList();
         }
 
+        public void PopulateReport(ReportsViewModel model)
+        {
+            var (start, endExclusive) = ReportWindow(model.StartDate, model.EndDate);
+            model.StartDate = start;
+            model.EndDate = endExclusive.AddDays(-1);
+            model.GeneratedAt = DateTime.Now;
+            model.ReportRows = GetReports(model.StartDate, model.EndDate).ToList();
+            model.Orders = _db.Orders.AsNoTracking()
+                .Where(o => o.OrderDate >= start && o.OrderDate < endExclusive)
+                .OrderBy(o => o.OrderDate)
+                .ThenBy(o => o.OrderNumber)
+                .Select(o => new ManagerOrderLine
+                {
+                    OrderNumber = o.OrderNumber,
+                    Supplier = o.Supplier.SupplierName,
+                    OrderedOn = o.OrderDate,
+                    Status = o.Status,
+                    Lines = o.Items.Count,
+                    Quantity = o.Items.Sum(i => (int?)i.QuantityOrdered) ?? 0
+                })
+                .ToList();
+            model.Stock = _db.Consumables.AsNoTracking()
+                .Where(c => c.IsActive && c.QuantityOnHand <= c.ReorderLevel)
+                .OrderBy(c => c.ConsumableName)
+                .Select(c => new ManagerStockLine
+                {
+                    Consumable = c.ConsumableName,
+                    Supplier = c.Supplier.SupplierName,
+                    OnHand = c.QuantityOnHand,
+                    ReorderLevel = c.ReorderLevel
+                })
+                .ToList();
+        }
+
         public byte[] GenerateReportPdf(DateTime startDate, DateTime endDate)
         {
-            var rows = GetReports(startDate, endDate).ToList();
+            var model = new ReportsViewModel { StartDate = startDate, EndDate = endDate };
+            PopulateReport(model);
+
             var pdf = new PdfBuilder(
-                "Tests Performed by Category Report",
-                $"NMB Health Laboratory  |  {startDate:d MMMM yyyy} - {endDate:d MMMM yyyy}");
+                "Laboratory Management Report",
+                $"NMB Health Laboratory  |  {model.StartDate:d MMMM yyyy} - {model.EndDate:d MMMM yyyy}");
 
             pdf.SubHeading("Report details");
-            pdf.Text($"Period: {startDate:d MMMM yyyy} - {endDate:d MMMM yyyy}");
-            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
-            pdf.Text("Filter: tests completed in the period above, grouped by category.");
-
-            if (rows.Count == 0)
-            {
-                pdf.Space();
-                pdf.Text("No records found for the selected date range.");
-                return pdf.Build();
-            }
+            pdf.Text($"Period: {model.StartDate:d MMMM yyyy} - {model.EndDate:d MMMM yyyy}");
+            pdf.Text($"Generated: {model.GeneratedAt:d MMMM yyyy HH:mm}");
+            pdf.Text("Filters: tests completed in this period, grouped by category; purchase orders placed in this period.");
+            pdf.Text("Stock at or below reorder is the current position and is not limited to the date range.");
+            pdf.Text("Tests are sorted by category. Orders are sorted by order date, then order number. Stock is sorted by consumable name.");
 
             pdf.Heading("Summary");
-            pdf.Text($"Categories: {rows.Count}");
-            pdf.Text($"Total completed tests: {rows.Sum(r => r.TotalTestsPerformed)}");
+            pdf.Text($"Tests completed: {model.ReportRows.Sum(r => r.TotalTestsPerformed)}");
+            pdf.Text($"Categories with completed tests: {model.ReportRows.Count}");
+            pdf.Text($"Purchase orders placed: {model.Orders.Count}");
+            pdf.Text($"Quantity ordered: {model.Orders.Sum(o => o.Quantity)}");
+            pdf.Text($"Consumables at or below reorder: {model.Stock.Count}");
 
-            float[] widths = { 360, 139 };
-            pdf.Heading("By category");
-            pdf.TableHeader(new[] { "Category", "Tests completed" }, widths);
-            foreach (var row in rows.OrderBy(r => r.CategoryName, StringComparer.OrdinalIgnoreCase))
-                pdf.Row(new[] { row.CategoryName, row.TotalTestsPerformed.ToString() }, widths);
-            pdf.Text($"Total: {rows.Sum(r => r.TotalTestsPerformed)}", bold: true);
+            float[] categoryWidths = { 360, 139 };
+            pdf.Heading("Tests completed by category");
+            if (model.ReportRows.Count == 0)
+            {
+                pdf.Text("No records found for the selected date range.");
+            }
+            else
+            {
+                pdf.TableHeader(new[] { "Category", "Tests completed" }, categoryWidths);
+                foreach (var row in model.ReportRows)
+                    pdf.Row(new[] { row.CategoryName, row.TotalTestsPerformed.ToString("N0") }, categoryWidths);
+                pdf.Text($"Total: {model.ReportRows.Sum(r => r.TotalTestsPerformed):N0}", bold: true);
+            }
+
+            float[] orderWidths = { 90, 155, 78, 72, 42, 62 };
+            pdf.Heading("Purchase orders placed");
+            if (model.Orders.Count == 0)
+            {
+                pdf.Text("No records found for the selected date range.");
+            }
+            else
+            {
+                pdf.TableHeader(new[] { "Order", "Supplier", "Ordered", "Status", "Lines", "Quantity" }, orderWidths);
+                foreach (var order in model.Orders)
+                {
+                    pdf.Row(new[]
+                    {
+                        order.OrderNumber,
+                        order.Supplier,
+                        order.OrderedOn.ToString("dd MMM yyyy"),
+                        order.Status,
+                        order.Lines.ToString("N0"),
+                        order.Quantity.ToString("N0")
+                    }, orderWidths);
+                }
+                pdf.Text($"Total: {model.Orders.Count:N0} order(s), {model.Orders.Sum(o => o.Quantity):N0} units", bold: true);
+            }
+
+            float[] stockWidths = { 175, 150, 58, 58, 58 };
+            pdf.Heading("Consumables at or below reorder");
+            pdf.Text("Current stock for active consumables. This section is not limited to the report period.");
+            if (model.Stock.Count == 0)
+            {
+                pdf.Text("No consumables are at or below their reorder level.");
+            }
+            else
+            {
+                pdf.TableHeader(new[] { "Consumable", "Supplier", "On hand", "Reorder", "Short by" }, stockWidths);
+                foreach (var line in model.Stock)
+                {
+                    pdf.Row(new[]
+                    {
+                        line.Consumable,
+                        line.Supplier,
+                        line.OnHand.ToString("N0"),
+                        line.ReorderLevel.ToString("N0"),
+                        line.Shortfall.ToString("N0")
+                    }, stockWidths);
+                }
+                pdf.Text($"Total: {model.Stock.Count:N0} consumable(s)", bold: true);
+            }
 
             return pdf.Build();
+        }
+
+        private static (DateTime start, DateTime endExclusive) ReportWindow(DateTime startDate, DateTime endDate)
+        {
+            var start = startDate.Date;
+            var end = endDate.Date;
+            if (start > end) (start, end) = (end, start);
+            return (start, end.AddDays(1));
         }
     }
 }

@@ -1323,6 +1323,9 @@ namespace NMB_HlabSystem_Backend_.Migrations
                     b.Property<DateTime>("GrantedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("PatientUserId", "DoctorUserId", "ResultId");
 
                     b.HasIndex("DoctorUserId");
@@ -1615,6 +1618,36 @@ namespace NMB_HlabSystem_Backend_.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.UserNotice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SourceKey")
+                        .IsUnique();
+
+                    b.ToTable("UserNotices");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.AdminProfile", b =>
@@ -2169,6 +2202,17 @@ namespace NMB_HlabSystem_Backend_.Migrations
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.TestType", b =>
                 {
                     b.Navigation("Technicians");
+                });
+
+            modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.UserNotice", b =>
+                {
+                    b.HasOne("NMB_HlabSystem_Backend_.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("NMB_HlabSystem_Backend_.Models.User", b =>

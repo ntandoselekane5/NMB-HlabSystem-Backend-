@@ -1,0 +1,50 @@
+@model int
+@{
+    var text = Model == 1
+        ? "You have 1 new notification"
+        : $"You have {Model} new notifications";
+}
+<div class="login-notice" role="status" aria-live="polite">
+    <span class="login-notice-dot" aria-hidden="true"></span>
+    <span>@text</span>
+</div>
+<style>
+    .login-notice {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        z-index: 5000;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: max-content;
+        max-width: min(420px, calc(100vw - 32px));
+        margin: 0;
+        padding: 11px 16px;
+        border-radius: 12px;
+        background: #1f2933;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.35;
+        box-shadow: 0 12px 28px rgba(16, 24, 32, .22);
+        pointer-events: none;
+        transform: translate(-50%, -140%);
+        animation: login-notice 2.6s ease forwards;
+    }
+
+    .login-notice-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #f2c14e;
+        flex-shrink: 0;
+    }
+
+    @@keyframes login-notice {
+        0% { transform: translate(-50%, -140%); opacity: 0; }
+        10% { transform: translate(-50%, 0); opacity: 1; }
+        86% { transform: translate(-50%, 0); opacity: 1; }
+        100% { transform: translate(-50%, -140%); opacity: 0; }
+    }
+</style>

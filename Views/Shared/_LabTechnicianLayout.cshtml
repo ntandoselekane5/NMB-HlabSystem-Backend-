@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="utf-8" />
@@ -6,7 +6,7 @@
 	<title>@ViewData["Title"] - NMB H-Lab Technician</title>
 
 	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+	<link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
 	<link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -989,6 +989,7 @@
 	<script src="~/lib/jquery/dist/jquery.min.js"></script>
 	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 	<script src="~/js/app-shell.js" asp-append-version="true"></script>
+	<script src="~/js/field-rules.js" asp-append-version="true"></script>
 	<script>
 
 		// ── Outcome toasts (errors only) ──────────────────────────────
@@ -1104,7 +1105,7 @@
 				item.addEventListener('click', function () {
 					const id = this.getAttribute('data-notif-id');
 					if (!id) return;
-					fetch('/LabTechnician/MarkNotificationRead?notificationId=' + encodeURIComponent(id), {
+					fetch('@Url.Action("MarkNotificationRead", "LabTechnician")?notificationId=' + encodeURIComponent(id), {
 						method: 'POST',
 						headers: { 'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || '' }
 					}).catch(() => { });

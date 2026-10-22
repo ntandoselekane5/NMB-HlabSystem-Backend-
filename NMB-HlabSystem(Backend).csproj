@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>NMB_HlabSystem_Backend_</RootNamespace>
     <UserSecretsId>c6b9abea-6fa7-4e37-93fd-da8f419d4ecc</UserSecretsId>

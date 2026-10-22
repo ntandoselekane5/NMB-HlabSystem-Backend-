@@ -51,7 +51,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 SelectedByTechnician = all.Count(r => r.AssignedTechnicianUserId == UserId
                                                    && r.TestProgressStatusLookupId == inProgressId),
                 WaitingToBeSelected = all.Count(IsAwaitingSelection),
-                AwaitingSampleReceipt = _lab.AllRequests().Count(r => r.IsOpen && !r.SampleReceivedAt.HasValue),
+                AwaitingSampleReceipt = _lab.CountAwaitingSampleReceipt(),
                 AwaitingSelection = all.Count(IsAwaitingSelection),
                 BlockedByStock = all.Count(r => IsAwaitingSelection(r) && !_lab.HasSufficientConsumables(r.TestTypeId)),
                 QualifiedTestTypes = _lab.AssignedTestTypeIds(UserId)
@@ -735,7 +735,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 var category = new ReportCategoryViewModel { CategoryName = group.Key };
 
-                foreach (var item in group.OrderBy(x => x.Type?.TestName).ThenBy(x => x.Result.CapturedAt))
+                foreach (var item in group)
                 {
                     var request = _lab.GetWorkLine(item.Result.TestRequestId);
                     var status = _lab.ResultStatusById(item.Result.ResultStatusLookupId)?.StatusName ?? "";
@@ -753,6 +753,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     });
                 }
 
+                category.Tests = category.Tests
+                    .OrderBy(t => t.CompletedAt)
+                    .ThenBy(t => t.RequestNumber, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(t => t.TestName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
                 vm.Categories.Add(category);
             }
 
@@ -769,11 +775,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
             pdf.Text($"Technician: {report.TechnicianName}");
             pdf.Text($"Period: {report.FromDate:d MMMM yyyy} - {report.ToDate:d MMMM yyyy}");
             pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
-            pdf.Text("Filter: tests captured by this technician in the period above.");
+            pdf.Text("Filter: tests captured by this technician during the period above.");
+            pdf.Text("Sorted by category, then by the time the result was captured.");
+            pdf.Text("Status is Verified, Awaiting verification, or Returned for review.");
 
             pdf.Heading("Summary");
             pdf.Text($"Tests completed: {report.TotalTests}");
-            pdf.Text($"Verified: {report.VerifiedCount}");
+            pdf.Text($"Verified by a peer: {report.VerifiedCount}");
             pdf.Text($"Awaiting verification: {report.AwaitingVerificationCount}");
             pdf.Text($"Returned for review: {report.ToBeReviewedCount}");
 
@@ -784,12 +792,12 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 return pdf.Build();
             }
 
-            float[] widths = { 84, 118, 118, 74, 45, 60 };
+            float[] widths = { 68, 90, 92, 70, 46, 72, 61 };
 
             foreach (var category in report.Categories)
             {
                 pdf.Heading(category.CategoryName);
-                pdf.TableHeader(new[] { "Request", "Patient", "Test", "Result", "Urgency", "Completed" }, widths);
+                pdf.TableHeader(new[] { "Request", "Patient", "Test", "Result", "Urgency", "Completed", "Status" }, widths);
 
                 foreach (var line in category.Tests)
                 {
@@ -800,15 +808,26 @@ namespace NMB_HlabSystem_Backend_.Controllers
                         line.TestName,
                         line.ResultValue,
                         line.Urgency,
-                        line.CompletedAt?.ToString("dd MMM HH:mm") ?? "",
-                    }, widths);
+                        line.CompletedAt?.ToString("dd MMM yyyy HH:mm") ?? "",
+                        ReportStatus(line)
+                    }, widths, size: 8f);
                 }
 
-                pdf.Rule();
+                pdf.Text($"Subtotal: {category.Tests.Count} test(s)", bold: true);
             }
+
+            pdf.Space();
+            pdf.Text($"Total tests completed: {report.TotalTests}", bold: true);
 
             return pdf.Build();
         }
+
+        private static string ReportStatus(ViewModels.ReportLineViewModel line) => line.Status switch
+        {
+            "Verified" => "Verified",
+            "To Be Reviewed" => "Returned",
+            _ => "Awaiting"
+        };
         private StubResultDelivery NotifyRequestingDoctor(string requestNumber)
         {
             var lines = _lab.LinesForRequest(requestNumber);
@@ -1286,6 +1305,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult MarkNotificationRead(int notificationId)
         {
+            if (notificationId <= 0)
+                return Json(new { success = true });
             if (!Db.LabTechnicianNotifications.Any(n => n.NotificationId == notificationId && n.LabTechnicianUserId == CurrentUserId))
                 return NotFound(new { success = false });
             _lab.MarkNotificationAsRead(notificationId);

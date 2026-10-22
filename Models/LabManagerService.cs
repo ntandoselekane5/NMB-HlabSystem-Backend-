@@ -59,6 +59,7 @@ namespace NMB_HlabSystem_Backend_.Models
         bool DeleteLabTechnician(int id);
 
         IEnumerable<ReportRow> GetReports(DateTime startDate, DateTime endDate);
+        void PopulateReport(ReportsViewModel model);
         byte[] GenerateReportPdf(DateTime startDate, DateTime endDate);
     }
 }

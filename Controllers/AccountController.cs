@@ -7,6 +7,7 @@ using NMB_HlabSystem_Backend_.Data;
 using NMB_HlabSystem_Backend_.Models;
 using NMB_HlabSystem_Backend_.Services;
 using NMB_HlabSystem_Backend_.ViewModels;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using NMB_HlabSystem_Backend_.Utilities;
 
@@ -175,9 +176,11 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ForgotPassword(string email)
         {
-            if (string.IsNullOrWhiteSpace(email))
+            if (string.IsNullOrWhiteSpace(email) ||
+                !new EmailAddressAttribute().IsValid(email) ||
+                !email.Contains('.', StringComparison.Ordinal))
             {
-                ModelState.AddModelError(string.Empty, "Please enter your email address.");
+                ModelState.AddModelError(string.Empty, "Enter a valid email address.");
                 return View();
             }
 
@@ -273,6 +276,16 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 new ClaimsPrincipal(identity),
                 new AuthenticationProperties { IsPersistent = true });
+
+            HttpContext.Response.Cookies.Append(UserNotice.LoginCookie, "1", new CookieOptions
+            {
+                HttpOnly = true,
+                IsEssential = true,
+                SameSite = SameSiteMode.Lax,
+                Secure = HttpContext.Request.IsHttps,
+                MaxAge = TimeSpan.FromHours(12),
+                Path = "/"
+            });
         }
     }
 

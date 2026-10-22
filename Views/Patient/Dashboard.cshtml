@@ -525,7 +525,7 @@
                         <th class="sortable" data-sort="date" scope="col">
                             Date <i class="bi bi-arrow-down-up"></i>
                         </th>
-                        <th scope="col">Test</th>
+                        <th scope="col">Request</th>
                         <th class="sortable" data-sort="status" scope="col">
                             Status <i class="bi bi-arrow-down-up"></i>
                         </th>
@@ -539,7 +539,10 @@
                         var statusKey = ((string)row.Status).ToLowerInvariant();
                         <tr class="test-row" data-status="@statusKey" data-date="@row.Date.ToString("yyyy-MM-dd")">
                             <td>@row.Date.ToString("dd MMM yyyy")</td>
-                            <td>@row.TestName</td>
+                            <td>
+                                <span style="font-weight:600;">@row.RequestNumber</span>
+                                <span style="display:block;font-size:12px;color:var(--text-light);">@row.TestCount @(row.TestCount == 1 ? "test" : "tests")</span>
+                            </td>
                             <td><span class="nmb-pill nmb-pill--@StatusPills.Tone((string)row.Status)">@row.Status</span></td>
                             <td>
                                 <a href="~/Patient/TestRequests" class="action-btn">

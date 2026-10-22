@@ -36,6 +36,9 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     private List<ClinicalCatalogueGroup>? _conditionCatalogue;
     private List<ClinicalCatalogueGroup>? _allergyCatalogue;
     private List<ClinicalCatalogueGroup>? _medicationCatalogue;
+    private readonly Dictionary<int, List<DocRequest>> _requestsByDoctor = new();
+    private readonly Dictionary<int, DocPatient> _patientsById = new();
+    private readonly Dictionary<int, string> _patientNames = new();
     private int _eventSeq;
 
     public DoctorWorkflowService(
@@ -255,13 +258,60 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
     // ── Patients ────────────────────────────────────────────
 
-    public DocPatient PatientOf(int id) =>
-        MapPatient(LoadPatientUser(id)) ?? Nobody;
+    public DocPatient PatientOf(int id)
+    {
+        if (id <= 0) return Nobody;
+        if (_patientsById.TryGetValue(id, out var cached)) return cached;
+        var patient = MapPatient(LoadPatientUser(id)) ?? Nobody;
+        _patientsById[id] = patient;
+        if (patient.PatientId > 0)
+            _patientNames[id] = patient.FullName;
+        return patient;
+    }
 
     public DocPatient? PatientOf(DocRequest r) =>
         r == null ? null : PatientOf(r.PatientId) is { PatientId: > 0 } p ? p : null;
 
-    public string PatientNameOf(DocRequest r) => PatientOf(r)?.FullName ?? "Unknown";
+    public string PatientNameOf(DocRequest r) =>
+        r == null ? "Unknown" : NameOf(r.PatientId);
+
+    public void PrefetchPatientNames(IEnumerable<int> patientIds)
+    {
+        var missing = patientIds
+            .Where(id => id > 0 && !_patientNames.ContainsKey(id) && !_patientsById.ContainsKey(id))
+            .Distinct()
+            .ToList();
+        if (missing.Count == 0) return;
+
+        var rows = _db.Users.AsNoTracking()
+            .Where(u => missing.Contains(u.Id))
+            .Select(u => new { u.Id, u.FirstName, u.Surname })
+            .ToList();
+        foreach (var row in rows)
+        {
+            var name = $"{row.FirstName} {row.Surname}".Trim();
+            _patientNames[row.Id] = name.Length == 0 ? "Unknown" : name;
+        }
+        foreach (var id in missing)
+            _patientNames.TryAdd(id, "Unknown");
+    }
+
+    private string NameOf(int id)
+    {
+        if (id <= 0) return "Unknown";
+        if (_patientNames.TryGetValue(id, out var name)) return name;
+        if (_patientsById.TryGetValue(id, out var patient) && patient.PatientId > 0)
+            return _patientNames[id] = patient.FullName;
+
+        var row = _db.Users.AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new { u.FirstName, u.Surname })
+            .FirstOrDefault();
+        name = row == null ? "Unknown" : $"{row.FirstName} {row.Surname}".Trim();
+        if (name.Length == 0) name = "Unknown";
+        _patientNames[id] = name;
+        return name;
+    }
 
     public IEnumerable<DocPatient> AssignedPatients(int? doctorId = null)
     {
@@ -278,24 +328,31 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         var patientIds = assignedIds.Union(orderedIds).Distinct().ToList();
 
+        if (patientIds.Count == 0)
+            return Enumerable.Empty<DocPatient>();
+
+        var careIds = _db.DoctorPatientCares.AsNoTracking()
+            .Where(c => c.DoctorUserId == id && patientIds.Contains(c.PatientUserId))
+            .Select(c => c.PatientUserId)
+            .ToHashSet();
+        var grantedIds = _db.ConsentAccessRequests.AsNoTracking()
+            .Where(c => c.DoctorUserId == id && patientIds.Contains(c.PatientUserId) && c.Status == "Granted")
+            .Select(c => c.PatientUserId)
+            .ToHashSet();
+        var sharedIds = _db.ResultConsents.AsNoTracking()
+            .Where(c => c.DoctorUserId == id && patientIds.Contains(c.PatientUserId) && c.RevokedAtUtc == null)
+            .Select(c => c.PatientUserId)
+            .ToHashSet();
+
         // Keep an existing treating relationship, but do not turn a new order
         // for an unassigned patient into history access.
         foreach (var pid in patientIds)
         {
-            var alreadyTreating = _db.DoctorPatientCares.AsNoTracking()
-                .Any(c => c.DoctorUserId == id && c.PatientUserId == pid);
-            var granted = _db.ConsentAccessRequests.AsNoTracking()
-                .Any(c => c.DoctorUserId == id && c.PatientUserId == pid && c.Status == "Granted");
-            var shared = _db.ResultConsents.AsNoTracking()
-                .Any(c => c.DoctorUserId == id && c.PatientUserId == pid);
-            if (alreadyTreating || granted || shared)
+            if (!careIds.Contains(pid) && (grantedIds.Contains(pid) || sharedIds.Contains(pid)))
                 EnsureCareAssignment(id, pid, save: false);
         }
         if (_db.ChangeTracker.HasChanges())
             _db.SaveChanges();
-
-        if (patientIds.Count == 0)
-            return Enumerable.Empty<DocPatient>();
 
         var users = _db.Users.AsNoTracking()
             .Include(u => u.PatientProfile)
@@ -304,9 +361,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .ThenBy(u => u.FirstName)
             .ToList();
 
-        return users
-            .Select(MapPatient)
-            .Where(p => p != null)!;
+        return MapPatients(users);
     }
 
     public IEnumerable<DocPatient> SearchPatients(string query, int take = 20)
@@ -496,6 +551,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             };
             _db.ConsentAccessRequests.Add(pending);
             _db.SaveChanges();
+            RaisePatientNotice(patientId, "consent-" + pending.Id);
         }
 
         if (_email != null)
@@ -707,7 +763,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             {
                 r.Id, r.Name, r.Category, r.ResultDateUtc,
                 SharedAt = _db.ResultConsents
-                    .Where(c => c.ResultId == r.Id && c.DoctorUserId == CurrentDoctorId)
+                    .Where(c => c.ResultId == r.Id && c.DoctorUserId == CurrentDoctorId && c.RevokedAtUtc == null)
                     .Select(c => c.GrantedAtUtc).FirstOrDefault()
             })
             .OrderByDescending(r => r.ResultDateUtc)
@@ -765,7 +821,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .Where(r => !_db.ResultConsents.Any(c =>
                 c.ResultId == r.Id &&
                 c.PatientUserId == patientId &&
-                c.DoctorUserId == CurrentDoctorId))
+                c.DoctorUserId == CurrentDoctorId &&
+                c.RevokedAtUtc == null))
             .OrderByDescending(r => r.ResultDateUtc)
             .Select(r => new { r.Id, r.Name, r.Category, r.ResultDateUtc })
             .ToList();
@@ -795,10 +852,6 @@ public class DoctorWorkflowService : IDoctorWorkflowService
                     ? Math.Abs((o.At.Value - row.ResultDateUtc.ToLocalTime()).TotalMinutes)
                     : double.MaxValue)
                 .FirstOrDefault();
-
-            // Tests this doctor ordered are already shown in full on the authorized side.
-            if (match != null && match.DoctorUserId == CurrentDoctorId)
-                continue;
 
             list.Add(new DocRestrictedResult
             {
@@ -919,12 +972,19 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     public IEnumerable<DocRequest> ForDoctor(int? doctorId = null)
     {
         var id = doctorId ?? CurrentDoctorId;
-        return LoadRequestQuery()
+        if (_requestsByDoctor.TryGetValue(id, out var cached)) return cached;
+
+        var list = LoadRequestQuery()
             .Where(r => r.DoctorUserId == id)
             .OrderByDescending(r => r.RequestDate)
             .AsEnumerable()
-            .Select(MapRequest);
+            .Select(MapRequest)
+            .ToList();
+        _requestsByDoctor[id] = list;
+        return list;
     }
+
+    private void ForgetDoctorRequests() => _requestsByDoctor.Clear();
 
     public DocRequest? RequestOf(int id)
     {
@@ -1188,6 +1248,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
         _db.LabTestRequests.Add(entity);
         _db.SaveChanges();
+        ForgetDoctorRequests();
 
         // Filing a request for someone else's patient does not open their history.
         // Care is created only when this doctor already treats them or access was granted.
@@ -1292,6 +1353,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         });
 
         _db.SaveChanges();
+        ForgetDoctorRequests();
         return RequestOfForDoctor(entity.TestRequestId);
     }
 
@@ -1428,8 +1490,14 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         });
 
         _db.SaveChanges();
+        ForgetDoctorRequests();
         if (entity.RequestStatusId == StatusMapper.RequestReleased)
+        {
             OrderingConsent.SyncReleased(_db, entity.PatientUserId);
+            RaisePatientNotice(
+                entity.PatientUserId,
+                (mode == "appointment" ? "appointment-" : "result-") + entity.TestRequestId);
+        }
 
         AcknowledgeAlerts(chosen.Select(i => "item-" + i.RequestItemId));
 
@@ -1575,54 +1643,81 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .ToHashSet(StringComparer.Ordinal);
 
         var notices = new List<DocNotice>();
-        foreach (var request in ForDoctor(doctorId))
-        {
-            if (request.Status == DocRequestStatus.Cancelled &&
-                request.CancelledAt is DateTime cancelledAt &&
-                cancelledAt >= start && cancelledAt <= end &&
-                !string.IsNullOrWhiteSpace(request.CancelledBy) &&
-                !string.Equals(request.CancelledBy, DoctorName, StringComparison.OrdinalIgnoreCase))
+        var cancels = _db.LabTestRequests.AsNoTracking()
+            .Where(r => r.DoctorUserId == doctorId
+                && r.RequestStatusId == StatusMapper.RequestCancelled
+                && r.CancelledAt >= start && r.CancelledAt <= end
+                && r.CancelledBy != null)
+            .Select(r => new
             {
-                var key = "cancel-" + request.RequestId;
-                var patient = PatientOf(request.PatientId);
-                notices.Add(new DocNotice
-                {
-                    Key = key,
-                    Title = $"{request.RequestNumber} cancelled by the lab",
-                    Meta = $"{patient.FullName} · {request.CancelledBy} · {cancelledAt:dd MMM, HH:mm}",
-                    RequestId = request.RequestId,
-                    IsRead = read.Contains(key),
-                    At = cancelledAt
-                });
-            }
-
-            if (request.Status == DocRequestStatus.Cancelled)
+                r.TestRequestId,
+                r.RequestNumber,
+                r.CancelledAt,
+                r.CancelledBy,
+                Name = (r.PatientUser.FirstName + " " + r.PatientUser.Surname).Trim()
+            })
+            .ToList();
+        foreach (var request in cancels)
+        {
+            if (string.IsNullOrWhiteSpace(request.CancelledBy) ||
+                string.Equals(request.CancelledBy, DoctorName, StringComparison.OrdinalIgnoreCase) ||
+                request.CancelledAt is not DateTime cancelledAt)
                 continue;
 
-            foreach (var item in request.Items.Where(i => i.HasResult))
+            var key = "cancel-" + request.TestRequestId;
+            notices.Add(new DocNotice
             {
-                var at = item.VerifiedAt ?? item.CompletedAt;
-                if (at == null || at < start || at > end)
-                    continue;
+                Key = key,
+                Title = $"{request.RequestNumber} cancelled by the lab",
+                Meta = $"{request.Name} · {request.CancelledBy} · {cancelledAt:dd MMM, HH:mm}",
+                RequestId = request.TestRequestId,
+                IsRead = read.Contains(key),
+                At = cancelledAt
+            });
+        }
 
-                var tt = TestTypeOf(item.TestTypeId);
-                var patient = PatientOf(request.PatientId);
-                var key = "item-" + item.RequestItemId;
-                var testName = tt?.TestName ?? "Result";
-                notices.Add(new DocNotice
-                {
-                    Key = key,
-                    Title = item.IsAbnormal
-                        ? $"{testName} {(item.Flag == "Critical" ? "- critical" : "- abnormal")}"
-                        : $"{testName} ready",
-                    Meta = $"{patient.FullName} · {item.ResultValue} {tt?.Unit} · {at:dd MMM, HH:mm}",
-                    RequestId = request.RequestId,
-                    RequestItemId = item.RequestItemId,
-                    IsAbnormal = item.IsAbnormal,
-                    IsRead = read.Contains(key),
-                    At = at.Value
-                });
-            }
+        var ready = _db.LabRequestItems.AsNoTracking()
+            .Where(i => i.TestRequest.DoctorUserId == doctorId
+                && i.TestRequest.RequestStatusId != StatusMapper.RequestCancelled
+                && i.ProgressStatusId == StatusMapper.ProgressVerified
+                && i.ResultValue != null && i.ResultValue != ""
+                && ((i.VerifiedAt >= start && i.VerifiedAt <= end)
+                    || (i.VerifiedAt == null && i.CompletedAt >= start && i.CompletedAt <= end)))
+            .Select(i => new
+            {
+                i.RequestItemId,
+                i.TestRequestId,
+                i.TestTypeId,
+                i.ResultValue,
+                i.IsAbnormal,
+                i.Flag,
+                i.VerifiedAt,
+                i.CompletedAt,
+                Name = (i.TestRequest.PatientUser.FirstName + " " + i.TestRequest.PatientUser.Surname).Trim()
+            })
+            .ToList();
+        foreach (var item in ready)
+        {
+            var at = item.VerifiedAt ?? item.CompletedAt;
+            if (at == null || at < start || at > end)
+                continue;
+
+            var tt = TestTypeOf(item.TestTypeId);
+            var key = "item-" + item.RequestItemId;
+            var testName = tt?.TestName ?? "Result";
+            notices.Add(new DocNotice
+            {
+                Key = key,
+                Title = item.IsAbnormal
+                    ? $"{testName} {(item.Flag == "Critical" ? "- critical" : "- abnormal")}"
+                    : $"{testName} ready",
+                Meta = $"{item.Name} · {item.ResultValue} {tt?.Unit} · {at:dd MMM, HH:mm}",
+                RequestId = item.TestRequestId,
+                RequestItemId = item.RequestItemId,
+                IsAbnormal = item.IsAbnormal,
+                IsRead = read.Contains(key),
+                At = at.Value
+            });
         }
 
         var ordered = notices.OrderByDescending(n => n.At).ToList();
@@ -1793,6 +1888,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     private IQueryable<LabTestRequest> LoadRequestQuery() =>
         _db.LabTestRequests
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(r => r.Samples)
             .Include(r => r.RequestItems)
             .Include(r => r.TimelineEvents);
@@ -1808,7 +1904,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
 
     private bool HasResultConsent(int patientUserId) =>
         _db.ResultConsents.AsNoTracking()
-            .Any(c => c.PatientUserId == patientUserId && c.DoctorUserId == CurrentDoctorId);
+            .Any(c => c.PatientUserId == patientUserId && c.DoctorUserId == CurrentDoctorId && c.RevokedAtUtc == null);
 
     private bool HasGrantedHistoryAccess(int patientUserId) =>
         _db.ConsentAccessRequests.AsNoTracking()
@@ -1825,6 +1921,57 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     private bool HasPublishedResults(int patientUserId) =>
         _db.PatientTestResults.AsNoTracking()
             .Any(r => r.PatientUserId == patientUserId && r.IsPublished);
+
+    private List<DocPatient> MapPatients(List<User> users)
+    {
+        if (users.Count == 0) return new List<DocPatient>();
+
+        var ids = users.Select(u => u.Id).ToList();
+        var conditionRows = _db.PatientConditions.AsNoTracking()
+            .Where(pc => ids.Contains(pc.UserId))
+            .Select(pc => new { pc.UserId, pc.Condition.Name })
+            .ToList()
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToList());
+        var allergyRows = _db.PatientAllergies.AsNoTracking()
+            .Where(pa => ids.Contains(pa.UserId))
+            .Select(pa => new { pa.UserId, pa.Allergy.Name })
+            .ToList()
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToList());
+        var medicationRows = _db.PatientMedications.AsNoTracking()
+            .Where(pm => ids.Contains(pm.UserId))
+            .Select(pm => new { pm.UserId, pm.Medication.Name })
+            .ToList()
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToList());
+        var care = _db.DoctorPatientCares.AsNoTracking()
+            .Where(c => c.DoctorUserId == CurrentDoctorId && ids.Contains(c.PatientUserId))
+            .Select(c => c.PatientUserId).ToHashSet();
+        var shared = _db.ResultConsents.AsNoTracking()
+            .Where(c => c.DoctorUserId == CurrentDoctorId && ids.Contains(c.PatientUserId) && c.RevokedAtUtc == null)
+            .Select(c => c.PatientUserId).ToHashSet();
+        var granted = _db.ConsentAccessRequests.AsNoTracking()
+            .Where(c => c.DoctorUserId == CurrentDoctorId && ids.Contains(c.PatientUserId) && c.Status == "Granted")
+            .Select(c => c.PatientUserId).ToHashSet();
+        var pending = _db.ConsentAccessRequests.AsNoTracking()
+            .Where(c => c.DoctorUserId == CurrentDoctorId && ids.Contains(c.PatientUserId) && c.Status == "Pending")
+            .Select(c => c.PatientUserId).ToHashSet();
+        var published = _db.PatientTestResults.AsNoTracking()
+            .Where(r => ids.Contains(r.PatientUserId) && r.IsPublished)
+            .Select(r => r.PatientUserId).ToHashSet();
+
+        return users.Select(u => BuildPatient(
+            u,
+            conditionRows.GetValueOrDefault(u.Id) ?? new List<string>(),
+            allergyRows.GetValueOrDefault(u.Id) ?? new List<string>(),
+            medicationRows.GetValueOrDefault(u.Id) ?? new List<string>(),
+            care.Contains(u.Id),
+            shared.Contains(u.Id),
+            granted.Contains(u.Id),
+            pending.Contains(u.Id),
+            published.Contains(u.Id))).ToList();
+    }
 
     private DocPatient? MapPatient(User? u)
     {
@@ -1843,11 +1990,29 @@ public class DoctorWorkflowService : IDoctorWorkflowService
             .Select(pm => pm.Medication.Name)
             .ToList();
 
-        var hasCare = HasCareAssignment(u.Id);
-        var hasShared = HasResultConsent(u.Id);
-        var historyGranted = HasGrantedHistoryAccess(u.Id);
-        var pending = HasPendingConsentRequest(u.Id);
-        var hasPublished = HasPublishedResults(u.Id);
+        return BuildPatient(
+            u,
+            conditions,
+            allergies,
+            medications,
+            HasCareAssignment(u.Id),
+            HasResultConsent(u.Id),
+            HasGrantedHistoryAccess(u.Id),
+            HasPendingConsentRequest(u.Id),
+            HasPublishedResults(u.Id));
+    }
+
+    private DocPatient BuildPatient(
+        User u,
+        List<string> conditions,
+        List<string> allergies,
+        List<string> medications,
+        bool hasCare,
+        bool hasShared,
+        bool historyGranted,
+        bool pending,
+        bool hasPublished)
+    {
         var isMine = hasCare || historyGranted;
         var canOpen = isMine || hasShared;
 
@@ -2054,5 +2219,34 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
         var rng = Random.Shared;
         return new string(Enumerable.Range(0, 12).Select(_ => chars[rng.Next(chars.Length)]).ToArray()) + "A1!";
+    }
+
+    /// <summary>
+    /// Records one patient notice for a release or consent request. A later
+    /// sign-in shows it once; repeating the same event does not add another.
+    /// </summary>
+    private void RaisePatientNotice(int userId, string sourceKey)
+    {
+        if (userId <= 0 || string.IsNullOrWhiteSpace(sourceKey))
+            return;
+        if (_db.UserNotices.Any(n => n.UserId == userId && n.SourceKey == sourceKey))
+            return;
+
+        _db.UserNotices.Add(new UserNotice
+        {
+            UserId = userId,
+            SourceKey = sourceKey,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        try
+        {
+            _db.SaveChanges();
+        }
+        catch (DbUpdateException)
+        {
+            foreach (var entry in _db.ChangeTracker.Entries<UserNotice>()
+                         .Where(e => e.State == EntityState.Added))
+                entry.State = EntityState.Detached;
+        }
     }
 }

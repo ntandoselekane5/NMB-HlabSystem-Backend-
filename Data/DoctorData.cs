@@ -233,6 +233,13 @@ namespace NMB_HlabSystem_Backend_.Doctor
         public string Help { get; set; } = "";
         public IReadOnlyList<ClinicalCatalogueGroup> Groups { get; set; } = Array.Empty<ClinicalCatalogueGroup>();
         public IReadOnlyList<string> Selected { get; set; } = Array.Empty<string>();
+
+        /// <summary>Search box, category tabs, and checkbox rows instead of one long dropdown.</summary>
+        public bool Searchable { get; set; }
+
+        public string AllLabel { get; set; } = "All";
+        public string CountLabel { get; set; } = "Selected";
+        public string NoMatchText { get; set; } = "No matches.";
     }
 
     public class DocTestCategory

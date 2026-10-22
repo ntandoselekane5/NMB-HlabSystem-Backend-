@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using NMB_HlabSystem_Backend_.Validation;
 
 namespace NMB_HlabSystem_Backend_.DTOs
 {
@@ -10,7 +11,7 @@ namespace NMB_HlabSystem_Backend_.DTOs
         [Required]
         public string Type { get; set; } = string.Empty;
 
-        [Required, MaxLength(100)]
+        [Required, CatalogueName, MaxLength(100)]
         public string Name { get; set; } = string.Empty;
 
         [Required, MaxLength(10)]

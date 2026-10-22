@@ -33,9 +33,20 @@
         if (!string.IsNullOrWhiteSpace(locked.Category)) hubCategories.Add(locked.Category);
     }
 
-    int hubCount = requests.Sum(r => r.Items.Count) + restrictedResults.Count + sharedResults.Count(s =>
+    var withheldNames = new HashSet<string>(
+        restrictedResults.Select(r => r.TestName),
+        StringComparer.OrdinalIgnoreCase);
+    int hubCount = restrictedResults.Count + sharedResults.Count(s =>
         !requests.Any(r => r.RequestNumber == s.RequestNumber && r.Items.Any(i =>
-            (DoctorData.TestTypeOf(i.TestTypeId)?.TestName ?? "") == s.TestName)));
+            string.Equals(DoctorData.TestTypeOf(i.TestTypeId)?.TestName, s.TestName, StringComparison.OrdinalIgnoreCase))));
+    foreach (var request in requests)
+    {
+        foreach (var item in request.Items)
+        {
+            var testName = DoctorData.TestTypeOf(item.TestTypeId)?.TestName ?? "";
+            if (!withheldNames.Contains(testName)) hubCount++;
+        }
+    }
 }
 
 <span data-dc-set-title="@Model.FullName" hidden></span>
@@ -250,6 +261,7 @@
                                     foreach (var item in r.Items)
                                     {
                                         var tt = DoctorData.TestTypeOf(item.TestTypeId);
+                                        if (tt != null && withheldNames.Contains(tt.TestName)) continue;
                                         var category = DoctorData.CategoryOfTest(item.TestTypeId);
                                         var prior = PriorValue(r, item.TestTypeId);
                                         string status;

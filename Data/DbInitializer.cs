@@ -313,10 +313,11 @@ namespace NMB_HlabSystem_Backend_.Data
             await DemoWorkflowSeeder.SeedAsync(db, hasher, password, logger);
 
             logger.LogWarning(
-                "Demo accounts ready (demo password: {Password}; admin {AdminEmail} keeps its own password): " +
-                "Doctors=doctor.demo, doctor2..doctor4.demo (doctor5 retired); " +
-                "LabTechnicians=tech.demo, tech2..tech4.demo (tech5 retired); LabManager=manager.demo; " +
-                "Patients=patient.demo, patient2..patient11.demo, patient12.demo (must change password) - all @nmblab.local.",
+                "Demo accounts ready (demo password: {Password}; admin {AdminEmail} keeps its own password). " +
+                "Primary doctor s225646684@mandela.ac.za, doctor2.demo; " +
+                "primary technician s227284674@mandela.ac.za, tech2.demo; " +
+                "managers s227416333@mandela.ac.za and manager.demo; " +
+                "patients s225579693@mandela.ac.za and patient2.demo.",
                 password,
                 admin?.Email ?? config["InitialAdmin:Email"]);
         }
@@ -420,10 +421,14 @@ namespace NMB_HlabSystem_Backend_.Data
                 existing.PasswordHash = hasher.HashPassword(existing, password);
                 existing.MustChangePassword = false;
                 existing.LastPasswordChangeAt = template.LastPasswordChangeAt;
-                existing.FirstName = template.FirstName;
-                existing.Surname = template.Surname;
-                existing.Phone = template.Phone;
-                existing.Address = template.Address;
+                var keepName = existing.Email.EndsWith("@mandela.ac.za", StringComparison.OrdinalIgnoreCase);
+                if (!keepName)
+                {
+                    existing.FirstName = template.FirstName;
+                    existing.Surname = template.Surname;
+                    existing.Phone = template.Phone;
+                    existing.Address = template.Address;
+                }
                 existing.Username = template.Email;
 
                 if (existing.Role == UserRole.Doctor && template.DoctorProfile != null)
@@ -432,7 +437,8 @@ namespace NMB_HlabSystem_Backend_.Data
                         existing.DoctorProfile = template.DoctorProfile;
                     else
                     {
-                        existing.DoctorProfile.HPCSANumber = template.DoctorProfile.HPCSANumber;
+                        if (string.IsNullOrWhiteSpace(existing.DoctorProfile.HPCSANumber))
+                            existing.DoctorProfile.HPCSANumber = template.DoctorProfile.HPCSANumber;
                         existing.DoctorProfile.Specialization = template.DoctorProfile.Specialization;
                         existing.DoctorProfile.Qualification = template.DoctorProfile.Qualification;
                         existing.DoctorProfile.Department = template.DoctorProfile.Department;
@@ -446,7 +452,8 @@ namespace NMB_HlabSystem_Backend_.Data
                         existing.LabTechnicianProfile = template.LabTechnicianProfile;
                     else
                     {
-                        existing.LabTechnicianProfile.EmployeeNumber = template.LabTechnicianProfile.EmployeeNumber;
+                        if (string.IsNullOrWhiteSpace(existing.LabTechnicianProfile.EmployeeNumber))
+                            existing.LabTechnicianProfile.EmployeeNumber = template.LabTechnicianProfile.EmployeeNumber;
                         existing.LabTechnicianProfile.LabDepartment = template.LabTechnicianProfile.LabDepartment;
                     }
                 }
@@ -456,7 +463,8 @@ namespace NMB_HlabSystem_Backend_.Data
                         existing.LabManagerProfile = template.LabManagerProfile;
                     else
                     {
-                        existing.LabManagerProfile.EmployeeNumber = template.LabManagerProfile.EmployeeNumber;
+                        if (string.IsNullOrWhiteSpace(existing.LabManagerProfile.EmployeeNumber))
+                            existing.LabManagerProfile.EmployeeNumber = template.LabManagerProfile.EmployeeNumber;
                         existing.LabManagerProfile.ManagedDepartment = template.LabManagerProfile.ManagedDepartment;
                         existing.LabManagerProfile.YearsOfExperience = template.LabManagerProfile.YearsOfExperience;
                     }
