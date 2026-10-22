@@ -9,6 +9,9 @@
     var reported = ViewBag.ResultDate as DateTime? ?? DateTime.Now;
     var value = ViewBag.ResultValue as string;
     var notes = ViewBag.ResultNotes as string;
+    var technicianNote = ViewBag.TechnicianNote as string ?? notes;
+    var clinicalNote = ViewBag.ClinicalNote as string;
+    var releaseNote = ViewBag.ReleaseNote as string;
     var unit = ViewBag.ResultUnit as string ?? "";
     var low = ViewBag.ResultLow as decimal?;
     var high = ViewBag.ResultHigh as decimal?;
@@ -140,7 +143,7 @@ else
 {
     <div class="action-bar">
         <a class="action-btn" href="~/Patient/TestRequests"><i class="bi bi-arrow-left"></i> Back</a>
-        <button type="button" class="action-btn" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+        <button type="button" class="action-btn" onclick="window.location.href='@Url.Action("ResultPdf", "Patient", new { id = ViewBag.ResultId })'"><i class="bi bi-file-earmark-pdf"></i> Download PDF</button>
     </div>
 
     <div class="report-container">
@@ -194,11 +197,11 @@ else
                     <td>
                         @if (flag == "NORMAL")
                         {
-                            <span class="flag-normal">✓ Normal</span>
+                            <span class="nmb-pill nmb-pill--ok">Normal</span>
                         }
                         else if (flag != null)
                         {
-                            <span class="flag-abnormal">@flag</span>
+                            <span class="nmb-pill nmb-pill--@StatusPills.Tone(flag)">@flag</span>
                         }
                         else
                         {
@@ -209,10 +212,33 @@ else
             </tbody>
         </table>
 
-        @if (!string.IsNullOrWhiteSpace(notes))
-        {
-            <p class="notes"><strong>Notes:</strong> @notes</p>
-        }
+        <div class="section-title">Notes</div>
+        <div class="info-grid">
+            <div class="box">
+                <div class="label">Technician</div>
+                <div class="value">@(string.IsNullOrWhiteSpace(technicianNote) ? "No technician note was recorded." : technicianNote)</div>
+            </div>
+            <div class="box">
+                <div class="label">Doctor</div>
+                <div class="value">
+                    @if (string.IsNullOrWhiteSpace(clinicalNote) && string.IsNullOrWhiteSpace(releaseNote))
+                    {
+                        <text>No doctor note was recorded.</text>
+                    }
+                    else
+                    {
+                        @if (!string.IsNullOrWhiteSpace(clinicalNote))
+                        {
+                            <div>Clinical note: @clinicalNote</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(releaseNote))
+                        {
+                            <div>Note on release: @releaseNote</div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
         @if (!string.IsNullOrWhiteSpace(sampleType))
         {
             <p class="notes"><strong>Sample:</strong> @sampleType</p>

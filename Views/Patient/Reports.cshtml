@@ -1,33 +1,17 @@
 ﻿@using NMB_HlabSystem_Backend_.Controllers
+@using NMB_HlabSystem_Backend_.Services
 @{
     ViewData["Title"] = "My Reports";
     ViewData["ActivePage"] = "Reports";
     Layout = "~/Views/Shared/_PatientLayout.cshtml";
     var reports = ViewBag.Reports as List<PatientController.PatientResultRow> ?? new();
-    var trend = ViewBag.Trend as List<PatientController.PatientResultRow> ?? new();
     var trendOptions = ViewBag.TrendOptions as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
-    var trendTestTypeId = ViewBag.TrendTestTypeId as int?;
+    var selectedIds = ViewBag.TrendTestTypeIds as IEnumerable<int> ?? Array.Empty<int>();
+    var chart = ViewBag.TrendChart as TrendChart;
     var from = (DateTime)ViewBag.From;
     var to = (DateTime)ViewBag.To;
-
-    // Trend chart geometry (SVG user units).
-    const double W = 640, H = 240, PadL = 48, PadR = 16, PadT = 16, PadB = 36;
-    double plotW = W - PadL - PadR, plotH = H - PadT - PadB;
-    double minY = 0, maxY = 1;
-    if (trend.Count > 0)
-    {
-        var values = trend.Select(t => (double)t.Value!.Value)
-            .Concat(new[] { (double)trend[0].RangeMin, (double)trend[0].RangeMax }).ToList();
-        minY = values.Min();
-        maxY = values.Max();
-        var pad = (maxY - minY) * 0.15;
-        if (pad == 0) pad = Math.Max(1, maxY * 0.1);
-        minY = Math.Max(0, minY - pad);
-        maxY += pad;
-    }
-    double X(int i) => trend.Count <= 1 ? PadL + plotW / 2 : PadL + plotW * i / (trend.Count - 1);
-    double Y(double v) => PadT + plotH - (v - minY) / (maxY - minY) * plotH;
-    string F(double d) => d.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    var limited = ViewBag.TrendLimited as bool? == true;
+    string F(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 @section Styles {
@@ -99,6 +83,15 @@
         .flag-abnormal { color: #b71c1c; font-weight: 700; }
         .trend-card { padding: 16px; }
         .trend-card svg { width: 100%; height: auto; display: block; }
+        .trend-heading { margin: 0 0 8px; font-size: 16px; }
+        .trend-caption { font-size: 12px; color: var(--text-light); margin: 8px 0 0; }
+        .trend-picks { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 4px 0 12px; }
+        .trend-picks label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+        .trend-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 12px 0; }
+        .trend-legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+        .swatch { width: 18px; height: 4px; border-radius: 99px; display: inline-block; }
+        .report-notes { font-size: 12px; color: var(--text-mid); display: grid; gap: 4px; }
+        .report-notes strong { color: var(--text-dark); margin-right: 6px; }
     </style>
 }
 
@@ -112,6 +105,10 @@
         <input type="date" id="to" name="to" value="@to.ToString("yyyy-MM-dd")" />
     </div>
     <button type="submit" class="result-btn"><i class="bi bi-funnel"></i> Apply</button>
+    @foreach (var id in selectedIds)
+    {
+        <input type="hidden" name="testTypeIds" value="@id" />
+    }
     <a class="result-btn secondary"
        href="@Url.Action("ReportPdf", new { from = from.ToString("yyyy-MM-dd"), to = to.ToString("yyyy-MM-dd") })">
         <i class="bi bi-file-earmark-pdf"></i> Download PDF
@@ -122,7 +119,7 @@
     @if (reports.Count == 0)
     {
         <div class="empty-state">
-            No released results in this date range. After your doctor releases verified results, they will appear here.
+            No records found for the selected date range.
         </div>
     }
     else
@@ -139,17 +136,19 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (var group in reports.GroupBy(r => r.Category).OrderBy(g => g.Key))
+                @foreach (var group in reports.GroupBy(r => r.Category).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    <tr class="category-row"><td colspan="6">@group.Key (@group.Count())</td></tr>
-                    @foreach (var r in group)
+                    <tr class="category-row"><td colspan="6">@group.Key</td></tr>
+                    @foreach (var r in group.OrderBy(x => x.TestName, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Date))
                     {
+                        var flagLabel = string.IsNullOrWhiteSpace(r.Flag) ? "Normal" : r.Flag;
                         <tr>
                             <td>@r.Date.ToString("dd MMM yyyy")</td>
                             <td>@r.RequestNumber</td>
                             <td>@r.TestName</td>
-                            <td class="@(string.IsNullOrEmpty(r.Flag) ? "" : "flag-abnormal")">
-                                @r.ResultData @r.Unit @(string.IsNullOrEmpty(r.Flag) ? "" : $"({r.Flag})")
+                            <td>
+                                @r.ResultData @r.Unit
+                                <span class="nmb-pill nmb-pill--@StatusPills.Tone(flagLabel)">@flagLabel</span>
                             </td>
                             <td>@r.RangeMin.ToString("0.##") – @r.RangeMax.ToString("0.##") @r.Unit</td>
                             <td>
@@ -158,6 +157,27 @@
                                 </a>
                             </td>
                         </tr>
+                        @if (!string.IsNullOrWhiteSpace(r.TechnicianNote) || !string.IsNullOrWhiteSpace(r.ClinicalNote) || !string.IsNullOrWhiteSpace(r.ReleaseNote))
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="report-notes">
+                                        @if (!string.IsNullOrWhiteSpace(r.TechnicianNote))
+                                        {
+                                            <div><strong>Technician</strong>@r.TechnicianNote</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(r.ClinicalNote))
+                                        {
+                                            <div><strong>Doctor, clinical</strong>@r.ClinicalNote</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(r.ReleaseNote))
+                                        {
+                                            <div><strong>Doctor</strong>@r.ReleaseNote</div>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 }
             </tbody>
@@ -166,57 +186,101 @@
 </div>
 
 <div class="reports-card trend-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
-        <h3 style="margin:0;font-size:16px;">Track a result over time</h3>
-        @if (trendOptions.Any())
-        {
-            <form method="get" style="display:flex;gap:8px;align-items:center;">
-                <input type="hidden" name="from" value="@from.ToString("yyyy-MM-dd")" />
-                <input type="hidden" name="to" value="@to.ToString("yyyy-MM-dd")" />
-                <label for="testTypeId" style="font-size:12px;color:var(--text-light);">Test</label>
-                <select id="testTypeId" name="testTypeId" onchange="this.form.submit()"
-                        style="border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13px;">
-                    @foreach (var o in trendOptions)
-                    {
-                        <option value="@o.TestTypeId" selected="@(o.TestTypeId == trendTestTypeId)">@o.TestName</option>
-                    }
-                </select>
-            </form>
-        }
-    </div>
-
-    @if (trend.Count == 0)
+    <h3 class="trend-heading">@(chart?.Heading ?? "Compare results over time")</h3>
+    @if (trendOptions.Any())
     {
-        <div class="empty-state">No released numeric results to chart yet.</div>
+        <form method="get">
+            <input type="hidden" name="from" value="@from.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="to" value="@to.ToString("yyyy-MM-dd")" />
+            <div class="trend-picks">
+                @foreach (var o in trendOptions)
+                {
+                    var id = (int)o.TestTypeId;
+                    <label>
+                        <input type="checkbox" name="testTypeIds" value="@id" @(selectedIds.Contains(id) ? "checked" : null) />
+                        @o.TestName
+                    </label>
+                }
+            </div>
+            <button type="submit" class="result-btn">Update graph</button>
+            @if (limited)
+            {
+                <p class="trend-caption">Up to four tests can be compared at once. The first four you select are shown.</p>
+            }
+        </form>
+    }
+
+    @if (chart == null || chart.Dots.Count == 0)
+    {
+        <div class="empty-state">No released numeric results to chart in this date range.</div>
     }
     else
     {
-        var first = trend[0];
-        var bandTop = Y((double)first.RangeMax);
-        var bandBottom = Y((double)first.RangeMin);
-        var points = string.Join(" ", trend.Select((t, i) => $"{F(X(i))},{F(Y((double)t.Value!.Value))}"));
-
-        <svg viewBox="0 0 @F(W) @F(H)" role="img" aria-label="@first.TestName results over time">
-            <rect x="@F(PadL)" y="@F(bandTop)" width="@F(plotW)" height="@F(Math.Max(0, bandBottom - bandTop))"
-                  fill="#e8f5e9" />
-            <line x1="@F(PadL)" y1="@F(PadT + plotH)" x2="@F(PadL + plotW)" y2="@F(PadT + plotH)" stroke="#ccc" />
-            <line x1="@F(PadL)" y1="@F(PadT)" x2="@F(PadL)" y2="@F(PadT + plotH)" stroke="#ccc" />
-            <text x="@F(PadL - 6)" y="@F(PadT + 4)" font-size="10" text-anchor="end" fill="#777">@F(maxY)</text>
-            <text x="@F(PadL - 6)" y="@F(PadT + plotH)" font-size="10" text-anchor="end" fill="#777">@F(minY)</text>
-            <polyline points="@points" fill="none" stroke="#7a3030" stroke-width="2" />
-            @for (var i = 0; i < trend.Count; i++)
+        <div class="trend-legend">
+            @foreach (var item in chart.Legend)
             {
-                var t = trend[i];
-                var abnormal = !string.IsNullOrEmpty(t.Flag);
-                <circle cx="@F(X(i))" cy="@F(Y((double)t.Value!.Value))" r="4" fill="@(abnormal ? "#b71c1c" : "#7a3030")">
-                    <title>@t.Date.ToString("dd MMM yyyy"): @t.ResultData @t.Unit</title>
+                <span><i class="swatch" style="background:@item.Color"></i> @item.Label</span>
+            }
+        </div>
+        <svg viewBox="0 0 @F(chart.Width) @F(chart.Height)" role="img" aria-label="@chart.Heading">
+            @if (chart.Band != null)
+            {
+                <rect x="@F(chart.Band.X)" y="@F(chart.Band.Y)" width="@F(chart.Band.Width)" height="@F(chart.Band.Height)" fill="#e7f6ec" />
+            }
+            <line x1="@F(chart.PlotLeft)" y1="@F(chart.AxisBottom)" x2="@F(chart.PlotLeft + chart.PlotWidth)" y2="@F(chart.AxisBottom)" stroke="#ccc" />
+            <line x1="@F(chart.PlotLeft)" y1="@F(chart.PlotTop)" x2="@F(chart.PlotLeft)" y2="@F(chart.AxisBottom)" stroke="#ccc" />
+            @if (chart.SharedScale)
+            {
+                @Html.Raw($"<text x=\"{F(chart.PlotLeft - 8)}\" y=\"{F(chart.PlotTop + 4)}\" font-size=\"10\" text-anchor=\"end\" fill=\"#555\">{chart.YMaxLabel}</text>")
+                @Html.Raw($"<text x=\"{F(chart.PlotLeft - 8)}\" y=\"{F(chart.AxisBottom)}\" font-size=\"10\" text-anchor=\"end\" fill=\"#555\">{chart.YMinLabel}</text>")
+            }
+            @foreach (var line in chart.Lines)
+            {
+                <polyline points="@line.Points" fill="none" stroke="@line.Color" stroke-width="2" />
+            }
+            @foreach (var dot in chart.Dots)
+            {
+                <circle cx="@F(dot.X)" cy="@F(dot.Y)" r="4" fill="@dot.Color" stroke="@(dot.Abnormal ? "#b42318" : dot.Color)" stroke-width="@(dot.Abnormal ? "2" : "0")">
+                    <title>@dot.Title</title>
                 </circle>
-                @Html.Raw($"<text x=\"{F(X(i))}\" y=\"{F(H - 12)}\" font-size=\"10\" text-anchor=\"middle\" fill=\"#777\">{t.Date:dd MMM}</text>")
+                @Html.Raw($"<text x=\"{F(dot.X)}\" y=\"{F(dot.Y - 8)}\" font-size=\"9\" text-anchor=\"middle\" fill=\"#222\">{System.Net.WebUtility.HtmlEncode(dot.Label)}</text>")
+            }
+            @{
+                var labelStep = Math.Max(1, (int)Math.Ceiling(chart.DateLabels.Count / 8.0));
+            }
+            @for (var i = 0; i < chart.DateLabels.Count; i++)
+            {
+                if (i % labelStep != 0 && i != chart.DateLabels.Count - 1) { continue; }
+                var x = chart.DateLabels.Count <= 1
+                    ? chart.PlotLeft + chart.PlotWidth / 2
+                    : chart.PlotLeft + chart.PlotWidth * i / (chart.DateLabels.Count - 1);
+                @Html.Raw($"<text x=\"{F(x)}\" y=\"{F(chart.Height - 14)}\" font-size=\"10\" text-anchor=\"middle\" fill=\"#555\">{chart.DateLabels[i]}</text>")
             }
         </svg>
-        <p style="font-size:12px;color:var(--text-light);margin:8px 0 0;">
-            Green band: normal range @first.RangeMin.ToString("0.##") – @first.RangeMax.ToString("0.##") @first.Unit.
-            Red points are flagged abnormal.
-        </p>
+        <p class="trend-caption">@chart.Caption</p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Date</th>
+                    <th>Result</th>
+                    <th>Flag</th>
+                    <th>Reference range</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var reading in chart.Readings)
+                {
+                    <tr>
+                        <td>@reading.TestName</td>
+                        <td>@reading.Date.ToString("dd MMM yyyy")</td>
+                        <td>@reading.Result</td>
+                        <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(reading.Flag)">@reading.Flag</span></td>
+                        <td>@reading.Reference</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     }
 </div>

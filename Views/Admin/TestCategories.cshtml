@@ -27,7 +27,7 @@
             @category.CategoryName
             @if (!category.IsActive)
             {
-                <span class="ov-badge muted">Inactive</span>
+                <span class="nmb-pill nmb-pill--muted">Inactive</span>
             }
         </h3>
         @if (!string.IsNullOrWhiteSpace(category.Description))
@@ -63,14 +63,14 @@
                                 <td>
                                     @if (t.TechnicianCount == 0 && t.IsActive)
                                     {
-                                        <span class="ov-badge danger">None</span>
+                                        <span class="nmb-pill nmb-pill--danger">None</span>
                                     }
                                     else
                                     {
                                         @t.TechnicianCount
                                     }
                                 </td>
-                                <td><span class="ov-badge @(t.IsActive ? "success" : "muted")">@(t.IsActive ? "Active" : "Inactive")</span></td>
+                                <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(t.IsActive ? "Active" : "Inactive")">@(t.IsActive ? "Active" : "Inactive")</span></td>
                             </tr>
                         }
                     </tbody>

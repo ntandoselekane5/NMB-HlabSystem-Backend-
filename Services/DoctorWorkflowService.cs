@@ -532,6 +532,7 @@ public class DoctorWorkflowService : IDoctorWorkflowService
     public List<DocSharedResult> SharedResults(int patientId)
     {
         EnsureDoctor();
+        OrderingConsent.Ensure(_db, patientId);
         var shared = ResultAccessService.VisibleToDoctor(_db, CurrentDoctorId)
             .Where(r => r.PatientUserId == patientId)
             .Select(r => new
@@ -1166,6 +1167,8 @@ public class DoctorWorkflowService : IDoctorWorkflowService
         });
 
         _db.SaveChanges();
+        if (mode == "results")
+            OrderingConsent.Ensure(_db, entity.PatientUserId);
 
         var patient = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == entity.PatientUserId);
         if (patient != null && _email != null)

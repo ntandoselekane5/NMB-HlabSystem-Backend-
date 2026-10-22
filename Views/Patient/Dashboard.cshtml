@@ -540,7 +540,7 @@
                         <tr class="test-row" data-status="@statusKey" data-date="@row.Date.ToString("yyyy-MM-dd")">
                             <td>@row.Date.ToString("dd MMM yyyy")</td>
                             <td>@row.TestName</td>
-                            <td><span class="status-badge status-@statusKey.Replace(' ', '-')">@row.Status</span></td>
+                            <td><span class="nmb-pill nmb-pill--@StatusPills.Tone((string)row.Status)">@row.Status</span></td>
                             <td>
                                 <a href="~/Patient/TestRequests" class="action-btn">
                                     Open requests <i class="bi bi-arrow-right"></i>

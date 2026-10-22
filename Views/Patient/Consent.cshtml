@@ -611,7 +611,7 @@ REVOKE-ALL CONFIRM MODAL
 <script>
 
     const DOCTORS = @Html.Raw(JsonSerializer.Serialize(Model.Doctors.Select(d => new { id = d.Id, name = d.Name, specialty = d.Specialty })));
-    const RESULTS = @Html.Raw(JsonSerializer.Serialize(Model.Results.Select(r => new { id = r.Id, name = r.Name, type = r.Type, date = r.Date })));
+    const RESULTS = @Html.Raw(JsonSerializer.Serialize(Model.Results.Select(r => new { id = r.Id, name = r.Name, type = r.Type, date = r.Date, orderingDoctorIds = r.OrderingDoctorIds })));
     const savedGrants = @Html.Raw(JsonSerializer.Serialize(Model.GrantedResultIds));
     const consents = Object.fromEntries(Object.entries(savedGrants).map(([id, results]) => [id, new Set(results)]));
     const saveUrl = '@Url.Action("SaveConsent", "Patient")';
@@ -750,18 +750,14 @@ REVOKE-ALL CONFIRM MODAL
     }
 
     function renderTypeFilters() {
-        const types = ["All", ...new Set(RESULTS.map(r => r.type))];
+        const types = ["All", ...[...new Set(RESULTS.map(r => r.type))].sort((a, b) => a.localeCompare(b))];
         const wrap = document.getElementById("pickerTypeFilters");
 
-        wrap.innerHTML = types.map(t => {
-            const count = t === "All" ? RESULTS.length : RESULTS.filter(r => r.type === t).length;
-            return `
+        wrap.innerHTML = types.map(t => `
                     <button type="button" class="type-row ${t === activeTypeFilter ? "active" : ""}" data-type="${t}">
                         <span>${escapeHtml(t)}</span>
-                        <span class="t-count">${count}</span>
                     </button>
-                `;
-        }).join("");
+                `).join("");
 
         wrap.querySelectorAll(".type-row").forEach(btn => {
             btn.addEventListener("click", () => {
@@ -782,22 +778,26 @@ REVOKE-ALL CONFIRM MODAL
             const matchesType = activeTypeFilter === "All" || r.type === activeTypeFilter;
             const matchesQuery = !query || r.name.toLowerCase().includes(query);
             return matchesType && matchesQuery;
-        });
+        }).sort((a, b) => a.name.localeCompare(b.name));
 
         if (!results.length) {
             list.innerHTML = `<div class="picker-empty">No matches. Try a different search or filter.</div>`;
         } else {
-            list.innerHTML = results.map(r => `
+            list.innerHTML = results.map(r => {
+                const locked = (r.orderingDoctorIds || []).includes(drawerDoctorId);
+                return `
                     <label class="result-item">
-                        <input type="checkbox" data-id="${r.id}" ${granted.has(r.id) ? "checked" : ""}>
+                        <input type="checkbox" data-id="${r.id}" ${locked || granted.has(r.id) ? "checked" : ""} ${locked ? "disabled" : ""}>
                         <span class="ri-info">
                             <span class="ri-name">${escapeHtml(r.name)}</span>
-                            <span class="ri-meta">${escapeHtml(r.type)} · ${escapeHtml(r.date)}</span>
+                            <span class="ri-meta">${escapeHtml(r.type)} · ${escapeHtml(r.date)}${locked ? " · Ordered by this doctor" : ""}</span>
                         </span>
                     </label>
-                `).join("");
+                `;
+            }).join("");
 
             list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                if (cb.disabled) return;
                 cb.addEventListener("change", async () => {
                     if (savingConsent) { cb.checked = !cb.checked; return; }
                     const id = Number(cb.dataset.id);

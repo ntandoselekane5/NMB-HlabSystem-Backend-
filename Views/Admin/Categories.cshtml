@@ -472,18 +472,10 @@ HEADER
 TABS
 ========================= -->
 <div class="tabs" id="tabs">
-    <button type="button" class="tab-btn active" data-tab="All" onclick="setTab('All')">
-        All <span class="count" id="count-All">0</span>
-    </button>
-    <button type="button" class="tab-btn" data-tab="MedicalCondition" onclick="setTab('MedicalCondition')">
-        Medical Conditions <span class="count" id="count-MedicalCondition">0</span>
-    </button>
-    <button type="button" class="tab-btn" data-tab="Allergy" onclick="setTab('Allergy')">
-        Allergies <span class="count" id="count-Allergy">0</span>
-    </button>
-    <button type="button" class="tab-btn" data-tab="Medication" onclick="setTab('Medication')">
-        Medications <span class="count" id="count-Medication">0</span>
-    </button>
+    <button type="button" class="tab-btn active" data-tab="All" onclick="setTab('All')">All</button>
+    <button type="button" class="tab-btn" data-tab="MedicalCondition" onclick="setTab('MedicalCondition')">Medical Conditions</button>
+    <button type="button" class="tab-btn" data-tab="Allergy" onclick="setTab('Allergy')">Allergies</button>
+    <button type="button" class="tab-btn" data-tab="Medication" onclick="setTab('Medication')">Medications</button>
 </div>
 
 <!-- =========================
@@ -514,7 +506,6 @@ TABLE
 
         <thead>
             <tr>
-                <th>#</th>
                 <th>Code</th>
                 <th>Category Name</th>
                 <th>Applies To</th>
@@ -637,11 +628,10 @@ SCRIPT
                 if (c.isArchived) tr.classList.add('row-archived');
 
                 tr.innerHTML =
-                    '<td>' + (index + 1) + '</td>' +
-                    '<td><span class="code-pill">' + escapeHtml(c.code) + '</span></td>' +
+                    '<td><span class="nmb-pill nmb-pill--plain">' + escapeHtml(c.code) + '</span></td>' +
                     '<td style="font-weight:600;font-size:13px;">' + escapeHtml(c.name) + '</td>' +
-                    '<td><span class="type-badge type-' + c.type + '">' + typeLabels[c.type] + '</span></td>' +
-                    '<td><span class="status-badge status-' + (c.isArchived ? 'Archived' : 'Active') + '">' + (c.isArchived ? 'Archived' : 'Active') + '</span></td>' +
+                    '<td>' + nmbPill(escapeHtml(typeLabels[c.type]), typeLabels[c.type]) + '</td>' +
+                    '<td>' + nmbPill(escapeHtml(c.isArchived ? 'Archived' : 'Active'), c.isArchived ? 'Archived' : 'Active') + '</td>' +
                     '<td></td>';
 
                 var actionsCell = tr.querySelector('td:last-child');

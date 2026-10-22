@@ -13,6 +13,7 @@ namespace NMB_HlabSystem_Backend_.ViewModels
         public string Name { get; set; } = string.Empty;
         public string Type { get; set; } = string.Empty;
         public string Date { get; set; } = string.Empty;
+        public List<int> OrderingDoctorIds { get; set; } = new();
     }
 
     public class ConsentPendingRequestOption

@@ -735,7 +735,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             {
                 var category = new ReportCategoryViewModel { CategoryName = group.Key };
 
-                foreach (var item in group.OrderBy(x => x.Result.CapturedAt))
+                foreach (var item in group.OrderBy(x => x.Type?.TestName).ThenBy(x => x.Result.CapturedAt))
                 {
                     var request = _lab.GetWorkLine(item.Result.TestRequestId);
                     var status = _lab.ResultStatusById(item.Result.ResultStatusLookupId)?.StatusName ?? "";
@@ -762,18 +762,25 @@ namespace NMB_HlabSystem_Backend_.Controllers
         private static byte[] RenderProductivityPdf(ProductivityReportViewModel report)
         {
             var pdf = new PdfBuilder(
-                "Lab Technician Report",
-                $"{report.TechnicianName}  |  {report.FromDate:dd MMM yyyy} to {report.ToDate:dd MMM yyyy}  |  " +
-                $"generated {DateTime.Now:dd MMM yyyy HH:mm}");
+                "Lab Technician Productivity Report",
+                $"{report.TechnicianName}  |  {report.FromDate:d MMMM yyyy} - {report.ToDate:d MMMM yyyy}");
 
-            pdf.Text($"Tests completed: {report.TotalTests}   Verified: {report.VerifiedCount}   " +
-                     $"Awaiting verification: {report.AwaitingVerificationCount}   " +
-                     $"Returned for review: {report.ToBeReviewedCount}");
+            pdf.SubHeading("Report details");
+            pdf.Text($"Technician: {report.TechnicianName}");
+            pdf.Text($"Period: {report.FromDate:d MMMM yyyy} - {report.ToDate:d MMMM yyyy}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+            pdf.Text("Filter: tests captured by this technician in the period above.");
+
+            pdf.Heading("Summary");
+            pdf.Text($"Tests completed: {report.TotalTests}");
+            pdf.Text($"Verified: {report.VerifiedCount}");
+            pdf.Text($"Awaiting verification: {report.AwaitingVerificationCount}");
+            pdf.Text($"Returned for review: {report.ToBeReviewedCount}");
 
             if (report.TotalTests == 0)
             {
                 pdf.Space();
-                pdf.Text("No tests were completed in this date range.");
+                pdf.Text("No records found for the selected date range.");
                 return pdf.Build();
             }
 
@@ -781,7 +788,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
 
             foreach (var category in report.Categories)
             {
-                pdf.Heading($"{category.CategoryName}  ({category.Tests.Count})");
+                pdf.Heading(category.CategoryName);
                 pdf.TableHeader(new[] { "Request", "Patient", "Test", "Result", "Urgency", "Completed" }, widths);
 
                 foreach (var line in category.Tests)

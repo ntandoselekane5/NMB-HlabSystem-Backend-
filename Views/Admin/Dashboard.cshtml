@@ -510,10 +510,10 @@ STAT CARDS
 
 <!-- Role breakdown, toggled by the Total Users card -->
 <div class="user-breakdown" id="userBreakdown" hidden>
-    <button type="button" class="breakdown-chip active" data-role="">All (@totalUsers)</button>
-    <button type="button" class="breakdown-chip" data-role="doctor">Doctors (@doctorCount)</button>
-    <button type="button" class="breakdown-chip" data-role="technician">Technicians (@techCount)</button>
-    <button type="button" class="breakdown-chip" data-role="patient">Patients (@patientCount)</button>
+    <button type="button" class="breakdown-chip active" data-role="">All</button>
+    <button type="button" class="breakdown-chip" data-role="doctor">Doctors</button>
+    <button type="button" class="breakdown-chip" data-role="technician">Technicians</button>
+    <button type="button" class="breakdown-chip" data-role="patient">Patients</button>
 </div>
 
 <!-- =========================
@@ -526,7 +526,7 @@ TWO COLUMN: RECENT USERS + QUICK ACTIONS
 
         <div class="section-heading">
             <i class="bi bi-people" style="color:var(--accent);" aria-hidden="true"></i>
-            Recent Users
+            Users
         </div>
 
         <div class="panel">
@@ -581,7 +581,7 @@ TWO COLUMN: RECENT USERS + QUICK ACTIONS
                                     <div style="font-weight:600;font-size:13px;overflow-wrap:anywhere;">@u.FirstName @u.Surname</div>
                                     <div style="font-size:11px;color:var(--text-light);overflow-wrap:anywhere;">@u.Email</div>
                                 </td>
-                                <td><span class="role-badge">@roleLabel</span></td>
+                                <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(roleLabel)">@roleLabel</span></td>
                             </tr>
                         }
                     }

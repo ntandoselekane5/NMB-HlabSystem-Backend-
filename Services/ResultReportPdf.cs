@@ -12,13 +12,15 @@ namespace NMB_HlabSystem_Backend_.Services
             var first = lines[0];
             var pdf = new PdfBuilder(
                 "Laboratory Results Report",
-                $"NMB Health Laboratory  |  {requestNumber}  |  issued {issuedAt:dd MMM yyyy HH:mm}");
+                $"NMB Health Laboratory  |  {requestNumber}");
 
-            pdf.SubHeading("Patient");
-            pdf.Text($"{first.PatientName}   Patient no. {first.PatientNumber}   " +
-                     $"{first.PatientAge} yrs   {first.PatientGender}");
-            pdf.Text($"Requested {first.RequestDate:dd MMM yyyy HH:mm} by {first.RequestingDoctorEmail}   " +
-                     $"Urgency: {first.Urgency}");
+            pdf.SubHeading("Report details");
+            pdf.Text($"Request: {requestNumber}");
+            pdf.Text($"Patient: {first.PatientName}  ({first.PatientNumber})");
+            pdf.Text($"Age / sex: {first.PatientAge} yrs, {first.PatientGender}");
+            pdf.Text($"Requested: {first.RequestDate:d MMMM yyyy HH:mm} by {first.RequestingDoctorEmail}");
+            pdf.Text($"Urgency: {first.Urgency}");
+            pdf.Text($"Generated: {issuedAt:d MMMM yyyy HH:mm}");
 
             if (!string.IsNullOrWhiteSpace(first.ClinicalNotes))
                 pdf.Text($"Clinical notes: {first.ClinicalNotes}");
@@ -29,7 +31,7 @@ namespace NMB_HlabSystem_Backend_.Services
             float[] widths = { 132, 78, 96, 68, 125 };
             pdf.TableHeader(new[] { "Test", "Result", "Reference range", "Flag", "Verified by" }, widths);
 
-            foreach (var line in lines)
+            foreach (var line in lines.OrderBy(l => l.TestType?.TestName ?? "", StringComparer.OrdinalIgnoreCase))
             {
                 var result = line.TestResults
                     .OrderByDescending(r => r.CapturedAt)
@@ -51,7 +53,7 @@ namespace NMB_HlabSystem_Backend_.Services
                 }, widths);
 
                 if (!string.IsNullOrWhiteSpace(result?.Notes))
-                    pdf.Text($"      Note: {result.Notes}", size: 8f);
+                    pdf.Text($"Technician note: {result.Notes}", size: 8f);
             }
 
             pdf.Rule();

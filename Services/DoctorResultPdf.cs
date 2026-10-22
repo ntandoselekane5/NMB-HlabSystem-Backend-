@@ -13,12 +13,15 @@ namespace NMB_HlabSystem_Backend_.Services
         {
             var pdf = new PdfBuilder(
                 "Laboratory Results Report",
-                $"NMB Health Laboratory  |  {request.RequestNumber}  |  issued {DateTime.Now:dd MMM yyyy HH:mm}");
+                $"NMB Health Laboratory  |  {request.RequestNumber}");
 
-            pdf.SubHeading("Patient");
-            pdf.Text($"{patient.FullName}   ID {patient.SaIdNumber}   {patient.Age} yrs");
-            pdf.Text($"Requested {request.RequestDate:dd MMM yyyy HH:mm} by {doctorName}   " +
-                     $"Urgency: {Urgency.Label(request.UrgencyLevel)}");
+            pdf.SubHeading("Report details");
+            pdf.Text($"Request: {request.RequestNumber}");
+            pdf.Text($"Patient: {patient.FullName}");
+            pdf.Text($"SA ID: {patient.SaIdNumber}    Age: {patient.Age}");
+            pdf.Text($"Requested: {request.RequestDate:d MMMM yyyy HH:mm} by {doctorName}");
+            pdf.Text($"Urgency: {Urgency.Label(request.UrgencyLevel)}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
             if (!string.IsNullOrWhiteSpace(request.ClinicalNotes))
                 pdf.Text($"Clinical notes: {request.ClinicalNotes}");
 
@@ -28,7 +31,7 @@ namespace NMB_HlabSystem_Backend_.Services
             float[] widths = { 140, 80, 100, 60, 119 };
             pdf.TableHeader(new[] { "Test", "Result", "Reference range", "Flag", "Verified by" }, widths);
 
-            foreach (var item in request.Items)
+            foreach (var item in request.Items.OrderBy(i => testTypeOf(i.TestTypeId)?.TestName ?? "", StringComparer.OrdinalIgnoreCase))
             {
                 var type = testTypeOf(item.TestTypeId);
                 var unit = type?.Unit ?? "";
@@ -48,13 +51,13 @@ namespace NMB_HlabSystem_Backend_.Services
                 }, widths, bold: verified && item.IsAbnormal);
 
                 if (verified && !string.IsNullOrWhiteSpace(item.TechnicianNotes))
-                    pdf.Text($"      Note: {item.TechnicianNotes}", size: 8f);
+                    pdf.Text($"Technician note: {item.TechnicianNotes}", size: 8f);
             }
 
             if (!string.IsNullOrWhiteSpace(note))
             {
                 pdf.Space(4);
-                pdf.SubHeading("Message from your doctor");
+                pdf.SubHeading("Note from the doctor");
                 pdf.Text(note);
             }
 

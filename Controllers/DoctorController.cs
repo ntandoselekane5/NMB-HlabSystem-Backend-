@@ -1621,18 +1621,24 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var pdf = new PdfBuilder(
                 "Doctor Test Request Report",
-                $"{_doctor.DoctorName} · HPCSA {_doctor.DoctorHpcsa}  |  " +
-                $"{start:dd MMM yyyy} to {end:dd MMM yyyy}  |  " +
-                $"generated {DateTime.Now:dd MMM yyyy HH:mm}");
+                $"{_doctor.DoctorName}  |  HPCSA {_doctor.DoctorHpcsa}");
 
-            pdf.Text(
-                $"Requests: {requests.Count}   Tests: {requests.Sum(r => r.Items.Count)}   " +
-                $"Practice: {_doctor.DoctorPractice}, {_doctor.DoctorCity}");
+            pdf.SubHeading("Report details");
+            pdf.Text($"Doctor: {_doctor.DoctorName}");
+            pdf.Text($"Practice: {_doctor.DoctorPractice}, {_doctor.DoctorCity}");
+            pdf.Text($"Period: {start:d MMMM yyyy} - {end:d MMMM yyyy}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+            pdf.Text("Filter: test requests submitted by this doctor in the period above.");
+            pdf.Text("Sorted by request date, newest first.");
+
+            pdf.Heading("Summary");
+            pdf.Text($"Requests: {requests.Count}");
+            pdf.Text($"Tests: {requests.Sum(r => r.Items.Count)}");
 
             if (requests.Count == 0)
             {
                 pdf.Space();
-                pdf.Text("No test requests were submitted in this date range.");
+                pdf.Text("No records found for the selected date range.");
                 return pdf.Build();
             }
 
@@ -1661,7 +1667,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var byCategory = requests
                 .SelectMany(r => r.Items.Select(i => _doctor.CategoryOfTest(i.TestTypeId)))
                 .GroupBy(c => c)
-                .OrderByDescending(g => g.Count())
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             if (byCategory.Any())

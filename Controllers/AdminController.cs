@@ -35,8 +35,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public async Task<IActionResult> Dashboard()
         {
             var users = await _db.Users.AsNoTracking()
-                .OrderByDescending(u => u.CreatedAt)
-                .ThenByDescending(u => u.Id)
+                .OrderBy(u => u.Surname).ThenBy(u => u.FirstName)
                 .ToListAsync();
 
             ViewBag.TotalUsers = users.Count;
@@ -51,7 +50,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             ViewBag.MedicationCount = await _db.Medications.AsNoTracking().CountAsync(m => !m.IsArchived);
             ViewBag.ConditionCount = await _db.MedicalConditions.AsNoTracking().CountAsync(c => !c.IsArchived);
             ViewBag.AllergyCount = await _db.Allergies.AsNoTracking().CountAsync(a => !a.IsArchived);
-            ViewBag.RecentUsers = users.Take(8).ToList();
+            ViewBag.RecentUsers = users;
             ViewBag.RecentActivity = await _db.AuditEntries.AsNoTracking()
                 .OrderByDescending(a => a.OccurredAtUtc)
                 .Take(8)
@@ -63,8 +62,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
         {
             var users = await _db.Users
                 .AsNoTracking()
-                .OrderByDescending(u => u.CreatedAt)
-                .ThenByDescending(u => u.Id)
+                .OrderBy(u => u.Surname).ThenBy(u => u.FirstName)
                 .ToListAsync();
             return View(users);
         }
@@ -522,7 +520,8 @@ namespace NMB_HlabSystem_Backend_.Controllers
             }
 
             var rows = await query
-                .OrderByDescending(r => r.RequestDate)
+                .OrderBy(r => r.PatientUser.Surname).ThenBy(r => r.PatientUser.FirstName)
+                .ThenBy(r => r.RequestNumber)
                 .Select(r => new AdminRequestRow(
                     r.TestRequestId,
                     r.RequestNumber,
@@ -541,7 +540,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
                 Search = q,
                 Statuses = await _db.RequestStatuses.AsNoTracking()
                     .Where(s => s.Id != StatusMapper.RequestCancelled)
-                    .OrderBy(s => s.Id).Select(s => s.StatusName).ToListAsync(),
+                    .OrderBy(s => s.StatusName).Select(s => s.StatusName).ToListAsync(),
                 Rows = rows
             });
         }
@@ -556,7 +555,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var medicationCategories = await _db.MedicationCategories.AsNoTracking()
                 .Select(c => new CategoryListItem { Id = c.Id, Type = "Medication", Name = c.Name, Code = c.Code, IsArchived = c.IsArchived }).ToListAsync();
             var categories = conditionCategories.Concat(allergyCategories).Concat(medicationCategories)
-                .OrderBy(c => c.Type).ThenBy(c => c.Name).ToList();
+                .OrderBy(c => c.Name).ThenBy(c => c.Type).ToList();
             return View(categories);
         }
 
@@ -728,13 +727,13 @@ namespace NMB_HlabSystem_Backend_.Controllers
         public async Task<IActionResult> TestCategories()
         {
             var categories = await _db.TestCategories.AsNoTracking()
-                .OrderByDescending(c => c.IsActive).ThenBy(c => c.CategoryName)
+                .OrderBy(c => c.CategoryName)
                 .Select(c => new AdminCatalogueCategory(
                     c.CategoryName,
                     c.Description,
                     c.IsActive,
                     c.TestTypes
-                        .OrderByDescending(t => t.IsActive).ThenBy(t => t.TestName)
+                        .OrderBy(t => t.TestName)
                         .Select(t => new AdminCatalogueTest(
                             t.TestName,
                             t.SampleType.Name,
@@ -1159,6 +1158,71 @@ namespace NMB_HlabSystem_Backend_.Controllers
         [HttpGet]
         public async Task<IActionResult> Reports(DateTime? from, DateTime? to)
         {
+            return View(await BuildActivityReport(from, to));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> ReportPdf(DateTime? from, DateTime? to)
+        {
+            var model = await BuildActivityReport(from, to);
+            var pdf = new PdfBuilder(
+                "Laboratory Activity Report",
+                $"NMB Health Laboratory  |  {model.From:d MMMM yyyy} - {model.To:d MMMM yyyy}");
+
+            pdf.SubHeading("Report details");
+            pdf.Text($"Period: {model.From:d MMMM yyyy} - {model.To:d MMMM yyyy}");
+            pdf.Text($"Generated: {DateTime.Now:d MMMM yyyy HH:mm}");
+            pdf.Text("Filters: requests created, tests verified, releases, cancellations and audit activity in this period.");
+
+            var activity = model.RequestsCreated + model.TestsVerified + model.ResultsReleased
+                + model.RequestsCancelled + model.Rejections;
+            if (activity == 0 && model.ActivityByAction.Count == 0)
+            {
+                pdf.Space();
+                pdf.Text("No records found for the selected date range.");
+            }
+            else
+            {
+                pdf.Heading("Summary");
+                pdf.Text($"Requests created: {model.RequestsCreated}");
+                pdf.Text($"Tests verified: {model.TestsVerified}");
+                pdf.Text($"Requests released: {model.ResultsReleased}");
+                pdf.Text($"Requests cancelled: {model.RequestsCancelled}");
+                pdf.Text($"Results returned for review: {model.Rejections}");
+                pdf.Text(model.AverageTurnaroundHours == null
+                    ? "Average hours from request to release: not available"
+                    : $"Average hours from request to release: {model.AverageTurnaroundHours:0.0}");
+
+                CountSection(pdf, "Requests by status", model.RequestsByStatus);
+                CountSection(pdf, "Verified tests by category", model.TestsByCategory);
+                CountSection(pdf, "Audit activity", model.ActivityByAction);
+            }
+
+            if (model.ActiveUsersByRole.Count > 0)
+                CountSection(pdf, "Active users by role", model.ActiveUsersByRole);
+
+            return File(pdf.Build(), "application/pdf",
+                $"laboratory-activity-{model.From:yyyyMMdd}-{model.To:yyyyMMdd}.pdf");
+        }
+
+        private static void CountSection(PdfBuilder pdf, string title, IReadOnlyList<AdminCountRow> rows)
+        {
+            pdf.Heading(title);
+            if (rows.Count == 0)
+            {
+                pdf.Text("No records in this section for the selected date range.");
+                return;
+            }
+
+            float[] widths = { 360, 139 };
+            pdf.TableHeader(new[] { "Item", "Count" }, widths);
+            foreach (var row in rows.OrderBy(r => r.Label, StringComparer.OrdinalIgnoreCase))
+                pdf.Row(new[] { row.Label, row.Count.ToString() }, widths);
+            pdf.Text($"Total: {rows.Sum(r => r.Count)}", bold: true);
+        }
+
+        private async Task<AdminReportsViewModel> BuildActivityReport(DateTime? from, DateTime? to)
+        {
             var end = (to ?? DateTime.Today).Date;
             var start = (from ?? end.AddDays(-30)).Date;
             if (start > end) (start, end) = (end, start);
@@ -1177,7 +1241,7 @@ namespace NMB_HlabSystem_Backend_.Controllers
             var fromUtc = start.ToUniversalTime();
             var toUtc = endExclusive.ToUniversalTime();
 
-            var model = new AdminReportsViewModel
+            return new AdminReportsViewModel
             {
                 From = start,
                 To = end,
@@ -1190,23 +1254,22 @@ namespace NMB_HlabSystem_Backend_.Controllers
                     : Math.Round(turnaround.Average(t => (t.Released - t.RequestDate).TotalHours), 1),
                 RequestsByStatus = await requests
                     .GroupBy(r => r.RequestStatus.StatusName)
-                    .OrderByDescending(g => g.Count())
+                    .OrderBy(g => g.Key)
                     .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync(),
                 TestsByCategory = await verifiedItems
                     .GroupBy(i => i.TestType.Category.CategoryName)
-                    .OrderByDescending(g => g.Count())
+                    .OrderBy(g => g.Key)
                     .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync(),
                 ActiveUsersByRole = (await _db.Users.AsNoTracking().Where(u => u.IsActive)
                     .GroupBy(u => u.Role).Select(g => new { g.Key, Count = g.Count() }).ToListAsync())
-                    .Select(g => new AdminCountRow(g.Key.ToString(), g.Count))
-                    .OrderByDescending(r => r.Count).ToList(),
+                    .Select(g => new AdminCountRow(RoleLabel(g.Key), g.Count))
+                    .OrderBy(r => r.Label).ToList(),
                 ActivityByAction = await _db.AuditEntries.AsNoTracking()
                     .Where(a => a.OccurredAtUtc >= fromUtc && a.OccurredAtUtc < toUtc)
                     .GroupBy(a => a.Action)
-                    .OrderByDescending(g => g.Count())
+                    .OrderBy(a => a.Key)
                     .Select(g => new AdminCountRow(g.Key, g.Count())).ToListAsync()
             };
-            return View(model);
         }
 
         [HttpGet]

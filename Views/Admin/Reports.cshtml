@@ -19,6 +19,7 @@
         <input id="to" type="date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" />
     </div>
     <button type="submit" class="ov-btn">Apply</button>
+    <a class="ov-btn secondary" asp-action="ReportPdf" asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-to="@Model.To.ToString("yyyy-MM-dd")">Download PDF</a>
     <a asp-action="Reports" class="ov-btn secondary">Last 30 days</a>
 </form>
 

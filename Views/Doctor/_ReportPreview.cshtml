@@ -6,7 +6,7 @@
     var byCategory = Model
         .SelectMany(r => r.Items.Select(i => DoctorData.CategoryOfTest(i.TestTypeId)))
         .GroupBy(c => c)
-        .OrderByDescending(g => g.Count())
+        .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
         .ToList();
 }
 

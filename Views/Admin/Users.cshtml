@@ -657,8 +657,8 @@ TABLE
                             </div>
                         </div>
                     </td>
-                    <td><span class="role-badge role-@role">@roleLabel</span></td>
-                    <td><span class="status-badge @(user.IsActive ? "status-active" : "status-inactive")">@(user.IsActive ? "Active" : "Inactive")</span></td>
+                    <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(roleLabel)">@roleLabel</span></td>
+                    <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(user.IsActive ? "Active" : "Inactive")">@(user.IsActive ? "Active" : "Inactive")</span></td>
                     <td>
                         <div class="action-cell">
                             <a href="@Url.Action("EditUser", "Admin", new { id = user.Id })" class="icon-action"><i class="bi bi-pencil"></i> Edit</a>

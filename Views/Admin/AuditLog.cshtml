@@ -82,7 +82,7 @@
                             <td>@DateTime.SpecifyKind(e.OccurredAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy HH:mm:ss")</td>
                             <td>@e.Actor</td>
                             <td>@RoleLabel(e.Role)</td>
-                            <td><span class="audit-badge" data-action="@e.Action">@e.Action</span></td>
+                            <td><span class="nmb-pill nmb-pill--@StatusPills.Tone(e.Action)">@e.Action</span></td>
                             <td>@e.Description</td>
                             <td>@(string.IsNullOrEmpty(e.IpAddress) ? "-" : e.IpAddress)</td>
                         </tr>

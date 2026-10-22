@@ -1,0 +1,35 @@
+/* One status vocabulary for admin and patient screens. */
+.nmb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    vertical-align: middle;
+    background: #f8ecec;
+    color: #7a3030;
+}
+
+.nmb-pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex: 0 0 auto;
+}
+
+.nmb-pill--ok { background: #e7f6ec; color: #1b7a3a; }
+.nmb-pill--warn { background: #fff4df; color: #8a5a00; }
+.nmb-pill--danger { background: #fde8e8; color: #b42318; }
+.nmb-pill--info { background: #e8eef8; color: #2a5080; }
+.nmb-pill--muted { background: #eef0f3; color: #5c6570; }
+.nmb-pill--accent { background: #f8ecec; color: #7a3030; }
+
+.nmb-pill--plain { background: #eef1f4; color: #3a4a5a; }
+.nmb-pill--plain::before { display: none; }
